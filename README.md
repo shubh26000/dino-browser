@@ -33,7 +33,7 @@ Dino Browser brings everyday browsing into a focused desktop app: a custom tab b
 
 | **Browse your way** | **Make the start page yours** |
 |---|---|
-| Tabs, address/search bar, back and forward, reload and stop, page find, zoom, print, save page, and DevTools. | Offline backgrounds, local wallpaper, shortcuts, greeting and clock, plus local widgets for bookmarks, recent pages, tasks, and notes. |
+| Tabs, address/search bar, back and forward, reload and stop, downloads manager (`Ctrl+J`), page source (`Ctrl+U`), page find, zoom, print, save page, and DevTools. | Offline backgrounds, local wallpaper, shortcuts, greeting and clock, plus local widgets for bookmarks, recent pages, tasks, and notes. |
 
 | **Keep control** | **Use the keyboard** |
 |---|---|
@@ -100,7 +100,7 @@ Interactive Windows checks are tracked in [MANUAL_QA.md](MANUAL_QA.md). The chec
 
 This is an early Electron browser build, and it does not implement every Chromium feature.
 
-- Downloads management, private windows, multiple browser windows, and view-source are not implemented.
+- Private windows and multiple browser windows are not implemented.
 - Native page permissions, tab groups, vertical tabs, tab hover cards, and moving tabs between windows are not implemented.
 - Extensions are experimental and limited to user-selected unpacked Manifest V2/V3 folders. There is no Chrome Web Store, CRX, extension action popup, or full Chrome extension API support.
 - Shields uses a small starter list. It does not include cosmetic filtering, scriptlets, fingerprint defenses, remote lists, or ABP/uBlock rule syntax.

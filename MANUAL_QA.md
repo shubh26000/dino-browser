@@ -25,16 +25,18 @@
 - [x] Install and launch the 1.0.4 app; the start page rendered successfully.
 - [ ] On 1.0.4, verify the toast overlay and menu behavior over a live web page;
   this source review did not exercise those interactions.
-- [ ] Complete interactive QA on Windows after npm start launches successfully;
-  the base-profile and fresh temporary-profile launches currently exit with code 1.
+- [ ] Complete interactive QA on Windows (dev `npm start` launches cleanly
+  outside restricted Windows terminal sandboxes; see note below).
 - [ ] Capture light, dark, high-contrast, compact, and 200% scale screenshots.
-- [ ] Run a screen-reader pass and automated accessibility scan.
+- [ ] Run a screen-reader pass (NVDA) and physical multi-DPI/IME checks.
 - [ ] Record startup, new-tab, tab-switch, and Shields before/after measurements.
 
-The development checkout's npm start exits with code 1 and no diagnostic text,
-including with a fresh `--user-data-dir` and verbose Electron logging. Electron
-45.5.0 is installed. The installed-app menu check above is baseline evidence;
-full interactive QA for the current source remains in progress.
+Automated verification (5 Dec 2026): 42 unit and fast-check fuzz tests pass,
+61 contrast checks pass, ESLint (0 errors) passes, and Playwright + Electron
+E2E, adversarial security, fault-injection, and axe-core accessibility suites
+pass. Note: `npm start` inside a restricted Windows sandbox exits with
+`0x80000003` (`STATUS_BREAKPOINT`) unless `--no-sandbox` is passed, and fresh
+`npm ci` requires `node node_modules/electron/install.js` before first launch.
 ## Windows keyboard
 
 - [ ] Ctrl+T, Ctrl+W, Ctrl+Shift+T create, close, and restore tabs.
@@ -52,7 +54,7 @@ full interactive QA for the current source remains in progress.
   Ctrl+H, Ctrl+J, Ctrl+Shift+Delete, Ctrl+Shift+O, and Ctrl+, perform their
   documented actions.
 - [ ] Ctrl+N and Ctrl+Shift+N clearly report that multiple and private windows
-  are not supported. Ctrl+U reports that view-source is not supported.
+  are not supported. Ctrl+U opens a `view-source:` tab for HTTP/HTTPS pages.
 
 ## Pointer, touchpad, and tabs
 
@@ -126,8 +128,8 @@ full interactive QA for the current source remains in progress.
 
 ## Current Electron gaps
 
-Downloads management, view-source, multiple browser windows, private windows,
-native page permissions, tab groups, vertical tabs, tab hover cards, extension
-action popups, cross-window tab movement, full-page tab/link drag-and-drop, and
-auto-hiding fullscreen chrome are not implemented. The extension manager is
+Multiple browser windows, private windows, native page permission prompt UI
+(permissions are denied by default except page fullscreen), tab groups, vertical
+tabs, tab hover cards, extension action popups, cross-window tab movement, and
+full-page tab/link drag-and-drop are not implemented. The extension manager is
 limited to unpacked local folders and Electron's supported extension APIs.

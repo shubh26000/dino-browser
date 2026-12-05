@@ -67,10 +67,9 @@ async function launchBrowser({
     },
     async getWebViewUrls() {
       return electronApp.evaluate(({ BrowserWindow, webContents }) => {
-        const win = BrowserWindow.getAllWindows()[0];
-        if (!win) return [];
+        const winContents = new Set(BrowserWindow.getAllWindows().map((w) => w.webContents.id));
         return webContents.getAllWebContents()
-          .filter((wc) => wc !== win.webContents && !wc.isDestroyed())
+          .filter((wc) => !winContents.has(wc.id) && !wc.isDestroyed())
           .map((wc) => ({ id: wc.id, url: wc.getURL(), title: wc.getTitle() }));
       });
     },

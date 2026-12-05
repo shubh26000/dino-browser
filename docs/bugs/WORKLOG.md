@@ -56,6 +56,25 @@
 - **Phase 5 (`docs/bugs/logs/phase5-results.json`):** Cold start `516 ms`, new tab `167 ms`, tab switch `75 ms`, 6x theme switch `66 ms`, store 2000-visit record `37 ms` / 1000-entry save `2 ms`; 30-tab stress loop returned to `4` processes (`0` leaked webviews, `132 MB` main RSS); fault injection (renderer crash recovery, missing wallpaper, corrupted `browser-data.enc` fail-closed preservation) all PASS. *(Note: 2-hour continuous soak was NOT run; 30-tab burst + process/memory check executed instead.)*
 - **Phase 6 (`docs/bugs/logs/phase6-results.json`):** `axe-core` accessibility scan executed across all 8 internal surfaces (found 1–3 violation rules per page); 720px narrow width (`scrollWidth === clientWidth === 720`) + high-contrast + reduce-motion PASS; legacy JSON migration in spaces + non-ASCII path PASS. *(Note: Windows 10 VM, physical NVDA screen reader, CJK/Indic IME physical keyboard, and multi-monitor mixed-DPI hardware were not exercised directly.)*
 
-## Next Step
+## Phase 7 Summary (Fixes, Regression Tests, Packaged Build & Final Verification)
 
-- Phase 7: Compile complete `docs/bugs/BUG_REPORT.md`, `docs/bugs/bugs.json`, and `docs/bugs/DECISIONS_NEEDED.md`; then fix confirmed S0 → S1 → S2 (and clean S3/S4) bugs with regression tests and verify on both dev and packaged builds, plus add Windows CI workflow.
+- **Bugs fixed & verified:** All 20 confirmed bugs (`BUG-001`..`BUG-020`) are marked `"Verified"` in `docs/bugs/bugs.json`.
+  - `9c763be`: `BUG-001` (deny-by-default session permission handlers)
+  - `855b9d7`: `BUG-002`, `BUG-018` (`content_scripts` / `optional_permissions` surfacing + manifest UTF-8 BOM strip)
+  - `0ad719e`: `BUG-003`, `BUG-004` (`lastSession` snapshot before `tabs.clear()` + `requestSingleInstanceLock()`)
+  - `c7f9414`: `BUG-006`, `BUG-009`, `BUG-010`, `BUG-011`, `BUG-012` (Shields IPv6 ULA prefix guard, trailing-dot normalization, raw query preservation, Shields-off/exception respect on `mainFrame`, `Object.hasOwn` lookup in `navigation.js`)
+  - `60a6507`: `BUG-007` (Windows AltGr `Ctrl+Alt` guard in `keyboard-shortcuts.js`)
+  - `f9180a7` + `42ef482`: `BUG-005`, `BUG-013`, `BUG-014`, `BUG-015`, `BUG-016` (Downloads manager + UI, `view-source:` for HTTP/HTTPS, F11 fullscreen auto-hiding chrome, `did-finish-load` zoom timing, Electron 45 `safeStorage.*Async` `{ result }` unwrap & `navigationHistory` APIs)
+  - `06d0f7f`: `BUG-008`, `BUG-017`, `BUG-019`, `BUG-020` (`axe-core` ARIA/contrast/heading fixes, IME `isComposing` Enter guard, lint/dead-code cleanup, `npm audit fix` removing `cross-spawn` critical dev advisory)
+- **Final Verification Matrix (run after final production & test-rig edits):**
+  - `npm test`: 42 passed, 0 failed, 0 skipped (unit + `fast-check` fuzz suites).
+  - `npm run check:theme-contrast`: 61 passed, 0 failed.
+  - `npm run lint`: 0 errors (94 warnings); `git diff --check`: clean.
+  - `npm run build:win -- --publish never`: exited 0; built `dist/Chromium-Browser-Setup-1.0.5.exe` and `dist/win-unpacked/Chromium Browser.exe` from commit `42ef482`.
+  - `node test/e2e/phase3-functional.js`: 19/19 passed (exit 0).
+  - `node test/e2e/phase3-functional.js --packaged`: 19/19 passed against `dist/win-unpacked/Chromium Browser.exe` (exit 0).
+  - `node test/e2e/phase4-security.js`: 10/10 passed (exit 0).
+  - `node test/e2e/phase5-stress-perf.js`: passed (exit 0; `coldStartMs: 458`, `newTabLoadMs: 342`, `tabSwitchMs: 78`, `themeSwitch6xMs: 65`, `baselineProcesses: 4` -> `afterStressProcesses: 4`, `remainingWebViewsAfterClose: 0`, `mainRssMB: 132`, all 3 fault injections passed).
+  - `node test/e2e/phase6-a11y-compat.js`: passed (exit 0; `0` `axe-core` violation rules across all 8 internal pages; 720px layout clean).
+- **Remaining Unverified / Manual-Only Items:** Windows 10 VM, physical NVDA screen reader walkthrough, physical CJK/Indic IME composition hardware, multi-monitor mixed-DPI scaling, 2-hour continuous soak, and running the NSIS installer live over the owner's v1.0.4/v1.0.5 installation (`MANUAL_QA.md` covers manual checks; `docs/bugs/DECISIONS_NEEDED.md` lists 6 owner sign-off items).
+- **Branch State:** All audit and verification work lives cleanly on local branch `bugs/audit` in `C:\Users\SHUBHAM\.gemini\antigravity\scratch\dino-bugs` (no changes pushed to `origin` or made to the owner's real profile).

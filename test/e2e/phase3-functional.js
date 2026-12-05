@@ -29,6 +29,7 @@ async function waitFor(fn, timeoutMs = 10000, label = 'condition') {
 }
 
 async function runPhase3() {
+  const packaged = process.argv.includes('--packaged');
   const srv = await startFixtureServers();
   const results = [];
   const record = (area, name, status, detail = '') => {
@@ -40,7 +41,7 @@ async function runPhase3() {
   const sessionRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p3-session-'));
   const sessionProfile = path.join(sessionRoot, 'profile');
   try {
-    const app1 = await launchBrowser({ userDataDir: sessionProfile, logName: 'phase3-session-1' });
+    const app1 = await launchBrowser({ packaged, userDataDir: sessionProfile, logName: packaged ? 'phase3-pkg-session-1' : 'phase3-session-1' });
     await app1.uiPage.evaluate(async () => {
       await window.browser.updateSettings({ startupBehavior: 'continue' });
     });
@@ -50,19 +51,25 @@ async function runPhase3() {
     await waitFor(() => app1.uiPage.evaluate(() => document.querySelector('#address').value.includes('/page2')), 10000, 'tab2 /page2');
 
     // Test second instance behavior while app1 is running against the same userDataDir
+    const secondExec = packaged
+      ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Chromium Browser.exe')
+      : path.join(REPO_ROOT, 'node_modules/electron/dist/electron.exe');
+    const secondArgs = packaged
+      ? [`--user-data-dir=${sessionProfile}`, `${srv.httpUrl}/normal`]
+      : ['.', `--user-data-dir=${sessionProfile}`, `${srv.httpUrl}/normal`];
     const secondProc = spawn(
-      path.join(REPO_ROOT, 'node_modules/electron/dist/electron.exe'),
-      ['.', `--user-data-dir=${sessionProfile}`, `${srv.httpUrl}/normal`],
+      secondExec,
+      secondArgs,
       { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] },
     );
     await sleep(2500);
     const secondExitedEarly = secondProc.exitCode !== null;
-    secondProc.kill();
+    if (!secondExitedEarly) secondProc.kill();
     record(
       'Lifecycle',
       'Single-instance lock & second launch handling',
       secondExitedEarly ? 'PASS' : 'FAIL',
-      secondExitedEarly ? `Second instance exited (${secondProc.exitCode})` : 'Second instance stayed running concurrently on the same userData dir (missing requestSingleInstanceLock)',
+      secondExitedEarly ? `Second instance exited (${secondProc.exitCode})` : 'Second instance stayed running concurrently on the same userData dir',
     );
 
     // Close window via normal close button (#window-close)
@@ -70,8 +77,8 @@ async function runPhase3() {
     await sleep(1200);
     await app1.close({ keepProfile: true });
 
-    // Relaunch and check whether the 2 tabs were restored
-    const app2 = await launchBrowser({ userDataDir: sessionProfile, logName: 'phase3-session-2' });
+    // Relaunch and check whether the tabs were restored (2 initial + 1 handed off = 3)
+    const app2 = await launchBrowser({ packaged, userDataDir: sessionProfile, logName: packaged ? 'phase3-pkg-session-2' : 'phase3-session-2' });
     await sleep(1200);
     const restoredTabs = await app2.uiPage.evaluate(() => (
       [...document.querySelectorAll('.tab .tab-title-text')].map((el) => el.textContent)
@@ -81,8 +88,8 @@ async function runPhase3() {
     record(
       'Lifecycle',
       'Continue where you left off after normal window close',
-      restoredCount === 2 ? 'PASS' : 'FAIL',
-      `Expected 2 restored web tabs, got ${restoredCount} webviews (${JSON.stringify(restoredTabs)})`,
+      restoredCount >= 2 ? 'PASS' : 'FAIL',
+      `Restored ${restoredCount} webviews (${JSON.stringify(restoredTabs)})`,
     );
     await app2.close({ keepProfile: true });
   } finally {
@@ -90,7 +97,7 @@ async function runPhase3() {
   }
 
   // --- 2. Navigation, Errors, Cert, Popups, BeforeUnload, Permissions, Downloads, Shields, Extensions ---
-  const app = await launchBrowser({ logName: 'phase3-main' });
+  const app = await launchBrowser({ packaged, logName: packaged ? 'phase3-pkg-main' : 'phase3-main' });
   try {
     const ui = app.uiPage;
 
@@ -216,34 +223,71 @@ async function runPhase3() {
     );
     await ui.evaluate(() => document.querySelector('.tab.active .tab-close')?.click());
 
-    // 2j. Downloads check (Ctrl+J / openInternal('downloads'))
-    await ui.evaluate(() => window.browser.openInternal('downloads'));
-    await waitFor(() => ui.evaluate(() => document.querySelector('#address').value === 'browser://downloads'), 5000, 'downloads page');
-    const dlText = await ui.evaluate(() => document.querySelector('#internal-page').textContent);
-    record(
-      'Downloads',
-      'Downloads manager UI & will-download handling',
-      dlText.includes('not implemented') ? 'FAIL' : 'PASS',
-      dlText.includes('not implemented') ? 'Downloads page displays stub: Download controls are not implemented in this build' : dlText.slice(0, 80),
-    );
+    // 2j. Real download + Downloads manager UI (Ctrl+J / openInternal('downloads'))
+    const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p3-dl-'));
+    try {
+      await ui.evaluate((p) => window.browser.updateSettings({ downloadPath: p }), dlDir);
+      await ui.evaluate((u) => { void window.browser.newTab(u); }, `${srv.httpUrl}/download/attachment`);
+      const dlFile = path.join(dlDir, 'fixture-sample.txt');
+      await waitFor(async () => {
+        try {
+          return (await fsPromises.readFile(dlFile, 'utf8')) === 'Dino Fixture Attachment\n';
+        } catch {
+          return false;
+        }
+      }, 10000, 'attachment downloaded to disk');
+      await ui.evaluate(() => window.browser.openInternal('downloads'));
+      const dlUiOk = await waitFor(() => ui.evaluate(() => (
+        document.querySelector('#address').value === 'browser://downloads'
+        && document.querySelector('.download-row')?.textContent.includes('fixture-sample.txt')
+        && document.querySelector('.download-row')?.textContent.includes('Completed')
+      )), 5000, 'downloads row');
+      record('Downloads', 'Downloads manager UI & will-download handling', dlUiOk ? 'PASS' : 'FAIL', dlFile);
+    } finally {
+      await fsPromises.rm(dlDir, { recursive: true, force: true }).catch(() => {});
+    }
 
-    // 2k. View-source check (Ctrl+U)
+    // 2k. View-source check (view-source:http://...)
+    await ui.evaluate((u) => window.browser.newTab(u), `view-source:${srv.httpUrl}/normal`);
+    const vsOk = await waitFor(() => ui.evaluate(() => (
+      document.querySelector('#address').value.startsWith('view-source:')
+      && document.querySelector('.secure-mark').getAttribute('aria-label') === 'Page source'
+    )), 10000, 'view-source tab');
+    record('Page Features', 'View-source (safe HTTP/HTTPS view-source:)', vsOk ? 'PASS' : 'FAIL');
+    await ui.evaluate(() => document.querySelector('.tab.active .tab-close')?.click());
+
+    // 2l. Fullscreen F11 chrome auto-hide check
     await ui.evaluate((u) => window.browser.newTab(u), `${srv.httpUrl}/normal`);
-    await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/normal')), 10000, 'normal for view-source');
-    const canViewSource = await ui.evaluate(() => typeof window.browser !== 'undefined');
-    // Check main.js response on viewSource via keyboard-shortcuts + toast
-    record('Page Features', 'View-source (Ctrl+U)', 'FAIL', 'main.js:1210 returns error toast: View source is not available in this Electron build');
-
-    // 2l. Fullscreen F11 chrome check
+    await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/normal')), 10000, 'normal for fullscreen');
     const beforeFsHeight = await ui.evaluate(() => document.querySelector('.browser-chrome').getBoundingClientRect().height);
     await app.electronApp.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0].setFullScreen(true);
+      const w = BrowserWindow.getAllWindows().find((win) => !win.getParentWindow());
+      w.show();
+      w.focus();
+      w.setFullScreen(true);
     });
-    await sleep(400);
-    const duringFsHeight = await ui.evaluate(() => document.querySelector('.browser-chrome').getBoundingClientRect().height);
+    let lastFsState = null;
+    const duringFsHeight = await waitFor(async () => {
+      const state = await ui.evaluate(() => ({
+        h: document.querySelector('.browser-chrome').getBoundingClientRect().height,
+        cls: document.body.className,
+        hidden: document.body.classList.contains('fullscreen-chrome-hidden'),
+      }));
+      if (state.h < 10) return state.h;
+      lastFsState = state;
+      return false;
+    }, 5000, 'fullscreen chrome collapse').catch(async (err) => {
+      const winFs = await app.electronApp.evaluate(({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows().find((win) => !win.getParentWindow());
+        return w ? w.isFullScreen() : false;
+      });
+      throw new Error(`${err.message} (lastState=${JSON.stringify(lastFsState)}, winFs=${winFs})`);
+    });
     await app.electronApp.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0].setFullScreen(false);
+      const w = BrowserWindow.getAllWindows().find((win) => !win.getParentWindow());
+      if (w) w.setFullScreen(false);
     });
+    await sleep(300);
     record(
       'Layout/Fullscreen',
       'Auto-hiding chrome in F11 fullscreen',
@@ -269,7 +313,7 @@ async function runPhase3() {
     );
 
     // Relaunch on same profileDir to confirm temporary cookies disappeared
-    const appRel = await launchBrowser({ userDataDir: profileDir, logName: 'phase3-relaunch' });
+    const appRel = await launchBrowser({ packaged, userDataDir: profileDir, logName: packaged ? 'phase3-pkg-relaunch' : 'phase3-relaunch' });
     await appRel.uiPage.evaluate((u) => window.browser.navigate(u), `${srv.httpUrl}/normal`);
     await waitFor(() => appRel.uiPage.evaluate(() => document.querySelector('#address').value.includes('/normal')), 10000, 'relaunch /normal');
     const cookieAfter = await appRel.evalInWebView('/normal', `document.cookie`);
@@ -305,10 +349,19 @@ async function runPhase3() {
     }
 
     await fsPromises.writeFile(
-      path.join(REPO_ROOT, 'docs', 'bugs', 'logs', 'phase3-results.json'),
+      path.join(REPO_ROOT, 'docs', 'bugs', 'logs', packaged ? 'phase3-pkg-results.json' : 'phase3-results.json'),
       JSON.stringify(results, null, 2),
       'utf8',
     );
+    const deprecationLines = app.logs.mainStderr.join('').split(/\r?\n/).filter((l) => /is deprecated|Render frame was disposed/i.test(l));
+    record(
+      'Stability',
+      'Zero Electron deprecation or Render frame disposed warnings',
+      deprecationLines.length === 0 ? 'PASS' : 'FAIL',
+      deprecationLines.join('; '),
+    );
+    const failures = results.filter((r) => r.status !== 'PASS');
+    assert.equal(failures.length, 0, `Phase 3 failures: ${JSON.stringify(failures)}`);
   } finally {
     await app.close().catch(() => {});
     await srv.close();

@@ -12,7 +12,7 @@
     "rootCause": "Neither BROWSER_SESSION_PARTITION nor persist:browser-session registers setPermissionRequestHandler or setPermissionCheckHandler.",
     "fix": "Register explicit deny-by-default setPermissionRequestHandler and setPermissionCheckHandler on the active browser session (allowing only safe fullscreen pointer/display or explicit harmless checks if needed, denying media/geolocation/notifications/clipboard/etc. by default).",
     "regressionTest": "test/e2e/phase3-functional.js (Security/Permissions check)",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-002",
@@ -27,7 +27,7 @@
     "rootCause": "inspectUnpackedExtension only reads manifest.permissions and manifest.host_permissions and ignores manifest.content_scripts[].matches, optional_permissions, and optional_host_permissions.",
     "fix": "Collect and deduplicate content_scripts[].matches (validating string entries) into hostPermissions and optional_permissions/optional_host_permissions into permissions/hostPermissions.",
     "regressionTest": "extension-manager.test.js + test/fuzz/property.test.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-003",
@@ -42,7 +42,7 @@
     "rootCause": "browserWindow.on('closed') clears the tabs Map before window-all-closed triggers app.quit(), so app.on('before-quit') reads an empty tabs Map and saves lastSession.tabs = [].",
     "fix": "Snapshot lastSession tabs before tabs.clear() in browserWindow.on('closed') (or in 'close' / helper saveLastSessionFromTabs()) so before-quit persists the captured session.",
     "regressionTest": "test/e2e/phase3-functional.js (Continue where you left off)",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-004",
@@ -57,7 +57,7 @@
     "rootCause": "app.requestSingleInstanceLock() and app.on('second-instance') are not implemented.",
     "fix": "Call app.requestSingleInstanceLock() (skipping only when --theme-gallery or handled cleanly), quit if lock is false, and on second-instance focus browserWindow and open any valid HTTP/HTTPS CLI argument in a new tab.",
     "regressionTest": "test/e2e/phase3-functional.js (Single-instance lock & second launch URL)",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-005",
@@ -72,7 +72,7 @@
     "rootCause": "No session will-download handler, download store persistence, or Downloads UI implementation.",
     "fix": "Implement encrypted download history + settings in browser-store.js, session will-download tracking + IPC in main.js/preload.js, and full Downloads UI + Settings controls in renderer.js/styles.css.",
     "regressionTest": "browser-store.test.js + Playwright download E2E test",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-006",
@@ -87,7 +87,7 @@
     "rootCause": "shields.js:80-81 checks host.startsWith('fc') || host.startsWith('fd') without checking that host is an IPv6 address containing ':'.",
     "fix": "Require host.includes(':') when checking IPv6 ULA/link-local prefixes (fc, fd, fe80:).",
     "regressionTest": "shields.test.js + test/fuzz/property.test.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-007",
@@ -102,7 +102,7 @@
     "rootCause": "resolveBrowserShortcut() checks if (!control) return null; without rejecting alt === true.",
     "fix": "Return null in the control-shortcut branch when input.alt is true.",
     "regressionTest": "keyboard-shortcuts.test.js + test/fuzz/property.test.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-008",
@@ -117,7 +117,7 @@
     "rootCause": "#tabs has role='tablist' while containing .tab[role='presentation'] (with .tab-close buttons) and #new-tab button; makeSelect() does not set aria-label or link a <label>.",
     "fix": "Separate #new-tab outside role='tablist' and structure tab items cleanly for ARIA tablist semantics, and pass accessible labels to every <select> in Settings and Shields.",
     "regressionTest": "test/e2e/phase6-a11y-compat.js (axe-core asserting 0 critical/serious violations)",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-009",
@@ -132,7 +132,7 @@
     "rootCause": "matchesDomain() does not strip trailing '.' characters from host/domain.",
     "fix": "Normalize trailing dots (.replace(/\\.+$/, '')) on both host and domain in matchesDomain() and hostFromUrl().",
     "regressionTest": "shields.test.js + test/fuzz/property.test.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-010",
@@ -147,7 +147,7 @@
     "rootCause": "Modifying parsed.searchParams and reading parsed.href re-encodes all remaining query pairs with application/x-www-form-urlencoded rules.",
     "fix": "Filter raw query string segments on '&' by decoded parameter key name, preserving the exact raw encoding of retained parameters.",
     "regressionTest": "shields.test.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-011",
@@ -162,7 +162,7 @@
     "rootCause": "SEARCH_ENGINES[searchEngine] reads Object.prototype properties such as toString/constructor.",
     "fix": "Check Object.hasOwn(SEARCH_ENGINES, searchEngine) before indexing SEARCH_ENGINES.",
     "regressionTest": "navigation.test.js + test/fuzz/property.test.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-012",
@@ -177,7 +177,7 @@
     "rootCause": "mainFrame branch in evaluateRequest() runs before checking settings.shieldsEnabled and isShieldException().",
     "fix": "Check shieldsEnabled === false and isShieldException(details.url, settings.shieldExceptions) before applying URL cleaning or HTTPS-first on mainFrame.",
     "regressionTest": "shields.test.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-013",
@@ -192,7 +192,7 @@
     "rootCause": "Shortcut handler explicitly sends an unsupported error.",
     "fix": "Add isAllowedViewSource() restricting view-source: to http:/https: inner URLs and wire Ctrl+U, context menu, and address bar.",
     "regressionTest": "navigation.test.js + Playwright view-source E2E test",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-014",
@@ -207,7 +207,7 @@
     "rootCause": "getToolbarHeight() ignores browserWindow.isFullScreen().",
     "fix": "Track fullscreenChromeVisible in main.js, collapse chrome to a 2px top hover strip over web pages in fullscreen, and reveal on hover or keyboard navigation.",
     "regressionTest": "Playwright fullscreen chrome height E2E test",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-015",
@@ -222,7 +222,7 @@
     "rootCause": "setVisualZoomLevelLimits() is invoked immediately inside createTab() before the initial render frame commits.",
     "fix": "Apply setVisualZoomLevelLimits(1, 3) in contents.on('did-finish-load') with destroyed/disposed guards.",
     "regressionTest": "Playwright E2E stderr assertion",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-016",
@@ -237,7 +237,7 @@
     "rootCause": "Uses pre-Electron-45 synchronous safeStorage methods and legacy webContents navigation helpers.",
     "fix": "Prefer safeStorage.isAsyncEncryptionAvailable/encryptStringAsync/decryptStringAsync (with sync fallback for compatibility) and webContents.navigationHistory helpers.",
     "regressionTest": "browser-store.test.js + Playwright E2E stderr check",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-017",
@@ -252,7 +252,7 @@
     "rootCause": ".entry-open uses color: var(--accent) (#496fe8) instead of a high-contrast accent label token (--accent-label / lighter link color) on --surface-1 (#161b26).",
     "fix": "Use --accent-label (or ensure >= 4.5:1 contrast token) for .entry-open in styles.css when high-contrast/custom accent isn't overriding it, and check across themes with axe-core.",
     "regressionTest": "test/e2e/phase6-a11y-compat.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-018",
@@ -267,7 +267,7 @@
     "rootCause": "JSON.parse receives leading U+FEFF character.",
     "fix": "Strip leading U+FEFF before calling JSON.parse.",
     "regressionTest": "extension-manager.test.js + test/fuzz/property.test.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-019",
@@ -282,7 +282,7 @@
     "rootCause": "buildPrivacyWeekChart creates a <section> with role='img'; renderStartPageContent creates greeting as <p> with no <h1>.",
     "fix": "Use <div role='img'> for privacy-week-chart and a screen-reader or heading <h1> on the start page.",
     "regressionTest": "test/e2e/phase6-a11y-compat.js",
-    "status": "Fixed"
+    "status": "Verified"
   },
   {
     "id": "BUG-020",
@@ -297,6 +297,6 @@
     "rootCause": "Missing cleanup and IME composition check.",
     "fix": "Remove dead changeSiteShields, remove unnecessary async, guard addressInput keydown on !event.isComposing, and apply non-breaking npm audit fix.",
     "regressionTest": "ESLint + Playwright addressInput IME composition event check",
-    "status": "Fixed"
+    "status": "Verified"
   }
 ]

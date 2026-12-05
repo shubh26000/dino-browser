@@ -89,6 +89,10 @@ async function runPhase6() {
       JSON.stringify(report, null, 2),
       'utf8',
     );
+    const totalViolations = Object.values(report.axe).reduce((sum, entry) => sum + entry.violations.length, 0);
+    if (totalViolations > 0) {
+      throw new Error(`Expected 0 axe-core violations, found ${totalViolations}`);
+    }
   } finally {
     await app.close();
   }

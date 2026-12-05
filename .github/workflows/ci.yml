@@ -1,0 +1,41 @@
+name: CI (Windows)
+
+on:
+  push:
+    branches: [main, 'bugs/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Electron binary
+        run: node node_modules/electron/install.js
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run unit and fuzz tests
+        run: npm test
+
+      - name: Run theme contrast checks
+        run: npm run check:theme-contrast
+
+      - name: Run Playwright E2E and accessibility suites
+        run: |
+          node test/e2e/phase3-functional.js
+          node test/e2e/phase4-security.js
+          node test/e2e/phase6-a11y-compat.js

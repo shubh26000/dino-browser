@@ -15,7 +15,23 @@
 | **S2** (Significant with workaround) | 9 | `shields.js`, `navigation.js`, `main.js` (view-source, fullscreen, zoom, deprecated APIs), `browser-store.js`, `styles.css` |
 | **S3** (Minor) | 3 | `extension-manager.js`, `renderer.js`, `package-lock.json` |
 | **S4** (Cosmetic) | 0 | — |
-| **Total Confirmed** | **20** | All 20 reproduced via tests, logs, or static/runtime tooling |
+| **Total Confirmed** | **20** | All 20 confirmed & fixed (`Verified` in automated dev + packaged runs) |
+
+---
+
+## Phase 7 Fix & Verification Summary
+
+All 20 confirmed bugs (`BUG-001` through `BUG-020`) have been fixed on branch `bugs/audit` with regression tests and verified on both dev (`electron.exe .`) and packaged (`dist/win-unpacked/Chromium Browser.exe`) builds:
+
+- **Unit & `fast-check` property/fuzz tests (`npm test`):** 42 passed, 0 failed, 0 skipped.
+- **Theme contrast verification (`npm run check:theme-contrast`):** 61 passed, 0 failed.
+- **Static lint (`npm run lint`):** 0 errors (94 warnings), `git diff --check` clean.
+- **Phase 3 Functional E2E (`test/e2e/phase3-functional.js`, dev & `--packaged`):** 19/19 passed on dev and 19/19 passed on `--packaged` (including zero Electron deprecation or `Render frame was disposed` stderr warnings).
+- **Phase 4 Security E2E (`test/e2e/phase4-security.js`):** 10/10 passed.
+- **Phase 5 Stress, Performance & Fault Injection (`test/e2e/phase5-stress-perf.js`):** Passed (`coldStartMs: 458`, `newTabLoadMs: 342`, `tabSwitchMs: 78`, `themeSwitch6xMs: 65`, `baselineProcesses: 4` -> `afterStressProcesses: 4`, `remainingWebViewsAfterClose: 0`, `mainRssMB: 132`, all 3 fault-injection checks passed).
+- **Phase 6 Accessibility & Compatibility (`test/e2e/phase6-a11y-compat.js`):** Passed (`0` `axe-core` violation rules across all 8 internal pages; 720px layout `scrollWidth: 720`, `clientWidth: 720`, high-contrast & reduce-motion classes active).
+- **Installer packaging (`npm run build:win -- --publish never`):** Built `dist/Chromium-Browser-Setup-1.0.5.exe` and `dist/win-unpacked/Chromium Browser.exe` cleanly.
+- **CI Workflow:** Added Windows unit + lint + contrast + Playwright E2E workflow at `.github/workflows/ci.yml`.
 
 ---
 
