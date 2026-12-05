@@ -25,14 +25,14 @@ const WATCH_SCENARIOS = [
   },
   {
     id: 'live',
-    label: 'Live Stream (jfKfPfyJRdk)',
-    url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+    label: 'Live Stream (@SkyNews/live)',
+    url: 'https://www.youtube.com/@SkyNews/live',
     isLive: true,
   },
   {
     id: 'short',
-    label: 'YouTube Short (fJ9rUzIMcZQ)',
-    url: 'https://www.youtube.com/shorts/fJ9rUzIMcZQ',
+    label: 'YouTube Short (VdBO5hWxPWo)',
+    url: 'https://www.youtube.com/shorts/VdBO5hWxPWo',
   },
   {
     id: 'comments',

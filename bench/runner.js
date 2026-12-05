@@ -311,25 +311,24 @@ async function runSingleTrial({ cfg, scenario, cacheMode, runIndex, opts, port, 
       })()
       : targetPage.mainFrame();
 
-    // Try clicking play if paused (some browsers block unmuted autoplay even with --mute-audio or shorts)
-    await targetPage.waitForFunction(() => {
-      const fn = window.__dinoBenchRead;
-      if (!fn) return false;
-      const snap = fn();
-      return snap.firstFrameMs !== null || snap.canPlayMs !== null;
-    }, { timeout: opts.timeoutMs }).catch(async () => {
-      await measureFrame.evaluate(() => {
-        const btn = document.querySelector('.ytp-large-play-button, .ytp-play-button');
-        btn?.click?.();
-        const v = document.querySelector('video');
-        v?.play?.().catch?.(() => {});
-      }).catch(() => {});
-    });
-
+    // Ensure paused players (e.g. Shorts / Live / autoplay-blocked tabs) start once metadata is ready
     const deadline = Date.now() + opts.timeoutMs;
+    let nudgedPlay = false;
     while (Date.now() < deadline) {
       const probe = await measureFrame.evaluate(() => (window.__dinoBenchRead ? window.__dinoBenchRead() : null)).catch(() => null);
       if (probe && probe.firstFrameMs !== null && !probe.adsDetected) break;
+      if (probe && !nudgedPlay && probe.readyState >= 1 && probe.paused) {
+        nudgedPlay = true;
+        await measureFrame.evaluate(() => {
+          const btn = document.querySelector('.ytp-large-play-button, .ytp-play-button');
+          btn?.click?.();
+          const v = document.querySelector('video');
+          if (v) {
+            v.muted = true;
+            v.play?.().catch?.(() => {});
+          }
+        }).catch(() => {});
+      }
       if (probe && probe.firstFrameMs !== null && probe.adsSeenSeconds >= 0 && Date.now() > deadline - 3000) break;
       await sleep(200);
     }

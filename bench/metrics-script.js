@@ -108,6 +108,21 @@ function installYouTubeBenchProbe() {
         state.canPlayMs = performance.now();
       }
     };
+    let rvfcArmed = false;
+    const armRvfc = () => {
+      if (rvfcArmed || state.firstFrameMs !== null || typeof video.requestVideoFrameCallback !== 'function') return;
+      rvfcArmed = true;
+      video.requestVideoFrameCallback(() => {
+        rvfcArmed = false;
+        updateAdTracking();
+        if (!isAdCurrentlyVisible() && video.videoWidth > 0 && video.readyState >= 2) {
+          if (state.firstFrameMs === null) state.firstFrameMs = performance.now();
+        } else {
+          armRvfc();
+        }
+      });
+    };
+
     const onPlaying = () => {
       updateAdTracking();
       if (state.stallSinceMs !== null) {
@@ -117,14 +132,7 @@ function installYouTubeBenchProbe() {
       if (state.firstPlayingMs === null && !isAdCurrentlyVisible()) {
         state.firstPlayingMs = performance.now();
       }
-      if (state.firstFrameMs === null && !isAdCurrentlyVisible() && typeof video.requestVideoFrameCallback === 'function') {
-        video.requestVideoFrameCallback(() => {
-          updateAdTracking();
-          if (state.firstFrameMs === null && !isAdCurrentlyVisible()) {
-            state.firstFrameMs = performance.now();
-          }
-        });
-      }
+      armRvfc();
     };
     const onWaiting = () => {
       if (state.firstPlayingMs !== null && !isAdCurrentlyVisible()) {
@@ -141,6 +149,7 @@ function installYouTubeBenchProbe() {
     video.addEventListener('waiting', onWaiting);
     markMetadata();
     markCanPlay();
+    armRvfc();
     if (!video.paused) onPlaying();
   }
 
