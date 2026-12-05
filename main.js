@@ -44,6 +44,8 @@ const tabs = new Map();
 const tabsByWebContentsId = new Map();
 const shieldsUpdateTimers = new Map();
 let shieldsStatsSaveTimer;
+let activeToolbarMenu = null;
+let lastClosedToolbarMenu = { kind: null, at: 0 };
 let browserWindow;
 let toastWindow;
 let toastTimer;
@@ -1128,8 +1130,35 @@ function showBookmarkContextMenu(id) {
 }
 
 function showToolbarMenu(template, kind, position, preferredWidth) {
+  const now = Date.now();
+  const suppressReopen = position?.suppressReopen === true;
+  if (activeToolbarMenu) {
+    const previous = activeToolbarMenu;
+    activeToolbarMenu = null;
+    previous.menu.closePopup(browserWindow);
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.webContents.send('browser:toolbar-menu-closed', previous.kind);
+    }
+    if (previous.kind === kind) {
+      lastClosedToolbarMenu = { kind: null, at: 0 };
+      return { open: false };
+    }
+  }
+  if (suppressReopen || (lastClosedToolbarMenu.kind === kind && (now - lastClosedToolbarMenu.at) < 600)) {
+    lastClosedToolbarMenu = { kind: null, at: 0 };
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.webContents.send('browser:toolbar-menu-closed', kind);
+    }
+    return { open: false };
+  }
+
   const menu = Menu.buildFromTemplate(template);
+  const entry = { kind, menu };
+  activeToolbarMenu = entry;
   menu.on('menu-will-close', () => {
+    if (activeToolbarMenu !== entry) return;
+    activeToolbarMenu = null;
+    lastClosedToolbarMenu = { kind, at: Date.now() };
     if (browserWindow && !browserWindow.isDestroyed()) {
       browserWindow.webContents.send('browser:toolbar-menu-closed', kind);
     }
@@ -1141,6 +1170,7 @@ function showToolbarMenu(template, kind, position, preferredWidth) {
     options.y = Math.max(0, Math.round(position.y));
   }
   menu.popup(options);
+  return { open: true };
 }
 
 function saveToolbarMenuSettings(patch, reload = true) {
@@ -1189,7 +1219,7 @@ function showBrowserToolbarMenu(position) {
     accelerator,
     click: () => createInternalTab(page),
   }));
-  showToolbarMenu(template, 'browser', position, 240);
+  return showToolbarMenu(template, 'browser', position, 240);
 }
 
 function showShieldsToolbarMenu(position) {
@@ -1279,7 +1309,7 @@ function showShieldsToolbarMenu(position) {
     { type: 'separator' },
     { label: 'Open Shields settings', click: () => createInternalTab('shields') },
   );
-  showToolbarMenu(template, 'shields', position, 360);
+  return showToolbarMenu(template, 'shields', position, 360);
 }
 
 function showExtensionsToolbarMenu(position) {
@@ -1304,7 +1334,7 @@ function showExtensionsToolbarMenu(position) {
     { type: 'separator' },
     { label: 'Manage extensions', click: () => createInternalTab('extensions') },
   );
-  showToolbarMenu(template, 'extensions', position, 320);
+  return showToolbarMenu(template, 'extensions', position, 320);
 }
 
 async function toggleActiveBookmark() {
@@ -1486,15 +1516,15 @@ ipcMain.handle('browser:show-bookmark-menu', (event, id) => {
 });
 ipcMain.handle('browser:show-browser-menu', (event, position) => {
   assertTrustedUiSender(event);
-  showBrowserToolbarMenu(position);
+  return showBrowserToolbarMenu(position);
 });
 ipcMain.handle('browser:show-shields-menu', (event, position) => {
   assertTrustedUiSender(event);
-  showShieldsToolbarMenu(position);
+  return showShieldsToolbarMenu(position);
 });
 ipcMain.handle('browser:show-extensions-menu', (event, position) => {
   assertTrustedUiSender(event);
-  showExtensionsToolbarMenu(position);
+  return showExtensionsToolbarMenu(position);
 });
 ipcMain.handle('browser:focus-page', (event) => {
   assertTrustedUiSender(event);

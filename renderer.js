@@ -181,14 +181,23 @@ function run(action) {
   });
 }
 
+let closingToolbarMenuButton = null;
+
 function openToolbarMenu(button, width, openMenu) {
+  const suppressReopen = closingToolbarMenuButton === button || button.getAttribute('aria-expanded') === 'true';
+  closingToolbarMenuButton = null;
+  if (suppressReopen) {
+    button.setAttribute('aria-expanded', 'false');
+  }
   const rect = button.getBoundingClientRect();
   const position = {
     x: Math.max(0, Math.floor(rect.right - width)),
     y: Math.ceil(rect.bottom),
+    suppressReopen,
   };
-  button.setAttribute('aria-expanded', 'true');
-  run(openMenu(position));
+  run(openMenu(position).then((result) => {
+    button.setAttribute('aria-expanded', result?.open ? 'true' : 'false');
+  }));
 }
 
 function openFindBar() {
@@ -3114,6 +3123,11 @@ findQuery.addEventListener('keydown', (event) => {
     closeFindBar();
   }
 });
+for (const button of [shieldsButton, extensionsButton, menuButton]) {
+  button.addEventListener('pointerdown', () => {
+    closingToolbarMenuButton = button.getAttribute('aria-expanded') === 'true' ? button : null;
+  });
+}
 shieldsButton.addEventListener('click', () => {
   openToolbarMenu(shieldsButton, 360, window.browser.showShieldsMenu);
 });

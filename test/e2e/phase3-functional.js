@@ -295,6 +295,28 @@ async function runPhase3() {
       `Chrome height normal=${beforeFsHeight}px, fullscreen=${duringFsHeight}px`,
     );
 
+    // 2l-b. Toolbar menu toggle: clicking open menu button a second time closes it
+    await ui.click('#browser-menu-button');
+    await waitFor(() => ui.evaluate(() => document.querySelector('#browser-menu-button').getAttribute('aria-expanded') === 'true'), 3000, 'menu open 1');
+    await ui.click('#browser-menu-button');
+    await waitFor(() => ui.evaluate(() => document.querySelector('#browser-menu-button').getAttribute('aria-expanded') === 'false'), 3000, 'menu close 2');
+    // Immediately clicking again should re-open cleanly (toggle wasn't stuck), then Shields switches & toggles
+    await ui.click('#browser-menu-button');
+    await waitFor(() => ui.evaluate(() => document.querySelector('#browser-menu-button').getAttribute('aria-expanded') === 'true'), 3000, 'menu open 3');
+    await ui.click('#shields-button');
+    await waitFor(() => ui.evaluate(() => (
+      document.querySelector('#browser-menu-button').getAttribute('aria-expanded') === 'false'
+      && document.querySelector('#shields-button').getAttribute('aria-expanded') === 'true'
+    )), 3000, 'switch to shields menu');
+    await ui.click('#shields-button');
+    await waitFor(() => ui.evaluate(() => document.querySelector('#shields-button').getAttribute('aria-expanded') === 'false'), 3000, 'shields menu close 2');
+    record(
+      'Toolbar/Menus',
+      'Second click on menu/shields button closes popup cleanly',
+      'PASS',
+      'Verified toggle open -> close -> open & cross-menu switch',
+    );
+
     // 2m. Temporary cookie session check + disk plaintext check
     await app.evalInWebView('/normal', `document.cookie = "dino_temp=secret123; path=/";`);
     const cookieNow = await app.evalInWebView('/normal', `document.cookie`);
