@@ -363,6 +363,36 @@ foreach ($p in $pts) {
     await sleep(300);
     assert.equal(await ui.getAttribute('#shields-button', 'aria-expanded'), 'false', 'Second click must close Shields popover');
 
+    // 6. Settings sidebar tracks active scrolled section (Get started -> Privacy and security -> About)
+    await ui.evaluate(() => window.browser.openInternal('settings'));
+    await ui.waitForSelector('.settings-nav-link');
+    await sleep(250);
+    assert.equal(
+      await ui.evaluate(() => document.querySelector('.settings-nav-link[aria-current="true"]')?.textContent?.trim()),
+      'Get started',
+    );
+    await ui.evaluate(() => {
+      const container = document.querySelector('#internal-page');
+      const privacySec = document.querySelector('#settings-section-privacy');
+      container.scrollTop = privacySec.offsetTop - 40;
+    });
+    await sleep(250);
+    assert.equal(
+      await ui.evaluate(() => document.querySelector('.settings-nav-link[aria-current="true"]')?.textContent?.trim()),
+      'Privacy and security',
+      'Scrolling to Privacy and security must move the active Settings sidebar indicator',
+    );
+    await ui.evaluate(() => {
+      const container = document.querySelector('#internal-page');
+      container.scrollTop = container.scrollHeight;
+    });
+    await sleep(250);
+    assert.equal(
+      await ui.evaluate(() => document.querySelector('.settings-nav-link[aria-current="true"]')?.textContent?.trim()),
+      'About',
+      'Scrolling to the bottom About section must highlight About in the left Settings sidebar',
+    );
+
     console.log(`PASS UI/UX E2E (${PACKAGED ? 'packaged' : 'dev'}) — maximized startup, unified stats card, +/close address bar focus, adaptive site theme, and interactive Shields popover verified.`);
   } finally {
     await app.close().catch(() => {});

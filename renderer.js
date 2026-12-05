@@ -1904,6 +1904,7 @@ function createSettingsSection(nav, content, id, title, description) {
   navButton.setAttribute('aria-current', 'false');
   navButton.tabIndex = nav.querySelector('.settings-nav-link') ? -1 : 0;
   navButton.addEventListener('click', () => {
+    nav.dataset.scrollLockUntil = String(Date.now() + 550);
     setSettingsNavActive(nav, navButton);
     section.scrollIntoView({ behavior: document.body.classList.contains('reduce-motion') ? 'instant' : 'smooth', block: 'start' });
   });
@@ -2429,7 +2430,51 @@ function openSiteDataDialog() {
   settingsDestination = previousDestination;
   const firstNav = nav.querySelector('.settings-nav-link');
   if (firstNav) setSettingsNavActive(nav, firstNav);
-  search.addEventListener('input', () => filterSettings(search.value, content, nav, noResults));
+
+  const syncActiveSectionFromScroll = () => {
+    if (!nav.isConnected) return;
+    if (Date.now() < Number(nav.dataset.scrollLockUntil || 0)) return;
+    const visibleSections = [...content.querySelectorAll('.settings-section:not([hidden])')];
+    if (!visibleSections.length) return;
+    const atBottom = (internalPage.scrollTop + internalPage.clientHeight) >= (internalPage.scrollHeight - 24);
+    let activeSection = atBottom ? visibleSections[visibleSections.length - 1] : visibleSections[0];
+    if (!atBottom) {
+      const threshold = internalPage.getBoundingClientRect().top + 110;
+      for (const candidate of visibleSections) {
+        if (candidate.getBoundingClientRect().top <= threshold) {
+          activeSection = candidate;
+        } else {
+          break;
+        }
+      }
+    }
+    const targetButton = nav.querySelector(`[aria-controls="${activeSection.id}"]`);
+    if (targetButton && targetButton.getAttribute('aria-current') !== 'true') {
+      setSettingsNavActive(nav, targetButton);
+      targetButton.scrollIntoView({ block: 'nearest' });
+    }
+  };
+
+  let settingsScrollRaf = false;
+  const onSettingsScroll = () => {
+    if (!nav.isConnected) {
+      internalPage.removeEventListener('scroll', onSettingsScroll);
+      return;
+    }
+    if (settingsScrollRaf) return;
+    settingsScrollRaf = true;
+    requestAnimationFrame(() => {
+      settingsScrollRaf = false;
+      syncActiveSectionFromScroll();
+    });
+  };
+  internalPage.addEventListener('wheel', () => { nav.dataset.scrollLockUntil = '0'; }, { passive: true });
+  internalPage.addEventListener('scroll', onSettingsScroll, { passive: true });
+
+  search.addEventListener('input', () => {
+    filterSettings(search.value, content, nav, noResults);
+    syncActiveSectionFromScroll();
+  });
 }
 
 function renderShieldsSettingsPage() {
