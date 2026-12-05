@@ -117,7 +117,7 @@
     "rootCause": "#tabs has role='tablist' while containing .tab[role='presentation'] (with .tab-close buttons) and #new-tab button; makeSelect() does not set aria-label or link a <label>.",
     "fix": "Separate #new-tab outside role='tablist' and structure tab items cleanly for ARIA tablist semantics, and pass accessible labels to every <select> in Settings and Shields.",
     "regressionTest": "test/e2e/phase6-a11y-compat.js (axe-core asserting 0 critical/serious violations)",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-009",
@@ -252,7 +252,7 @@
     "rootCause": ".entry-open uses color: var(--accent) (#496fe8) instead of a high-contrast accent label token (--accent-label / lighter link color) on --surface-1 (#161b26).",
     "fix": "Use --accent-label (or ensure >= 4.5:1 contrast token) for .entry-open in styles.css when high-contrast/custom accent isn't overriding it, and check across themes with axe-core.",
     "regressionTest": "test/e2e/phase6-a11y-compat.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-018",
@@ -282,7 +282,7 @@
     "rootCause": "buildPrivacyWeekChart creates a <section> with role='img'; renderStartPageContent creates greeting as <p> with no <h1>.",
     "fix": "Use <div role='img'> for privacy-week-chart and a screen-reader or heading <h1> on the start page.",
     "regressionTest": "test/e2e/phase6-a11y-compat.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-020",
@@ -297,6 +297,6 @@
     "rootCause": "Missing cleanup and IME composition check.",
     "fix": "Remove dead changeSiteShields, remove unnecessary async, guard addressInput keydown on !event.isComposing, and apply non-breaking npm audit fix.",
     "regressionTest": "ESLint + Playwright addressInput IME composition event check",
-    "status": "Open"
+    "status": "Fixed"
   }
 ]

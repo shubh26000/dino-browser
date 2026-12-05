@@ -856,7 +856,7 @@ function createTab(address, existingId) {
       try { return new URL(navigationUrl).hostname; } catch { return ''; }
     })();
     let navigationProtocol = '';
-    try { navigationProtocol = new URL(navigationUrl).protocol; } catch {}
+    try { navigationProtocol = new URL(navigationUrl).protocol; } catch { navigationProtocol = ''; }
     const sameInsecureSite = navigationProtocol === 'http:'
       && tab.insecureFallback
       && tab.insecureFallbackHost
@@ -1692,7 +1692,7 @@ ipcMain.handle('browser:set-extension-enabled', async (event, key, enabled) => {
   await persistAndSendLibrary({ errorMessage: 'The extension state could not be saved.' });
   return true;
 });
-ipcMain.handle('browser:remove-extension', async (event, key) => {
+ipcMain.handle('browser:remove-extension', (event, key) => {
   assertTrustedUiSender(event);
   if (typeof key !== 'string') throw new TypeError('Extension key is invalid.');
   if (extensionSupportRestartRequired) throw new Error('Restart the browser before changing extensions.');

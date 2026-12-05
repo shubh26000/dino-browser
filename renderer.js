@@ -278,7 +278,6 @@ function renderTabs() {
     element.className = `tab${tab.id === browserState.activeTabId ? ' active' : ''}`;
     element.dataset.tabId = tab.id;
     element.draggable = true;
-    element.setAttribute('role', 'presentation');
     if (!renderedTabIds.has(tab.id)) {
       element.classList.add('tab-entering');
     }
@@ -298,8 +297,7 @@ function renderTabs() {
     title.append(loadingIcon, titleText);
     title.title = tab.title;
     title.setAttribute('aria-label', tab.isLoading ? 'Loading page' : tab.title);
-    title.setAttribute('role', 'tab');
-    title.setAttribute('aria-selected', String(tab.id === browserState.activeTabId));
+    title.setAttribute('aria-current', tab.id === browserState.activeTabId ? 'page' : 'false');
     title.tabIndex = tab.id === browserState.activeTabId ? 0 : -1;
     title.addEventListener('click', () => run(window.browser.switchTab(tab.id)));
     title.addEventListener('keydown', (event) => {
@@ -571,7 +569,7 @@ function getPrivacyWeekData(stats) {
 }
 
 function buildPrivacyWeekChart(stats) {
-  const chart = document.createElement('section');
+  const chart = document.createElement('div');
   chart.className = 'privacy-week-chart';
   chart.dataset.privacyWeekChart = 'true';
   const title = document.createElement('span');
@@ -738,7 +736,7 @@ function makeShortcutDialog() {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     let parsed;
-    try { parsed = new URL(url.value); } catch {}
+    try { parsed = new URL(url.value); } catch { parsed = null; }
     if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) {
       showToast('Enter a valid HTTP or HTTPS address.');
       return;
@@ -1015,6 +1013,10 @@ function renderStartPageContent(focusSearch = false) {
   }
   const content = document.createElement('div');
   content.className = 'start-content';
+  const startHeading = document.createElement('h1');
+  startHeading.className = 'sr-only';
+  startHeading.textContent = 'Start page';
+  content.append(startHeading);
   if (settings.showPrivacyStats) content.append(buildStartPageStats());
   const center = document.createElement('section');
   center.className = 'start-center';
@@ -1462,19 +1464,6 @@ function siteHasShieldException(host) {
   ));
 }
 
-function changeSiteShields(enabled, reportBreakage = false) {
-  const site = getActiveSite();
-  if (!site) return;
-  const oldExceptions = library.settings.shieldExceptions || [];
-  const shieldExceptions = enabled
-    ? oldExceptions.filter((domain) => site.host !== domain && !site.host.endsWith(`.${domain}`))
-    : [...new Set([...oldExceptions, site.host])];
-  run(window.browser.updateSettings({ shieldExceptions }).then(() => {
-    showToast(`${reportBreakage ? 'Reported site issue. ' : ''}Reloading ${site.host}…`);
-    return window.browser.reload();
-  }));
-}
-
 function renderShieldsButton() {
   const site = getActiveSite();
   const tab = site?.tab;
@@ -1623,13 +1612,19 @@ function addSetting(title, description, control, destination = settingsDestinati
   detail.textContent = description;
   copy.append(label, detail);
   row.append(copy);
-  if (control) row.append(control);
+  if (control) {
+    if (control.tagName === 'SELECT' && !control.hasAttribute('aria-label')) {
+      control.setAttribute('aria-label', title);
+    }
+    row.append(control);
+  }
   destination.append(row);
 }
 
-function makeSelect(options, value, onChange) {
+function makeSelect(options, value, onChange, label = '') {
   const select = document.createElement('select');
   select.className = 'setting-select';
+  if (label) select.setAttribute('aria-label', label);
   for (const [optionValue, label] of options) {
     const option = document.createElement('option');
     option.value = optionValue;
@@ -2218,6 +2213,7 @@ function renderShieldsSettingsPage() {
     [['standard', 'Standard'], ['off', 'Off']],
     library.settings.shieldsEnabled ? 'standard' : 'off',
     (value) => window.browser.updateSettings({ shieldsEnabled: value === 'standard' }),
+    'Shields protection level',
   );
   addSetting('Default mode', 'Standard blocks the bundled ad and tracker host rules. Off disables request blocking.', mode);
   addSetting('Ads', 'Block requests matching bundled ad domains.', makeToggle(
@@ -3093,7 +3089,7 @@ document.querySelector('#address-form').addEventListener('submit', (event) => {
   if (browserState.isFullScreen) run(window.browser.setFullscreenChrome(false));
 });
 addressInput.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter') return;
+  if (event.isComposing || event.keyCode === 229 || event.key !== 'Enter') return;
   if (event.altKey && addressInput.value.trim()) {
     event.preventDefault();
     run(window.browser.newTab(addressInput.value));

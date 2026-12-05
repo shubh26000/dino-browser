@@ -26,6 +26,18 @@ a:focus-visible,
   box-shadow: 0 0 0 2px var(--surface-2);
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  margin: -1px;
+  border: 0;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
 .ui-icon {
   display: block;
   width: 18px;
@@ -883,6 +895,10 @@ body.high-contrast {
   white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
+}
+
+.theme-dark:not(.high-contrast) .entry-open {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text-primary));
 }
 
 .entry-details {

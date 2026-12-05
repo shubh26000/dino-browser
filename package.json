@@ -9,7 +9,8 @@
     "theme-gallery": "electron . --theme-gallery",
     "check:theme-contrast": "node docs/design/check-theme-contrast.js",
     "build:win": "electron-builder --win nsis",
-    "test": "node --test"
+    "lint": "eslint .",
+    "test": "node --test *.test.js test/fuzz/*.test.js"
   },
   "build": {
     "appId": "com.shubh26000.chromiumbrowser",
@@ -59,16 +60,13 @@
     }
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.1",
-    "@doyensec/electronegativity": "^1.10.3",
+    "axe-core": "^4.14.1",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "eslint": "^10.16.0",
     "eslint-plugin-security": "^4.2.1",
     "fast-check": "^4.11.0",
-    "madge": "^8.0.0",
-    "playwright": "^1.65.2",
-    "typescript": "^5.9.3"
+    "playwright": "^1.65.2"
   },
   "dependencies": {
     "electron-updater": "^6.8.12"
