@@ -21,6 +21,9 @@ test('uses Google search for words and invalid input', () => {
   assert.equal(normalizeAddress(''), 'https://www.google.com');
   assert.equal(normalizeAddress('weather', 'bing'), 'https://www.bing.com/search?q=weather');
   assert.equal(getHomeUrl('duckduckgo'), 'https://duckduckgo.com');
+  assert.equal(normalizeAddress('', 'toString'), 'https://www.google.com');
+  assert.equal(normalizeAddress('query', 'constructor'), 'https://www.google.com/search?q=query');
+  assert.equal(getHomeUrl('toString'), 'https://www.google.com');
 });
 
 test('blocks unsafe navigation protocols', () => {

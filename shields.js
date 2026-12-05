@@ -33,15 +33,20 @@ const TRACKING_PARAMETERS = new Set([
 
 function hostFromUrl(value) {
   try {
-    return new URL(value).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    return new URL(value).hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   } catch {
     return '';
   }
 }
 
 function matchesDomain(host, domain) {
-  const normalizedHost = typeof host === 'string' ? host.toLowerCase().replace(/^\[|\]$/g, '') : '';
-  const normalizedDomain = domain.toLowerCase();
+  const normalizedHost = typeof host === 'string'
+    ? host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '')
+    : '';
+  const normalizedDomain = typeof domain === 'string'
+    ? domain.toLowerCase().replace(/\.+$/, '')
+    : '';
+  if (!normalizedHost || !normalizedDomain) return false;
   return normalizedHost === normalizedDomain || normalizedHost.endsWith(`.${normalizedDomain}`);
 }
 
@@ -57,29 +62,40 @@ function cleanTrackingParameters(address) {
   } catch {
     return address;
   }
-  if (!['http:', 'https:'].includes(parsed.protocol)) return address;
+  if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.search || parsed.search === '?') return address;
 
+  const rawPairs = parsed.search.slice(1).split('&');
   let changed = false;
-  for (const parameter of [...parsed.searchParams.keys()]) {
-    const normalized = parameter.toLowerCase();
-    if (TRACKING_PARAMETERS.has(normalized) || normalized.startsWith('utm_')) {
-      parsed.searchParams.delete(parameter);
+  const kept = [];
+  for (const pair of rawPairs) {
+    if (!pair) continue;
+    const eqIndex = pair.indexOf('=');
+    const rawKey = eqIndex >= 0 ? pair.slice(0, eqIndex) : pair;
+    let decodedKey;
+    try {
+      decodedKey = decodeURIComponent(rawKey.replace(/\+/g, ' ')).toLowerCase();
+    } catch {
+      decodedKey = rawKey.toLowerCase();
+    }
+    if (TRACKING_PARAMETERS.has(decodedKey) || decodedKey.startsWith('utm_')) {
       changed = true;
+    } else {
+      kept.push(pair);
     }
   }
-  return changed ? parsed.href : address;
+  if (!changed) return address;
+  parsed.search = kept.length ? `?${kept.join('&')}` : '';
+  return parsed.href;
 }
 
 function isLocalHost(hostname) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   if (
     host === 'localhost'
     || host.endsWith('.localhost')
     || host.endsWith('.local')
     || host === '::1'
-    || host.startsWith('fc')
-    || host.startsWith('fd')
-    || host.startsWith('fe80:')
+    || (host.includes(':') && (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')))
   ) return true;
 
   const octets = host.split('.').map(Number);
@@ -125,6 +141,12 @@ function evaluateRequest(details, settings = {}) {
   }
 
   if (isMainFrame) {
+    if (
+      settings.shieldsEnabled === false
+      || isShieldException(details.url, settings.shieldExceptions || [])
+    ) {
+      return { type: 'allow' };
+    }
     const cleanedUrl = settings.urlCleaning === false
       ? details.url
       : cleanTrackingParameters(details.url);

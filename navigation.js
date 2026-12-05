@@ -13,8 +13,12 @@ const SEARCH_ENGINES = {
   },
 };
 
+function getSearchEngine(searchEngine = 'google') {
+  return Object.hasOwn(SEARCH_ENGINES, searchEngine) ? SEARCH_ENGINES[searchEngine] : SEARCH_ENGINES.google;
+}
+
 function normalizeAddress(input, searchEngine = 'google') {
-  const engine = SEARCH_ENGINES[searchEngine] || SEARCH_ENGINES.google;
+  const engine = getSearchEngine(searchEngine);
   const value = input.trim();
   if (!value) {
     return engine.home;
@@ -45,7 +49,7 @@ function normalizeAddress(input, searchEngine = 'google') {
 }
 
 function getHomeUrl(searchEngine = 'google') {
-  return (SEARCH_ENGINES[searchEngine] || SEARCH_ENGINES.google).home;
+  return getSearchEngine(searchEngine).home;
 }
 
 function isAllowedNavigation(address) {

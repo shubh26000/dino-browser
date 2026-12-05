@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   cleanTrackingParameters,
   evaluateRequest,
+  isLocalHost,
   isShieldException,
   matchesDomain,
   upgradeToHttps,
@@ -86,4 +87,23 @@ test('cleans tracking parameters before applying HTTPS-first redirect', () => {
     redirectUrl: 'http://example.com/',
     reason: 'tracking-parameters',
   });
+});
+
+test('handles trailing-dot FQDNs, public fc/fd domains, raw query encoding, and Shields off on mainFrame', () => {
+  assert.equal(isLocalHost('fc2.com'), false);
+  assert.equal(isLocalHost('fdic.gov'), false);
+  assert.equal(isLocalHost('fd12::1'), true);
+  assert.equal(matchesDomain('doubleclick.net.', 'doubleclick.net'), true);
+  assert.equal(
+    cleanTrackingParameters('https://example.com/sign?sig=a%20b&utm_source=1#frag'),
+    'https://example.com/sign?sig=a%20b#frag',
+  );
+  assert.equal(
+    evaluateRequest({ url: 'http://example.com/?utm_source=1', resourceType: 'mainFrame' }, { shieldsEnabled: false }).type,
+    'allow',
+  );
+  assert.equal(
+    evaluateRequest({ url: 'http://example.com/', resourceType: 'mainFrame' }, { shieldExceptions: ['example.com'] }).type,
+    'allow',
+  );
 });

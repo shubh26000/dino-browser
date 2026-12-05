@@ -87,7 +87,7 @@
     "rootCause": "shields.js:80-81 checks host.startsWith('fc') || host.startsWith('fd') without checking that host is an IPv6 address containing ':'.",
     "fix": "Require host.includes(':') when checking IPv6 ULA/link-local prefixes (fc, fd, fe80:).",
     "regressionTest": "shields.test.js + test/fuzz/property.test.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-007",
@@ -132,7 +132,7 @@
     "rootCause": "matchesDomain() does not strip trailing '.' characters from host/domain.",
     "fix": "Normalize trailing dots (.replace(/\\.+$/, '')) on both host and domain in matchesDomain() and hostFromUrl().",
     "regressionTest": "shields.test.js + test/fuzz/property.test.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-010",
@@ -147,7 +147,7 @@
     "rootCause": "Modifying parsed.searchParams and reading parsed.href re-encodes all remaining query pairs with application/x-www-form-urlencoded rules.",
     "fix": "Filter raw query string segments on '&' by decoded parameter key name, preserving the exact raw encoding of retained parameters.",
     "regressionTest": "shields.test.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-011",
@@ -162,7 +162,7 @@
     "rootCause": "SEARCH_ENGINES[searchEngine] reads Object.prototype properties such as toString/constructor.",
     "fix": "Check Object.hasOwn(SEARCH_ENGINES, searchEngine) before indexing SEARCH_ENGINES.",
     "regressionTest": "navigation.test.js + test/fuzz/property.test.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-012",
@@ -177,7 +177,7 @@
     "rootCause": "mainFrame branch in evaluateRequest() runs before checking settings.shieldsEnabled and isShieldException().",
     "fix": "Check shieldsEnabled === false and isShieldException(details.url, settings.shieldExceptions) before applying URL cleaning or HTTPS-first on mainFrame.",
     "regressionTest": "shields.test.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-013",
