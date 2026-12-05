@@ -40,6 +40,18 @@ contextBridge.exposeInMainWorld('browser', {
   restart: () => ipcRenderer.invoke('browser:restart'),
   updateStartPage: (patch) => ipcRenderer.invoke('browser:update-start-page', patch),
   pickWallpaper: () => ipcRenderer.invoke('browser:pick-wallpaper'),
+  getDownloads: () => ipcRenderer.invoke('browser:get-downloads'),
+  pauseDownload: (id) => ipcRenderer.invoke('browser:pause-download', id),
+  resumeDownload: (id) => ipcRenderer.invoke('browser:resume-download', id),
+  cancelDownload: (id) => ipcRenderer.invoke('browser:cancel-download', id),
+  retryDownload: (id) => ipcRenderer.invoke('browser:retry-download', id),
+  openDownload: (id) => ipcRenderer.invoke('browser:open-download', id),
+  showDownloadInFolder: (id) => ipcRenderer.invoke('browser:show-download-in-folder', id),
+  openDownloadsFolder: () => ipcRenderer.invoke('browser:open-downloads-folder'),
+  pickDownloadFolder: () => ipcRenderer.invoke('browser:pick-download-folder'),
+  removeDownload: (id) => ipcRenderer.invoke('browser:remove-download', id),
+  clearDownloads: () => ipcRenderer.invoke('browser:clear-downloads'),
+  setFullscreenChrome: (visible) => ipcRenderer.invoke('browser:set-fullscreen-chrome', visible),
   clearBrowsingData: (options) => ipcRenderer.invoke('browser:clear-browsing-data', options),
   minimize: () => ipcRenderer.invoke('browser:minimize'),
   toggleMaximize: () => ipcRenderer.invoke('browser:toggle-maximize'),
@@ -68,6 +80,9 @@ contextBridge.exposeInMainWorld('browser', {
   onClearData: (callback) => ipcRenderer.on('browser:clear-data', callback),
   onUpdateStatus: (callback) => {
     ipcRenderer.on('browser:update-status', (_event, status) => callback(status));
+  },
+  onDownloads: (callback) => {
+    ipcRenderer.on('browser:downloads', (_event, payload) => callback(payload));
   },
   onFocusCycle: (callback) => ipcRenderer.on('browser:cycle-focus', (_event, options) => callback(options)),
   onFocusInternalPage: (callback) => ipcRenderer.on('browser:focus-internal-page', callback),

@@ -1,4 +1,5 @@
 const path = require('node:path');
+const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
@@ -13,6 +14,7 @@ const {
   safeStorage,
   session,
   nativeTheme,
+  shell,
 } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { BrowserStore } = require('./browser-store');
@@ -22,6 +24,7 @@ const { evaluateRequest, isShieldException } = require('./shields');
 const {
   describeNavigationError,
   isAllowedNavigation,
+  isAllowedViewSource,
   isTrustedUiUrl,
   normalizeAddress,
 } = require('./navigation');
@@ -60,6 +63,10 @@ let extensionSupportRestartRequired = false;
 const extensionInstallTickets = new Map();
 const extensionRuntimeErrors = new Map();
 const recentlyClosedTabs = [];
+const activeDownloads = new Map();
+const configuredDownloadSessions = new WeakSet();
+let downloadBroadcastTimer;
+let fullscreenChromeVisible = false;
 let findBarOpen = false;
 let updateStatus = {
   state: 'idle',
@@ -133,9 +140,20 @@ async function checkForBrowserUpdates() {
 }
 
 function getToolbarHeight() {
+  if (browserWindow && !browserWindow.isDestroyed() && browserWindow.isFullScreen() && !fullscreenChromeVisible && !findBarOpen) {
+    return 2;
+  }
   const compact = store?.state.settings.density === 'compact';
   const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false;
   return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (findBarOpen ? 42 : 0);
+}
+
+function setFullscreenChromeVisible(visible) {
+  const next = Boolean(visible);
+  if (fullscreenChromeVisible === next) return;
+  fullscreenChromeVisible = next;
+  updateViewBounds();
+  sendState();
 }
 
 function getWindowBackgroundColor() {
@@ -220,10 +238,121 @@ function configurePermissionPolicy(targetSession) {
   });
 }
 
+function getDefaultDownloadDirectory() {
+  return store?.state.settings.downloadPath || app.getPath('downloads');
+}
+
+function resolveUniqueSavePathSync(directory, rawFilename) {
+  const sanitized = path.basename(rawFilename || 'download').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'download';
+  const parsed = path.parse(sanitized);
+  let candidate = path.join(directory, sanitized);
+  let counter = 1;
+  while (fsSync.existsSync(candidate) && counter < 1000) {
+    candidate = path.join(directory, `${parsed.name} (${counter})${parsed.ext}`);
+    counter += 1;
+  }
+  return candidate;
+}
+
+function getDownloadsPayload() {
+  return {
+    downloads: store ? store.snapshot().downloads : [],
+    defaultDownloadPath: getDefaultDownloadDirectory(),
+  };
+}
+
+function sendDownloads() {
+  if (browserWindow && !browserWindow.isDestroyed()) {
+    browserWindow.webContents.send('browser:downloads', getDownloadsPayload());
+  }
+}
+
+function scheduleDownloadsBroadcast() {
+  if (downloadBroadcastTimer) return;
+  downloadBroadcastTimer = setTimeout(() => {
+    downloadBroadcastTimer = undefined;
+    sendDownloads();
+  }, 150);
+}
+
+function configureDownloadHandling(browserSession) {
+  if (configuredDownloadSessions.has(browserSession)) return;
+  configuredDownloadSessions.add(browserSession);
+  browserSession.on('will-download', (_event, item) => {
+    const id = randomUUID();
+    const targetDir = getDefaultDownloadDirectory();
+    const rawFilename = item.getFilename() || 'download';
+    if (store.state.settings.askDownloadLocation) {
+      const safeName = path.basename(rawFilename).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'download';
+      item.setSaveDialogOptions({ defaultPath: path.join(targetDir, safeName) });
+    } else {
+      try {
+        fsSync.mkdirSync(targetDir, { recursive: true });
+        item.setSavePath(resolveUniqueSavePathSync(targetDir, rawFilename));
+      } catch (error) {
+        console.error('Unable to prepare download folder:', error);
+      }
+    }
+
+    const initialSavePath = item.getSavePath() || '';
+    const record = store.recordDownload({
+      id,
+      filename: initialSavePath ? path.basename(initialSavePath) : rawFilename,
+      url: item.getURL(),
+      savePath: initialSavePath,
+      mimeType: item.getMimeType() || '',
+      totalBytes: Math.max(0, item.getTotalBytes() || 0),
+      receivedBytes: Math.max(0, item.getReceivedBytes() || 0),
+      state: 'progressing',
+      paused: item.isPaused(),
+      startTime: Date.now(),
+    });
+    if (!record) return;
+
+    activeDownloads.set(id, item);
+    sendDownloads();
+    sendError(`Downloading ${record.filename}`);
+
+    item.on('updated', (_updateEvent, state) => {
+      const currentSavePath = item.getSavePath() || '';
+      store.updateDownload(id, {
+        filename: currentSavePath ? path.basename(currentSavePath) : (item.getFilename() || record.filename),
+        savePath: currentSavePath,
+        totalBytes: Math.max(0, item.getTotalBytes() || 0),
+        receivedBytes: Math.max(0, item.getReceivedBytes() || 0),
+        paused: item.isPaused(),
+        state: state === 'interrupted' ? 'interrupted' : 'progressing',
+      });
+      scheduleDownloadsBroadcast();
+    });
+
+    item.once('done', (_doneEvent, state) => {
+      activeDownloads.delete(id);
+      const finalSavePath = item.getSavePath() || '';
+      const finalFilename = finalSavePath ? path.basename(finalSavePath) : (item.getFilename() || record.filename);
+      const normalizedState = ['completed', 'cancelled', 'interrupted'].includes(state) ? state : 'interrupted';
+      store.updateDownload(id, {
+        filename: finalFilename,
+        savePath: finalSavePath,
+        totalBytes: Math.max(0, item.getTotalBytes() || 0),
+        receivedBytes: Math.max(0, item.getReceivedBytes() || 0),
+        paused: false,
+        state: normalizedState,
+        endTime: Date.now(),
+      });
+      void persistAndSendLibrary();
+      sendDownloads();
+      if (normalizedState === 'completed') sendError(`Downloaded ${finalFilename}`);
+      else if (normalizedState === 'interrupted') sendError(`Download interrupted: ${finalFilename}`);
+    });
+  });
+}
+
 function configureRequestProtection() {
   configurePermissionPolicy(session.defaultSession);
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
   configurePermissionPolicy(browserSession);
+  configureDownloadHandling(browserSession);
   browserSession.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*'] },
     (details, callback) => {
@@ -384,6 +513,28 @@ async function persistAndSendLibrary({ errorMessage } = {}) {
   return saved;
 }
 
+function canGoBack(contents) {
+  if (!contents || contents.isDestroyed()) return false;
+  return contents.navigationHistory ? contents.navigationHistory.canGoBack() : contents.canGoBack();
+}
+
+function canGoForward(contents) {
+  if (!contents || contents.isDestroyed()) return false;
+  return contents.navigationHistory ? contents.navigationHistory.canGoForward() : contents.canGoForward();
+}
+
+function goBack(contents) {
+  if (!canGoBack(contents)) return;
+  if (contents.navigationHistory) contents.navigationHistory.goBack();
+  else contents.goBack();
+}
+
+function goForward(contents) {
+  if (!canGoForward(contents)) return;
+  if (contents.navigationHistory) contents.navigationHistory.goForward();
+  else contents.goForward();
+}
+
 function sendState() {
   if (!browserWindow || browserWindow.isDestroyed()) {
     return;
@@ -394,14 +545,15 @@ function sendState() {
     tabs: [...tabs.values()].map(getTabState),
     recentlyClosedTabs: recentlyClosedTabs.map((tab) => ({ ...tab })),
     activeTabId,
-    canGoBack: activeTab?.kind === 'web' && activeTab.view.webContents.canGoBack(),
-    canGoForward: activeTab?.kind === 'web' && activeTab.view.webContents.canGoForward(),
+    canGoBack: activeTab?.kind === 'web' && canGoBack(activeTab.view.webContents),
+    canGoForward: activeTab?.kind === 'web' && canGoForward(activeTab.view.webContents),
     internalPage: activeTab?.kind === 'internal'
       ? activeTab.page
       : activeTab?.error ? 'error' : null,
     error: activeTab?.error || null,
     isMaximized: browserWindow.isMaximized(),
     isFullScreen: browserWindow.isFullScreen(),
+    fullscreenChromeVisible,
   });
   syncToastOverlay();
 }
@@ -466,6 +618,8 @@ function createToastWindow() {
   });
   toastWindow.setMenuBarVisibility(false);
   toastWindow.setIgnoreMouseEvents(true);
+  toastWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  toastWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   toastWindow.on('closed', () => {
     toastWindow = undefined;
     toastOverlayReady = false;
@@ -628,7 +782,14 @@ function createTab(address, existingId) {
   tabsByWebContentsId.set(contents.id, tab);
   contents.on('before-input-event', (event, input) => handleShortcut(event, input, contents));
   contents.setZoomMode('isolated');
-  void contents.setVisualZoomLevelLimits(1, 3).catch((error) => console.warn('Pinch zoom is unavailable:', error));
+  contents.on('did-finish-load', () => {
+    if (contents.isDestroyed()) return;
+    void contents.setVisualZoomLevelLimits(1, 3).catch((error) => {
+      if (!/disposed/i.test(error?.message || '')) {
+        console.warn('Pinch zoom is unavailable:', error);
+      }
+    });
+  });
   contents.on('context-menu', (_event, params) => showPageContextMenu(contents, params));
   contents.on('found-in-page', (_event, result) => {
     if (browserWindow && !browserWindow.isDestroyed()) {
@@ -645,12 +806,12 @@ function createTab(address, existingId) {
     return { action: 'deny' };
   });
   contents.on('will-navigate', (event, url) => {
-    if (!isAllowedNavigation(url)) {
+    if (!isAllowedNavigation(url) && !isAllowedViewSource(url)) {
       event.preventDefault();
     }
   });
   contents.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
-    if (isMainFrame && !isAllowedNavigation(url)) {
+    if (isMainFrame && !isAllowedNavigation(url) && !isAllowedViewSource(url)) {
       event.preventDefault();
       console.warn('Blocked redirect to an unsupported protocol:', url);
     }
@@ -784,7 +945,10 @@ function createTab(address, existingId) {
   });
 
   activateTab(id);
-  contents.loadURL(normalizeAddress(address, store.state.settings.searchEngine)).catch((error) => {
+  const targetUrl = isAllowedViewSource(address)
+    ? address
+    : normalizeAddress(address, store.state.settings.searchEngine);
+  contents.loadURL(targetUrl).catch((error) => {
     console.error('Unable to navigate:', error);
   });
   return id;
@@ -813,14 +977,18 @@ function navigateActiveTab(address) {
   if (!tab) {
     throw new Error('There is no active browser tab.');
   }
+  const trimmed = address.trim();
   if (tab.kind === 'internal') {
-    return createTab(address, tab.id);
+    return createTab(trimmed, tab.id);
   }
   const contents = tab.view.webContents;
   tab.pendingHttpFallback = null;
   tab.markNextNavigationInsecure = false;
   contents.focus();
-  return contents.loadURL(normalizeAddress(address, store.state.settings.searchEngine)).catch((error) => {
+  const targetUrl = isAllowedViewSource(trimmed)
+    ? trimmed
+    : normalizeAddress(address, store.state.settings.searchEngine);
+  return contents.loadURL(targetUrl).catch((error) => {
     console.error('Unable to navigate:', error);
     sendError('The page could not be opened.');
   });
@@ -918,10 +1086,18 @@ function showPageContextMenu(contents, params) {
       );
     }
     template.push(
-      { label: 'Back', enabled: contents.canGoBack(), click: () => contents.goBack() },
-      { label: 'Forward', enabled: contents.canGoForward(), click: () => contents.goForward() },
+      { label: 'Back', enabled: canGoBack(contents), click: () => goBack(contents) },
+      { label: 'Forward', enabled: canGoForward(contents), click: () => goForward(contents) },
       { label: 'Reload', click: () => contents.reload() },
       { type: 'separator' },
+      {
+        label: 'View page source',
+        enabled: isAllowedNavigation(contents.getURL()),
+        click: () => {
+          const url = contents.getURL();
+          if (isAllowedNavigation(url)) createTab(`view-source:${url}`);
+        },
+      },
       { label: 'Inspect', click: () => { contents.openDevTools({ mode: 'detach' }); contents.inspectElement(params.x, params.y); } },
     );
   }
@@ -1005,7 +1181,7 @@ function showBrowserToolbarMenu(position) {
     ['Bookmarks', 'bookmarks', 'Ctrl+Shift+O'],
     ['Shields', 'shields'],
     ['Extensions', 'extensions'],
-    ['Downloads', 'downloads'],
+    ['Downloads', 'downloads', 'Ctrl+J'],
     ['Settings', 'settings', 'Ctrl+,'],
   ];
   const template = pages.map(([label, page, accelerator]) => ({
@@ -1155,10 +1331,12 @@ function handleShortcut(event, input, sourceContents) {
   const contents = activeTab?.kind === 'web' ? activeTab.view.webContents : null;
   switch (shortcut.action) {
     case 'focusAddress':
+      if (browserWindow.isFullScreen()) setFullscreenChromeVisible(true);
       browserWindow.webContents.focus();
       browserWindow.webContents.send('browser:focus-address');
       break;
     case 'focusCycle':
+      if (browserWindow.isFullScreen()) setFullscreenChromeVisible(true);
       if (sourceContents && sourceContents !== browserWindow.webContents) {
         browserWindow.webContents.focus();
         browserWindow.webContents.send(shortcut.reverse && store.state.settings.showBookmarksBar
@@ -1168,7 +1346,10 @@ function handleShortcut(event, input, sourceContents) {
         browserWindow.webContents.send('browser:cycle-focus', { reverse: shortcut.reverse });
       }
       break;
-    case 'newTab': createTab(); break;
+    case 'newTab':
+      if (browserWindow.isFullScreen()) setFullscreenChromeVisible(true);
+      createTab();
+      break;
     case 'closeTab': closeTab(activeTabId); break;
     case 'restoreClosedTab': restoreClosedTab(); break;
     case 'nextTab': switchTabByOffset(1); break;
@@ -1196,9 +1377,12 @@ function handleShortcut(event, input, sourceContents) {
       if (contents) contents.reloadIgnoringCache();
       else sendLibrary();
       break;
-    case 'back': if (contents?.canGoBack()) contents.goBack(); break;
-    case 'forward': if (contents?.canGoForward()) contents.goForward(); break;
-    case 'find': browserWindow.webContents.send('browser:show-find'); break;
+    case 'back': goBack(contents); break;
+    case 'forward': goForward(contents); break;
+    case 'find':
+      if (browserWindow.isFullScreen()) setFullscreenChromeVisible(true);
+      browserWindow.webContents.send('browser:show-find');
+      break;
     case 'findNext': browserWindow.webContents.send('browser:find-next', { reverse: shortcut.reverse }); break;
     case 'clearBrowsingData': browserWindow.webContents.send('browser:clear-data'); break;
     case 'toggleBookmarksBar':
@@ -1223,7 +1407,15 @@ function handleShortcut(event, input, sourceContents) {
         }).catch((error) => sendError(error.message || 'The page could not be saved.'));
       }
       break;
-    case 'viewSource': sendError('View source is not available in this Electron build.'); break;
+    case 'viewSource': {
+      const currentUrl = contents?.getURL() || '';
+      if (contents && !activeTab.error && isAllowedNavigation(currentUrl)) {
+        createTab(`view-source:${currentUrl}`);
+      } else {
+        sendError('View source is available for web pages only.');
+      }
+      break;
+    }
     case 'devTools': if (contents) contents.openDevTools({ mode: 'detach' }); break;
     case 'zoomIn': contents?.setZoomLevel(Math.min(8, contents.getZoomLevel() + 1)); break;
     case 'zoomOut': contents?.setZoomLevel(Math.max(-7, contents.getZoomLevel() - 1)); break;
@@ -1306,9 +1498,15 @@ ipcMain.handle('browser:show-extensions-menu', (event, position) => {
 });
 ipcMain.handle('browser:focus-page', (event) => {
   assertTrustedUiSender(event);
+  if (browserWindow.isFullScreen() && !findBarOpen) setFullscreenChromeVisible(false);
   const tab = tabs.get(activeTabId);
   if (tab?.kind === 'web' && !tab.error) tab.view.webContents.focus();
   else browserWindow.webContents.send('browser:focus-internal-page');
+});
+ipcMain.handle('browser:set-fullscreen-chrome', (event, visible) => {
+  assertTrustedUiSender(event);
+  if (typeof visible !== 'boolean') throw new TypeError('Fullscreen bar state must be boolean.');
+  if (browserWindow.isFullScreen()) setFullscreenChromeVisible(visible);
 });
 ipcMain.handle('browser:set-find-open', (event, open) => {
   assertTrustedUiSender(event);
@@ -1353,14 +1551,14 @@ ipcMain.handle('browser:restore-closed-tab', (event) => {
 ipcMain.handle('browser:back', (event) => {
   const tab = getActiveTab(event);
   if (tab.kind === 'web') {
-    if (tab.view.webContents.canGoBack()) tab.view.webContents.goBack();
+    goBack(tab.view.webContents);
     tab.view.webContents.focus();
   }
 });
 ipcMain.handle('browser:forward', (event) => {
   const tab = getActiveTab(event);
   if (tab.kind === 'web') {
-    if (tab.view.webContents.canGoForward()) tab.view.webContents.goForward();
+    goForward(tab.view.webContents);
     tab.view.webContents.focus();
   }
 });
@@ -1569,6 +1767,111 @@ ipcMain.handle('browser:update-start-page', async (event, patch) => {
   await persistAndSendLibrary({ errorMessage: 'Start page settings could not be saved.' });
   return getLibraryState().startPage;
 });
+ipcMain.handle('browser:get-downloads', (event) => {
+  assertTrustedUiSender(event);
+  return getDownloadsPayload();
+});
+ipcMain.handle('browser:pause-download', (event, id) => {
+  assertTrustedUiSender(event);
+  if (typeof id !== 'string') throw new TypeError('Download id must be a string.');
+  const item = activeDownloads.get(id);
+  if (!item || item.isPaused()) return false;
+  item.pause();
+  store.updateDownload(id, { paused: item.isPaused() });
+  sendDownloads();
+  return true;
+});
+ipcMain.handle('browser:resume-download', (event, id) => {
+  assertTrustedUiSender(event);
+  if (typeof id !== 'string') throw new TypeError('Download id must be a string.');
+  const item = activeDownloads.get(id);
+  if (!item || !item.canResume()) return false;
+  item.resume();
+  store.updateDownload(id, { paused: item.isPaused(), state: 'progressing' });
+  sendDownloads();
+  return true;
+});
+ipcMain.handle('browser:cancel-download', (event, id) => {
+  assertTrustedUiSender(event);
+  if (typeof id !== 'string') throw new TypeError('Download id must be a string.');
+  const item = activeDownloads.get(id);
+  if (!item) return false;
+  item.cancel();
+  return true;
+});
+ipcMain.handle('browser:retry-download', (event, id) => {
+  assertTrustedUiSender(event);
+  if (typeof id !== 'string') throw new TypeError('Download id must be a string.');
+  const entry = store.state.downloads.find((item) => item.id === id);
+  if (!entry || !isAllowedNavigation(entry.url)) {
+    throw new Error('This download cannot be retried.');
+  }
+  session.fromPartition(BROWSER_SESSION_PARTITION).downloadURL(entry.url);
+  return true;
+});
+ipcMain.handle('browser:open-download', async (event, id) => {
+  assertTrustedUiSender(event);
+  if (typeof id !== 'string') throw new TypeError('Download id must be a string.');
+  const entry = store.state.downloads.find((item) => item.id === id);
+  if (!entry || entry.state !== 'completed' || !entry.savePath) {
+    throw new Error('Only completed downloads can be opened.');
+  }
+  const errorMessage = await shell.openPath(entry.savePath);
+  if (errorMessage) throw new Error(errorMessage);
+  return true;
+});
+ipcMain.handle('browser:show-download-in-folder', (event, id) => {
+  assertTrustedUiSender(event);
+  if (typeof id !== 'string') throw new TypeError('Download id must be a string.');
+  const entry = store.state.downloads.find((item) => item.id === id);
+  if (!entry || !entry.savePath) {
+    throw new Error('The downloaded file location is unavailable.');
+  }
+  shell.showItemInFolder(entry.savePath);
+  return true;
+});
+ipcMain.handle('browser:open-downloads-folder', async (event) => {
+  assertTrustedUiSender(event);
+  const directory = getDefaultDownloadDirectory();
+  await fs.mkdir(directory, { recursive: true });
+  const errorMessage = await shell.openPath(directory);
+  if (errorMessage) throw new Error(errorMessage);
+  return true;
+});
+ipcMain.handle('browser:pick-download-folder', async (event) => {
+  assertTrustedUiSender(event);
+  const result = await dialog.showOpenDialog(browserWindow, {
+    title: 'Choose download folder',
+    defaultPath: getDefaultDownloadDirectory(),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (result.canceled || result.filePaths.length !== 1) return null;
+  store.updateSettings({ downloadPath: result.filePaths[0] });
+  await persistAndSendLibrary({ errorMessage: 'The download folder could not be saved.' });
+  sendDownloads();
+  return store.snapshot().settings.downloadPath;
+});
+ipcMain.handle('browser:remove-download', async (event, id) => {
+  assertTrustedUiSender(event);
+  if (typeof id !== 'string') throw new TypeError('Download id must be a string.');
+  const active = activeDownloads.get(id);
+  if (active) active.cancel();
+  const removed = store.removeDownload(id);
+  if (removed) {
+    await persistAndSendLibrary();
+    sendDownloads();
+  }
+  return removed;
+});
+ipcMain.handle('browser:clear-downloads', async (event) => {
+  assertTrustedUiSender(event);
+  const cleared = store.clearCompletedDownloads();
+  if (cleared) {
+    await persistAndSendLibrary();
+    sendDownloads();
+  }
+  return cleared;
+});
 ipcMain.handle('browser:pick-wallpaper', async (event) => {
   assertTrustedUiSender(event);
   const result = await dialog.showOpenDialog(browserWindow, {
@@ -1712,17 +2015,23 @@ function createWindow() {
   browserWindow.on('maximize', sendState);
   browserWindow.on('unmaximize', sendState);
   browserWindow.on('enter-full-screen', () => {
+    fullscreenChromeVisible = false;
+    updateViewBounds();
     sendState();
-    sendError('Press F11 to exit full screen.');
+    sendError('Press F11 to exit full screen · Ctrl+L or move pointer to top to show bar.');
   });
-  browserWindow.on('leave-full-screen', sendState);
+  browserWindow.on('leave-full-screen', () => {
+    fullscreenChromeVisible = false;
+    updateViewBounds();
+    sendState();
+  });
   browserWindow.on('app-command', (_event, command) => {
     if (command === 'browser-back' || command === 'back') {
       const tab = tabs.get(activeTabId);
-      if (tab?.kind === 'web' && tab.view.webContents.canGoBack()) tab.view.webContents.goBack();
+      if (tab?.kind === 'web') goBack(tab.view.webContents);
     } else if (command === 'browser-forward' || command === 'forward') {
       const tab = tabs.get(activeTabId);
-      if (tab?.kind === 'web' && tab.view.webContents.canGoForward()) tab.view.webContents.goForward();
+      if (tab?.kind === 'web') goForward(tab.view.webContents);
     }
   });
   browserWindow.on('close', () => {

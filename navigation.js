@@ -61,6 +61,13 @@ function isAllowedNavigation(address) {
   }
 }
 
+function isAllowedViewSource(address) {
+  if (typeof address !== 'string' || !address.startsWith('view-source:')) {
+    return false;
+  }
+  return isAllowedNavigation(address.slice('view-source:'.length));
+}
+
 function isTrustedUiUrl(address, trustedUrl) {
   return address === trustedUrl;
 }
@@ -91,6 +98,7 @@ module.exports = {
   describeNavigationError,
   getHomeUrl,
   isAllowedNavigation,
+  isAllowedViewSource,
   isTrustedUiUrl,
   normalizeAddress,
 };

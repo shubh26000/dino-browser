@@ -5,11 +5,13 @@ const { isAllowedNavigation } = require('./navigation');
 
 const HISTORY_LIMIT = 1000;
 const BOOKMARK_LIMIT = 500;
+const DOWNLOAD_LIMIT = 200;
 const ENCRYPTED_FILE_HEADER = 'ChromiumBrowserEncrypted:v1\n';
 const SEARCH_ENGINES = new Set(['google', 'bing', 'duckduckgo']);
 const THEMES = new Set(['system', 'light', 'dark', 'daylight', 'night', 'aurora', 'ember', 'green', 'high-contrast']);
 const START_PAGE_WALLPAPERS = new Set(['aurora', 'sunset', 'forest', 'ocean', 'dune', 'time', 'custom']);
 const START_PAGE_WIDGETS = new Set(['quote', 'bookmarks', 'recent', 'todo', 'notes']);
+const DOWNLOAD_STATES = new Set(['progressing', 'completed', 'cancelled', 'interrupted']);
 
 function defaultState() {
   return {
@@ -37,7 +39,10 @@ function defaultState() {
       showBookmarksBar: true,
       highContrast: false,
       startupBehavior: 'home',
+      downloadPath: null,
+      askDownloadLocation: false,
     },
+    downloads: [],
     extensions: [],
     lastSession: { tabs: [], activeIndex: 0 },
     shieldsStats: { ads: 0, trackers: 0, custom: 0, daily: [] },
@@ -90,6 +95,61 @@ function validateEntries(entries, label) {
       throw new TypeError(`Saved ${label} contains an invalid entry.`);
     }
   }
+}
+
+function isAllowedDownloadUrl(address) {
+  if (isAllowedNavigation(address)) return true;
+  try {
+    const protocol = new URL(address).protocol;
+    return protocol === 'blob:' || protocol === 'data:';
+  } catch {
+    return false;
+  }
+}
+
+function normalizeDownloadUrl(address, mimeType = '') {
+  if (typeof address !== 'string') return '';
+  if (address.startsWith('data:')) {
+    const safeMime = typeof mimeType === 'string' && mimeType.trim() ? mimeType.trim().slice(0, 120) : 'application/octet-stream';
+    return `data:${safeMime}`;
+  }
+  return address.slice(0, 4096);
+}
+
+function validateDownloads(downloads) {
+  if (!Array.isArray(downloads) || downloads.length > DOWNLOAD_LIMIT) {
+    throw new TypeError('Saved downloads must be a list.');
+  }
+  return downloads.map((entry) => {
+    if (
+      !isRecord(entry)
+      || typeof entry.id !== 'string' || entry.id.length < 1 || entry.id.length > 80
+      || typeof entry.filename !== 'string' || entry.filename.length < 1 || entry.filename.length > 500
+      || typeof entry.url !== 'string' || entry.url.length > 4096 || !isAllowedDownloadUrl(entry.url)
+      || typeof entry.savePath !== 'string' || entry.savePath.length > 4096
+      || (entry.mimeType !== undefined && (typeof entry.mimeType !== 'string' || entry.mimeType.length > 200))
+      || !Number.isSafeInteger(entry.totalBytes) || entry.totalBytes < 0
+      || !Number.isSafeInteger(entry.receivedBytes) || entry.receivedBytes < 0
+      || !DOWNLOAD_STATES.has(entry.state)
+      || !Number.isFinite(entry.startTime)
+      || (entry.endTime !== null && !Number.isFinite(entry.endTime))
+    ) {
+      throw new TypeError('Saved downloads contain an invalid entry.');
+    }
+    return {
+      id: entry.id,
+      filename: entry.filename,
+      url: entry.url,
+      savePath: entry.savePath,
+      mimeType: entry.mimeType || '',
+      totalBytes: entry.totalBytes,
+      receivedBytes: entry.receivedBytes,
+      state: entry.state === 'progressing' ? 'interrupted' : entry.state,
+      paused: false,
+      startTime: entry.startTime,
+      endTime: entry.endTime ?? null,
+    };
+  });
 }
 
 function isValidExceptionHost(value) {
@@ -203,14 +263,23 @@ class BrowserStore {
     this.writeQueue = Promise.resolve();
   }
 
-  async load() {
-    if (
-      !this.encryption
-      || typeof this.encryption.isEncryptionAvailable !== 'function'
-      || !this.encryption.isEncryptionAvailable()
-    ) {
-      throw new Error('Windows account encryption is unavailable; browser data was not opened.');
+  async ensureEncryptionAvailable(message) {
+    if (!this.encryption) {
+      throw new Error(message);
     }
+    let available = false;
+    if (typeof this.encryption.isAsyncEncryptionAvailable === 'function') {
+      available = await this.encryption.isAsyncEncryptionAvailable();
+    } else if (typeof this.encryption.isEncryptionAvailable === 'function') {
+      available = this.encryption.isEncryptionAvailable();
+    }
+    if (!available) {
+      throw new Error(message);
+    }
+  }
+
+  async load() {
+    await this.ensureEncryptionAvailable('Windows account encryption is unavailable; browser data was not opened.');
 
     let encryptedText;
     try {
@@ -228,7 +297,9 @@ class BrowserStore {
     try {
       const encrypted = Buffer.from(encryptedText.slice(ENCRYPTED_FILE_HEADER.length), 'base64');
       if (encrypted.length === 0) throw new Error('Encrypted browser data is empty.');
-      plaintext = this.encryption.decryptString(encrypted);
+      plaintext = typeof this.encryption.decryptStringAsync === 'function'
+        ? await this.encryption.decryptStringAsync(encrypted)
+        : this.encryption.decryptString(encrypted);
     } catch (error) {
       throw new Error('Browser data could not be decrypted for this Windows account.', { cause: error });
     }
@@ -261,6 +332,7 @@ class BrowserStore {
     return {
       history: this.state.history.map((entry) => ({ ...entry })),
       bookmarks: this.state.bookmarks.map((entry) => ({ ...entry })),
+      downloads: this.state.downloads.map((entry) => ({ ...entry })),
       settings: {
         ...this.state.settings,
         shieldExceptions: [...this.state.settings.shieldExceptions],
@@ -442,6 +514,10 @@ class BrowserStore {
         next.highContrast = value;
       } else if (key === 'startupBehavior' && ['home', 'continue'].includes(value)) {
         next.startupBehavior = value;
+      } else if (key === 'downloadPath' && (value === null || (typeof value === 'string' && value.length > 0 && value.length <= 4096 && path.isAbsolute(value)))) {
+        next.downloadPath = value;
+      } else if (key === 'askDownloadLocation' && typeof value === 'boolean') {
+        next.askDownloadLocation = value;
       } else {
         throw new TypeError(`Invalid browser setting: ${key}.`);
       }
@@ -452,6 +528,61 @@ class BrowserStore {
   updateStartPage(patch) {
     if (!isRecord(patch)) throw new TypeError('Start page update must be an object.');
     this.state.startPage = parseStartPage({ ...this.state.startPage, ...patch });
+  }
+
+  recordDownload(entry) {
+    if (
+      !isRecord(entry)
+      || typeof entry.url !== 'string'
+      || !isAllowedDownloadUrl(entry.url)
+      || typeof entry.filename !== 'string'
+      || !entry.filename.trim()
+    ) {
+      return null;
+    }
+    const mimeType = typeof entry.mimeType === 'string' ? entry.mimeType.slice(0, 200) : '';
+    const record = {
+      id: typeof entry.id === 'string' && entry.id ? entry.id.slice(0, 80) : randomUUID(),
+      filename: entry.filename.trim().slice(0, 500),
+      url: normalizeDownloadUrl(entry.url, mimeType),
+      savePath: typeof entry.savePath === 'string' ? entry.savePath.slice(0, 4096) : '',
+      mimeType,
+      totalBytes: Number.isSafeInteger(entry.totalBytes) && entry.totalBytes >= 0 ? entry.totalBytes : 0,
+      receivedBytes: Number.isSafeInteger(entry.receivedBytes) && entry.receivedBytes >= 0 ? entry.receivedBytes : 0,
+      state: DOWNLOAD_STATES.has(entry.state) ? entry.state : 'progressing',
+      paused: Boolean(entry.paused),
+      startTime: Number.isFinite(entry.startTime) ? entry.startTime : Date.now(),
+      endTime: Number.isFinite(entry.endTime) ? entry.endTime : null,
+    };
+    this.state.downloads.unshift(record);
+    this.state.downloads.length = Math.min(this.state.downloads.length, DOWNLOAD_LIMIT);
+    return { ...record };
+  }
+
+  updateDownload(id, patch) {
+    const entry = this.state.downloads.find((item) => item.id === id);
+    if (!entry || !isRecord(patch)) return null;
+    if (typeof patch.filename === 'string' && patch.filename.trim()) entry.filename = patch.filename.trim().slice(0, 500);
+    if (typeof patch.savePath === 'string') entry.savePath = patch.savePath.slice(0, 4096);
+    if (typeof patch.mimeType === 'string') entry.mimeType = patch.mimeType.slice(0, 200);
+    if (Number.isSafeInteger(patch.totalBytes) && patch.totalBytes >= 0) entry.totalBytes = patch.totalBytes;
+    if (Number.isSafeInteger(patch.receivedBytes) && patch.receivedBytes >= 0) entry.receivedBytes = patch.receivedBytes;
+    if (DOWNLOAD_STATES.has(patch.state)) entry.state = patch.state;
+    if (typeof patch.paused === 'boolean') entry.paused = patch.paused;
+    if (patch.endTime === null || Number.isFinite(patch.endTime)) entry.endTime = patch.endTime;
+    return { ...entry };
+  }
+
+  removeDownload(id) {
+    const previousLength = this.state.downloads.length;
+    this.state.downloads = this.state.downloads.filter((entry) => entry.id !== id);
+    return this.state.downloads.length !== previousLength;
+  }
+
+  clearCompletedDownloads() {
+    const previousLength = this.state.downloads.length;
+    this.state.downloads = this.state.downloads.filter((entry) => entry.state === 'progressing');
+    return previousLength - this.state.downloads.length;
   }
 
   clearHistory() {
@@ -540,19 +671,16 @@ class BrowserStore {
   }
 
   async save() {
-    if (
-      !this.encryption
-      || typeof this.encryption.isEncryptionAvailable !== 'function'
-      || !this.encryption.isEncryptionAvailable()
-    ) {
-      throw new Error('Windows account encryption is unavailable; browser data was not saved.');
-    }
+    await this.ensureEncryptionAvailable('Windows account encryption is unavailable; browser data was not saved.');
 
     const snapshot = this.snapshot();
     const tempPath = `${this.filePath}.${randomUUID()}.tmp`;
     const nextWrite = this.writeQueue.catch(() => {}).then(async () => {
       await fs.mkdir(path.dirname(this.filePath), { recursive: true });
-      const encrypted = this.encryption.encryptString(JSON.stringify(snapshot));
+      const json = JSON.stringify(snapshot);
+      const encrypted = typeof this.encryption.encryptStringAsync === 'function'
+        ? await this.encryption.encryptStringAsync(json)
+        : this.encryption.encryptString(json);
       const contents = `${ENCRYPTED_FILE_HEADER}${encrypted.toString('base64')}`;
       await fs.writeFile(tempPath, contents, { encoding: 'utf8', mode: 0o600 });
       await fs.rename(tempPath, this.filePath);
@@ -603,6 +731,9 @@ function parseState(text) {
   const showBookmarksBar = saved.settings.showBookmarksBar ?? true;
   const highContrast = saved.settings.highContrast ?? false;
   const startupBehavior = saved.settings.startupBehavior ?? 'home';
+  const downloadPath = saved.settings.downloadPath ?? null;
+  const askDownloadLocation = saved.settings.askDownloadLocation ?? false;
+  const downloads = validateDownloads(saved.downloads ?? []);
   const lastSession = saved.lastSession ?? { tabs: [], activeIndex: 0 };
   validateEntries(saved.history, 'history');
   validateEntries(saved.bookmarks, 'bookmarks');
@@ -628,6 +759,8 @@ function parseState(text) {
     || typeof showBookmarksBar !== 'boolean'
     || typeof highContrast !== 'boolean'
     || !['home', 'continue'].includes(startupBehavior)
+    || (downloadPath !== null && (typeof downloadPath !== 'string' || downloadPath.length < 1 || downloadPath.length > 4096 || !path.isAbsolute(downloadPath)))
+    || typeof askDownloadLocation !== 'boolean'
     || !Array.isArray(extensions)
     || extensions.length > 100
     || extensions.some((extension) => (
@@ -684,6 +817,7 @@ function parseState(text) {
   return {
     history: saved.history.slice(0, HISTORY_LIMIT),
     bookmarks: saved.bookmarks.slice(0, BOOKMARK_LIMIT),
+    downloads,
     settings: {
       searchEngine: saved.settings.searchEngine,
       profileName,
@@ -706,6 +840,8 @@ function parseState(text) {
       showBookmarksBar,
       highContrast,
       startupBehavior,
+      downloadPath,
+      askDownloadLocation,
     },
     extensions: extensions.map((extension) => ({
       ...extension,

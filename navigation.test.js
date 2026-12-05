@@ -4,6 +4,7 @@ const {
   describeNavigationError,
   getHomeUrl,
   isAllowedNavigation,
+  isAllowedViewSource,
   isTrustedUiUrl,
   normalizeAddress,
 } = require('./navigation');
@@ -30,6 +31,10 @@ test('blocks unsafe navigation protocols', () => {
   assert.equal(isAllowedNavigation('https://example.com'), true);
   assert.equal(isAllowedNavigation('javascript:alert(1)'), false);
   assert.equal(isAllowedNavigation('file:///C:/Windows/win.ini'), false);
+  assert.equal(isAllowedViewSource('view-source:https://example.com/path'), true);
+  assert.equal(isAllowedViewSource('view-source:http://localhost:3000/'), true);
+  assert.equal(isAllowedViewSource('view-source:file:///C:/Windows/win.ini'), false);
+  assert.equal(isAllowedViewSource('view-source:javascript:alert(1)'), false);
 });
 
 test('only accepts the exact trusted browser UI URL', () => {

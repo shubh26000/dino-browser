@@ -1,3 +1,4 @@
+const browserChrome = document.querySelector('.browser-chrome');
 const tabsElement = document.querySelector('#tabs');
 const addressInput = document.querySelector('#address');
 const secureMark = document.querySelector('.secure-mark');
@@ -88,6 +89,7 @@ const visibleLoadingTabs = new Set();
 let library = {
   history: [],
   bookmarks: [],
+  downloads: [],
   settings: {
     searchEngine: 'google',
     theme: 'night',
@@ -107,9 +109,14 @@ let library = {
     showBookmarksBar: true,
     highContrast: false,
     startupBehavior: 'home',
+    downloadPath: null,
+    askDownloadLocation: false,
   },
   shieldsStats: { ads: 0, trackers: 0, custom: 0 },
 };
+let downloadsPayload = { downloads: [], defaultDownloadPath: '' };
+let downloadFolderLine;
+let resetDownloadFolderButton;
 let settingsDestination;
 let toastTimer;
 let clockTimer;
@@ -1420,9 +1427,16 @@ function updatePrivacyStats() {
 }
 
 function formatBytes(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const value = Number(bytes) || 0;
+  if (value < 1024) return `${value} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let scaled = value / 1024;
+  let index = 0;
+  while (scaled >= 1024 && index < units.length - 1) {
+    scaled /= 1024;
+    index += 1;
+  }
+  return `${scaled.toFixed(scaled >= 10 || index === 0 ? 0 : 1)} ${units[index]}`;
 }
 
 function formatSavedTime(milliseconds) {
@@ -2086,8 +2100,44 @@ function renderSettingsPage() {
   addUnavailableSetting('Preferred languages', 'The browser UI is currently English-only.');
   addUnavailableSetting('Spell check and translation', 'Spell-check dictionaries and page translation are not integrated.');
 
-  section('downloads', 'Downloads', 'Download handling and saved files.');
-  addUnavailableSetting('Download location and prompts', 'Download management, save-location prompts, and open-after-download rules are not implemented.');
+  section('downloads', 'Downloads', 'Choose where files save and manage active downloads.');
+  const downloadLocationControls = document.createElement('div');
+  downloadLocationControls.className = 'download-folder-controls';
+  downloadFolderLine = document.createElement('span');
+  downloadFolderLine.className = 'download-folder-path';
+  const chooseDownloadFolder = document.createElement('button');
+  chooseDownloadFolder.className = 'secondary-button';
+  chooseDownloadFolder.type = 'button';
+  chooseDownloadFolder.textContent = 'Choose folder…';
+  chooseDownloadFolder.addEventListener('click', () => {
+    run(window.browser.pickDownloadFolder().then((chosen) => {
+      if (chosen) showToast('Download folder updated.');
+    }));
+  });
+  resetDownloadFolderButton = document.createElement('button');
+  resetDownloadFolderButton.className = 'secondary-button';
+  resetDownloadFolderButton.type = 'button';
+  resetDownloadFolderButton.textContent = 'Reset';
+  resetDownloadFolderButton.addEventListener('click', () => run(saveSetting({ downloadPath: null })));
+  downloadLocationControls.append(downloadFolderLine, chooseDownloadFolder, resetDownloadFolderButton);
+  addSetting('Download location', 'Where downloaded files are saved when prompts are turned off.', downloadLocationControls);
+  syncDownloadFolderSetting();
+  window.browser.getDownloads().then((payload) => {
+    downloadsPayload = payload;
+    syncDownloadFolderSetting();
+  }).catch(() => {});
+  toggleSetting(
+    'askDownloadLocation',
+    'Ask where to save each file before downloading',
+    Boolean(library.settings.askDownloadLocation),
+    'Show a Save As dialog before starting each download.',
+  );
+  buttonSetting(
+    'Downloads manager',
+    'View active, completed, and interrupted downloads (Ctrl+J).',
+    'Open downloads',
+    () => run(window.browser.openInternal('downloads')),
+  );
 
   section('accessibility', 'Accessibility', 'Motion and keyboard visibility.');
   toggleSetting('reduceMotion', 'Reduce motion', library.settings.reduceMotion, 'Reduce browser UI animation. Motion is also reduced when Windows requests it.');
@@ -2283,7 +2333,7 @@ function renderInternalPage(page, preserveSearch = false) {
   else if (page === 'shields') renderShieldsSettingsPage();
   else if (page === 'extensions') renderExtensionsPage();
   else if (page === 'tab-search') renderTabSearchPage();
-  else if (page === 'downloads') renderDownloadsPage();
+  else if (page === 'downloads') renderDownloadsPage(searchQuery, restoreSearchFocus);
   else if (page === 'error') renderErrorPage(browserState.error);
 }
 
@@ -2349,9 +2399,150 @@ function renderTabSearchPage() {
   if (restoreSearchFocus || !previousSearch) search.focus();
 }
 
-function renderDownloadsPage() {
-  internalPage.append(makePageHeading('Downloads', 'Download controls are not implemented in this build.'));
-  internalPage.append(makeEmptyState('Downloads will appear here when download management is added.'));
+function formatDownloadSource(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.hostname;
+    if (parsed.protocol === 'blob:' || parsed.protocol === 'data:') return 'Generated by page';
+  } catch {}
+  return url;
+}
+
+function describeDownloadStatus(entry) {
+  const source = formatDownloadSource(entry.url);
+  if (entry.state === 'progressing') {
+    const progress = entry.totalBytes > 0
+      ? `${Math.min(100, Math.round((entry.receivedBytes / entry.totalBytes) * 100))}% · ${formatBytes(entry.receivedBytes)} of ${formatBytes(entry.totalBytes)}`
+      : `${formatBytes(entry.receivedBytes)} downloaded`;
+    return `${entry.paused ? 'Paused' : 'Downloading'} · ${progress} · ${source}`;
+  }
+  if (entry.state === 'completed') {
+    const size = entry.totalBytes || entry.receivedBytes;
+    return `Completed · ${formatBytes(size)} · ${source}`;
+  }
+  if (entry.state === 'cancelled') return `Cancelled · ${source}`;
+  return `Interrupted · ${source}`;
+}
+
+function syncDownloadFolderSetting() {
+  if (!downloadFolderLine?.isConnected) return;
+  const customPath = library.settings.downloadPath;
+  downloadFolderLine.textContent = customPath || downloadsPayload.defaultDownloadPath || 'Default Downloads folder';
+  downloadFolderLine.title = downloadFolderLine.textContent;
+  if (resetDownloadFolderButton?.isConnected) {
+    resetDownloadFolderButton.hidden = !customPath;
+  }
+}
+
+function renderDownloadsPage(previousQuery = '', restoreSearchFocus = false) {
+  internalPage.append(makePageHeading('Downloads', 'Manage active and recent file downloads.'));
+  const controls = document.createElement('div');
+  controls.className = 'history-actions';
+  const search = document.createElement('input');
+  search.className = 'page-search';
+  search.type = 'search';
+  search.value = previousQuery;
+  search.placeholder = 'Search downloads';
+  search.setAttribute('aria-label', 'Search downloads');
+  const openFolder = document.createElement('button');
+  openFolder.className = 'secondary-button';
+  openFolder.type = 'button';
+  openFolder.textContent = 'Open folder';
+  openFolder.addEventListener('click', () => run(window.browser.openDownloadsFolder()));
+  const clearFinished = document.createElement('button');
+  clearFinished.className = 'secondary-button';
+  clearFinished.type = 'button';
+  clearFinished.textContent = 'Clear finished';
+  clearFinished.addEventListener('click', () => run(window.browser.clearDownloads().then((count) => {
+    showToast(count ? 'Finished downloads cleared.' : 'No finished downloads to clear.');
+  })));
+  controls.append(search, openFolder, clearFinished);
+
+  const list = document.createElement('section');
+  list.className = 'entry-list downloads-list';
+  const renderEntries = () => {
+    list.replaceChildren();
+    const entries = downloadsPayload.downloads.length ? downloadsPayload.downloads : (library.downloads || []);
+    const query = search.value.trim().toLowerCase();
+    const filtered = entries.filter((entry) => `${entry.filename} ${entry.url}`.toLowerCase().includes(query));
+    clearFinished.disabled = !entries.some((entry) => entry.state !== 'progressing');
+    if (!filtered.length) {
+      list.append(makeEmptyState(query ? 'No matching downloads.' : 'No downloads yet. Files you download from the web will appear here.'));
+      return;
+    }
+
+    for (const entry of filtered) {
+      const row = document.createElement('article');
+      row.className = `entry-row download-row download-state-${entry.state}`;
+      const info = document.createElement('div');
+      info.className = 'download-info';
+      const title = entry.state === 'completed'
+        ? document.createElement('button')
+        : document.createElement('strong');
+      if (entry.state === 'completed') {
+        title.className = 'entry-open';
+        title.type = 'button';
+        title.addEventListener('click', () => run(window.browser.openDownload(entry.id)));
+      } else {
+        title.className = 'download-name';
+      }
+      title.textContent = entry.filename;
+      const details = document.createElement('p');
+      details.className = 'entry-details';
+      details.textContent = describeDownloadStatus(entry);
+      info.append(title, details);
+
+      if (entry.state === 'progressing') {
+        const progress = document.createElement('progress');
+        progress.className = 'download-progress';
+        progress.setAttribute('aria-label', `Download progress for ${entry.filename}`);
+        if (entry.totalBytes > 0) {
+          progress.max = 100;
+          progress.value = Math.min(100, Math.round((entry.receivedBytes / entry.totalBytes) * 100));
+        }
+        info.append(progress);
+      }
+
+      const rowActions = document.createElement('div');
+      rowActions.className = 'download-actions';
+      const addAction = (label, handler, ariaLabel) => {
+        const button = document.createElement('button');
+        button.className = 'secondary-button';
+        button.type = 'button';
+        button.textContent = label;
+        button.setAttribute('aria-label', ariaLabel);
+        button.addEventListener('click', handler);
+        rowActions.append(button);
+      };
+
+      if (entry.state === 'progressing') {
+        if (entry.paused) {
+          addAction('Resume', () => run(window.browser.resumeDownload(entry.id)), `Resume ${entry.filename}`);
+        } else {
+          addAction('Pause', () => run(window.browser.pauseDownload(entry.id)), `Pause ${entry.filename}`);
+        }
+        addAction('Cancel', () => run(window.browser.cancelDownload(entry.id)), `Cancel ${entry.filename}`);
+      } else if (entry.state === 'completed') {
+        addAction('Open', () => run(window.browser.openDownload(entry.id)), `Open ${entry.filename}`);
+        addAction('Show in folder', () => run(window.browser.showDownloadInFolder(entry.id)), `Show ${entry.filename} in folder`);
+      } else if (entry.url.startsWith('http://') || entry.url.startsWith('https://')) {
+        addAction('Retry', () => run(window.browser.retryDownload(entry.id)), `Retry downloading ${entry.filename}`);
+      }
+      addAction('Remove', () => run(window.browser.removeDownload(entry.id)), `Remove ${entry.filename} from downloads`);
+
+      row.append(info, rowActions);
+      list.append(row);
+    }
+  };
+  search.addEventListener('input', renderEntries);
+  renderEntries();
+  internalPage.append(controls, list);
+  if (restoreSearchFocus) search.focus();
+  window.browser.getDownloads().then((payload) => {
+    const changed = JSON.stringify(payload) !== JSON.stringify(downloadsPayload);
+    downloadsPayload = payload;
+    if (changed && browserState.internalPage === 'downloads') renderEntries();
+  }).catch(() => {});
 }
 
 function renderExtensionsPage() {
@@ -2581,6 +2772,10 @@ function renderState(state) {
     window.clearInterval(wallpaperTimer);
   }
   document.body.classList.toggle('fullscreen', Boolean(state.isFullScreen));
+  document.body.classList.toggle(
+    'fullscreen-chrome-hidden',
+    Boolean(state.isFullScreen && !state.fullscreenChromeVisible && !state.internalPage && findBar.hidden),
+  );
   renderTabs();
   renderShieldsButton();
   const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
@@ -2614,7 +2809,9 @@ function renderState(state) {
     ? { state: 'secure', icon: 'lock', label: 'Secure connection (HTTPS)' }
     : pageProtocol === 'http:'
       ? { state: 'insecure', icon: 'warning', label: 'Not secure (HTTP)' }
-      : { state: 'internal', icon: 'globe', label: 'Browser or local page' };
+      : pageProtocol === 'view-source:'
+        ? { state: 'internal', icon: 'info', label: 'Page source' }
+        : { state: 'internal', icon: 'globe', label: 'Browser or local page' };
   secureMark.dataset.security = security.state;
   secureMark.title = security.label;
   secureMark.setAttribute('role', 'img');
@@ -2759,6 +2956,9 @@ window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',
 function setLibrary(data) {
   const previousLibrary = library;
   library = data;
+  if (Array.isArray(data.downloads)) {
+    downloadsPayload = { ...downloadsPayload, downloads: data.downloads };
+  }
   applyAppearance(previousLibrary.settings.theme !== library.settings.theme);
   renderBookmarksBar();
   updatePrivacyStats();
@@ -2795,7 +2995,10 @@ function setLibrary(data) {
   if (pageNeedsRefresh) {
     renderInternalPage(browserState.internalPage, true);
   }
-  if (browserState.internalPage === 'settings' && changedSettings) syncSettingsControls();
+  if (browserState.internalPage === 'settings' && changedSettings) {
+    syncSettingsControls();
+    syncDownloadFolderSetting();
+  }
   if (browserState.internalPage === 'home' && changedStartPageDisplay) {
     renderStartPageContent(!previousLibrary.startPage);
   }
@@ -2840,6 +3043,11 @@ window.browser.onState((state) => {
 window.browser.onLibrary(setLibrary);
 window.browser.onError(showToast);
 window.browser.onUpdateStatus(renderUpdateStatus);
+window.browser.onDownloads((payload) => {
+  downloadsPayload = payload;
+  syncDownloadFolderSetting();
+  if (browserState.internalPage === 'downloads') renderInternalPage('downloads', true);
+});
 window.browser.getLibrary().then(setLibrary).catch((error) => {
   showToast(error.message || 'Browser data could not be loaded.');
 });
@@ -2882,6 +3090,7 @@ document.querySelector('#address-form').addEventListener('submit', (event) => {
   event.preventDefault();
   run(window.browser.navigate(addressInput.value));
   addressInput.blur();
+  if (browserState.isFullScreen) run(window.browser.setFullscreenChrome(false));
 });
 addressInput.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
@@ -2965,5 +3174,21 @@ document.querySelector('#window-close').addEventListener('click', () => run(wind
 document.querySelector('.tab-strip').addEventListener('dblclick', (event) => {
   if (!event.target.closest('button, .tab')) {
     run(window.browser.toggleMaximize());
+  }
+});
+browserChrome.addEventListener('mouseenter', () => {
+  if (browserState.isFullScreen && !browserState.fullscreenChromeVisible && isWebPageActive()) {
+    run(window.browser.setFullscreenChrome(true));
+  }
+});
+browserChrome.addEventListener('mouseleave', () => {
+  if (
+    browserState.isFullScreen
+    && browserState.fullscreenChromeVisible
+    && isWebPageActive()
+    && findBar.hidden
+    && !browserChrome.contains(document.activeElement)
+  ) {
+    run(window.browser.setFullscreenChrome(false));
   }
 });

@@ -72,7 +72,7 @@
     "rootCause": "No session will-download handler, download store persistence, or Downloads UI implementation.",
     "fix": "Implement encrypted download history + settings in browser-store.js, session will-download tracking + IPC in main.js/preload.js, and full Downloads UI + Settings controls in renderer.js/styles.css.",
     "regressionTest": "browser-store.test.js + Playwright download E2E test",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-006",
@@ -192,7 +192,7 @@
     "rootCause": "Shortcut handler explicitly sends an unsupported error.",
     "fix": "Add isAllowedViewSource() restricting view-source: to http:/https: inner URLs and wire Ctrl+U, context menu, and address bar.",
     "regressionTest": "navigation.test.js + Playwright view-source E2E test",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-014",
@@ -207,7 +207,7 @@
     "rootCause": "getToolbarHeight() ignores browserWindow.isFullScreen().",
     "fix": "Track fullscreenChromeVisible in main.js, collapse chrome to a 2px top hover strip over web pages in fullscreen, and reveal on hover or keyboard navigation.",
     "regressionTest": "Playwright fullscreen chrome height E2E test",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-015",
@@ -222,7 +222,7 @@
     "rootCause": "setVisualZoomLevelLimits() is invoked immediately inside createTab() before the initial render frame commits.",
     "fix": "Apply setVisualZoomLevelLimits(1, 3) in contents.on('did-finish-load') with destroyed/disposed guards.",
     "regressionTest": "Playwright E2E stderr assertion",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-016",
@@ -237,7 +237,7 @@
     "rootCause": "Uses pre-Electron-45 synchronous safeStorage methods and legacy webContents navigation helpers.",
     "fix": "Prefer safeStorage.isAsyncEncryptionAvailable/encryptStringAsync/decryptStringAsync (with sync fallback for compatibility) and webContents.navigationHistory helpers.",
     "regressionTest": "browser-store.test.js + Playwright E2E stderr check",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-017",

@@ -89,6 +89,31 @@ test('fails closed when encryption is unavailable', async () => {
   await assert.rejects(store.save(), /encryption is unavailable/);
 });
 
+test('supports async encryption availability checks without failing closed', async (context) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chromium-browser-async-enc-'));
+  context.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, 'browser-data.enc');
+
+  const asyncEncryption = {
+    isAsyncEncryptionAvailable: async () => true,
+    encryptStringAsync: async (value) => Buffer.from(`encrypted:${Buffer.from(value).toString('base64')}`),
+    decryptStringAsync: async (value) => Buffer.from(value.toString().slice('encrypted:'.length), 'base64').toString(),
+  };
+  const store = new BrowserStore(filePath, asyncEncryption);
+  await store.load();
+  store.recordVisit('https://example.com/', 'Async Example', 100);
+  await store.save();
+
+  const reloaded = new BrowserStore(filePath, asyncEncryption);
+  const state = await reloaded.load();
+  assert.equal(state.history[0].title, 'Async Example');
+
+  const unavailableStore = new BrowserStore(path.join(os.tmpdir(), 'unused-async.enc'), {
+    isAsyncEncryptionAvailable: async () => false,
+  });
+  await assert.rejects(unavailableStore.load(), /encryption is unavailable/);
+});
+
 test('does not accept plaintext at the encrypted store path', async (context) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chromium-browser-plaintext-'));
   context.after(() => fs.rm(directory, { recursive: true, force: true }));
@@ -357,4 +382,64 @@ test('fills appearance defaults when loading settings saved by an older version'
   assert.equal(loaded.startPage.wallpaperBlur, 0);
   assert.equal(loaded.startPage.cardOpacity, 13);
   assert.deepEqual(loaded.startPage.widgetSizes, {});
+  assert.equal(loaded.settings.downloadPath, null);
+  assert.equal(loaded.settings.askDownloadLocation, false);
+  assert.deepEqual(loaded.downloads, []);
+});
+
+test('persists downloads, normalizes stale progressing items, and validates download settings', async (context) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chromium-browser-downloads-'));
+  context.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, 'browser-data.enc');
+  const downloadDir = path.join(directory, 'Downloads');
+
+  const store = new BrowserStore(filePath, makeEncryption());
+  await store.load();
+  store.updateSettings({ downloadPath: downloadDir, askDownloadLocation: true });
+  assert.throws(() => store.updateSettings({ downloadPath: 'relative/path' }), /Invalid browser setting/);
+
+  assert.equal(store.recordDownload({
+    filename: 'secret.txt',
+    url: 'file:///C:/secret.txt',
+    savePath: path.join(downloadDir, 'secret.txt'),
+  }), null);
+
+  const completed = store.recordDownload({
+    id: 'dl-1',
+    filename: 'archive.zip',
+    url: 'https://example.com/archive.zip',
+    savePath: path.join(downloadDir, 'archive.zip'),
+    totalBytes: 1024,
+    receivedBytes: 512,
+    state: 'progressing',
+    startTime: 1000,
+  });
+  store.updateDownload(completed.id, {
+    receivedBytes: 1024,
+    state: 'completed',
+    endTime: 2000,
+  });
+  store.recordDownload({
+    id: 'dl-2',
+    filename: 'installer.exe',
+    url: 'https://example.com/installer.exe',
+    savePath: path.join(downloadDir, 'installer.exe'),
+    totalBytes: 4096,
+    receivedBytes: 1000,
+    state: 'progressing',
+    startTime: 3000,
+  });
+  await store.save();
+
+  const reloaded = new BrowserStore(filePath, makeEncryption());
+  const snapshot = await reloaded.load();
+  assert.equal(snapshot.settings.downloadPath, downloadDir);
+  assert.equal(snapshot.settings.askDownloadLocation, true);
+  assert.equal(snapshot.downloads.length, 2);
+  assert.equal(snapshot.downloads[0].id, 'dl-2');
+  assert.equal(snapshot.downloads[0].state, 'interrupted');
+  assert.equal(snapshot.downloads[1].state, 'completed');
+
+  assert.equal(reloaded.clearCompletedDownloads(), 2);
+  assert.equal(reloaded.snapshot().downloads.length, 0);
 });
