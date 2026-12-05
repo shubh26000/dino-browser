@@ -265,7 +265,6 @@ function renderTabs() {
   const previousBounds = newTabButton.isConnected ? newTabButton.getBoundingClientRect() : null;
   tabsElement.replaceChildren();
   const currentTabIds = new Set();
-  let newTabPlaced = false;
 
   for (const tab of browserState.tabs) {
     if (tab.isLoading && !visibleLoadingTabs.has(tab.id) && !loadingTimers.has(tab.id)) {
@@ -387,15 +386,9 @@ function renderTabs() {
     });
     tabsElement.append(element);
     currentTabIds.add(tab.id);
-    if (tab.id === browserState.activeTabId) {
-      tabsElement.append(newTabButton);
-      newTabPlaced = true;
-    }
   }
 
-  if (!newTabPlaced) {
-    tabsElement.append(newTabButton);
-  }
+  tabsElement.append(newTabButton);
   const reducedMotion = document.body.classList.contains('reduce-motion');
   if (!reducedMotion) {
     for (const [id, old] of oldTabElements) {

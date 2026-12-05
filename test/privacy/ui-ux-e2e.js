@@ -107,8 +107,27 @@ async function runUiUxE2E() {
     assert.deepEqual(statsLayout.labels, ['Trackers & ads blocked', 'Bandwidth saved (est.)', 'Time saved (est.)']);
     assert.equal(statsLayout.hasWeekChart, true);
 
-    // 3. Open + new tab -> trigger hover card (>500ms) -> close it -> verify address bar is HTCLIENT (never HTCAPTION) & accepts typing
+    // 3. Open + new tab -> verify + stays after last tab even when first tab is active -> trigger hover card (>500ms) -> close it -> verify address bar is HTCLIENT
     await ui.click('#new-tab');
+    await sleep(150);
+    await ui.locator('.tab .tab-title').first().click();
+    await sleep(150);
+    const plusPos = await ui.evaluate(() => {
+      const strip = document.querySelector('#tabs');
+      const tabs = [...strip.querySelectorAll('.tab')];
+      const plus = document.querySelector('#new-tab');
+      const lastTab = tabs[tabs.length - 1];
+      return {
+        isLastChild: strip.lastElementChild === plus,
+        plusLeft: Math.round(plus.getBoundingClientRect().left),
+        lastTabRight: Math.round(lastTab.getBoundingClientRect().right),
+        firstActive: tabs[0].classList.contains('active'),
+      };
+    });
+    assert.equal(plusPos.firstActive, true);
+    assert.equal(plusPos.isLastChild, true, '#new-tab must stay after the last tab');
+    assert.ok(plusPos.plusLeft >= plusPos.lastTabRight, `#new-tab (${plusPos.plusLeft}) must be right of last tab (${plusPos.lastTabRight})`);
+    await ui.locator('.tab').last().locator('.tab-title').click();
     await ui.hover('.tab.active');
     await sleep(650);
     await ui.click('.tab.active .tab-close');
