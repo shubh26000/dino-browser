@@ -14,6 +14,7 @@ const {
   session,
   nativeTheme,
 } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const { BrowserStore } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
@@ -26,6 +27,12 @@ const {
 } = require('./navigation');
 
 const UI_URL = pathToFileURL(path.join(__dirname, 'index.html')).href;
+const THEME_GALLERY_URL = pathToFileURL(path.join(__dirname, 'docs', 'design', 'theme-gallery.html')).href;
+const TOAST_WINDOW_WIDTH = 440;
+const TOAST_WINDOW_HEIGHT = 132;
+const TOAST_WINDOW_MARGIN = 18;
+const TOAST_DURATION_MS = 4000;
+const SHOW_THEME_GALLERY = process.argv.includes('--theme-gallery') && !app.isPackaged;
 const BOOKMARK_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 const INTERNAL_PAGES = new Set(['home', 'history', 'bookmarks', 'settings', 'shields', 'extensions', 'tab-search', 'downloads']);
 let BROWSER_SESSION_PARTITION = 'browser-session';
@@ -35,6 +42,15 @@ const tabsByWebContentsId = new Map();
 const shieldsUpdateTimers = new Map();
 let shieldsStatsSaveTimer;
 let browserWindow;
+let toastWindow;
+let toastTimer;
+let toastOverlayReady = false;
+let toastOverlaySentSequence = 0;
+let toastOverlaySentAppearance = '';
+let toastOverlayDisplayId = 0;
+let toastSequence = 0;
+let toastMessage;
+let toastExpiresAt = 0;
 let activeTabId;
 let nextTabId = 1;
 let store;
@@ -45,6 +61,76 @@ const extensionInstallTickets = new Map();
 const extensionRuntimeErrors = new Map();
 const recentlyClosedTabs = [];
 let findBarOpen = false;
+let updateStatus = {
+  state: 'idle',
+  currentVersion: app.getVersion(),
+  availableVersion: null,
+  percent: 0,
+};
+let updateCheckTimer;
+
+function setUpdateStatus(state, details = {}) {
+  updateStatus = {
+    ...updateStatus,
+    ...details,
+    state,
+    currentVersion: app.getVersion(),
+  };
+  if (browserWindow && !browserWindow.isDestroyed() && !browserWindow.webContents.isDestroyed()) {
+    browserWindow.webContents.send('browser:update-status', updateStatus);
+  }
+}
+
+function configureAutoUpdater() {
+  if (!app.isPackaged) return;
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.logger = console;
+  autoUpdater.on('checking-for-update', () => setUpdateStatus('checking'));
+  autoUpdater.on('update-available', (info) => setUpdateStatus('downloading', {
+    availableVersion: info.version,
+    percent: 0,
+  }));
+  autoUpdater.on('update-not-available', () => setUpdateStatus('not-available', {
+    availableVersion: null,
+    percent: 0,
+  }));
+  autoUpdater.on('download-progress', (progress) => setUpdateStatus('downloading', {
+    percent: Math.max(0, Math.min(100, Math.round(progress.percent || 0))),
+  }));
+  autoUpdater.on('update-downloaded', (info) => setUpdateStatus('downloaded', {
+    availableVersion: info.version,
+    percent: 100,
+  }));
+  autoUpdater.on('error', (error) => {
+    console.error('Dino Browser update error:', error);
+    setUpdateStatus('error', { error: error.message || 'Update check failed.' });
+  });
+
+  updateCheckTimer = setTimeout(() => { void checkForBrowserUpdates(); }, 15000);
+  updateCheckTimer.unref?.();
+  const interval = setInterval(() => { void checkForBrowserUpdates(); }, 6 * 60 * 60 * 1000);
+  interval.unref?.();
+}
+
+async function checkForBrowserUpdates() {
+  if (!app.isPackaged) {
+    setUpdateStatus('unsupported');
+    return updateStatus;
+  }
+  if (['checking', 'downloading', 'downloaded'].includes(updateStatus.state)) return updateStatus;
+
+  setUpdateStatus('checking', { error: null });
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (error) {
+    console.error('Unable to check for Dino Browser updates:', error);
+    setUpdateStatus('error', { error: error.message || 'Update check failed.' });
+  }
+  return updateStatus;
+}
 
 function getToolbarHeight() {
   const compact = store?.state.settings.density === 'compact';
@@ -54,8 +140,13 @@ function getToolbarHeight() {
 
 function getWindowBackgroundColor() {
   const theme = store?.state.settings.theme || 'system';
-  const useDark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors);
-  return useDark ? '#08090c' : '#f2f4f8';
+  if (['night', 'aurora', 'ember', 'green', 'dark'].includes(theme)) {
+    return ({
+      night: '#0b0f17', dark: '#0b0f17', aurora: '#0a1418', ember: '#15101a', green: '#0e1311',
+    })[theme];
+  }
+  const useDark = theme === 'system' && nativeTheme.shouldUseDarkColors;
+  return useDark ? '#0b0f17' : '#eef1f7';
 }
 
 function syncBackgroundColor() {
@@ -258,21 +349,22 @@ function sendError(message) {
   }
 }
 
-async function persistStore() {
+async function persistStore({ notifyOnFailure = true } = {}) {
   try {
     await store.save();
     return true;
   } catch (error) {
     console.error('Unable to save browser data:', error);
-    sendError('Could not save browser data. Your latest changes may be lost.');
+    if (notifyOnFailure) sendError('Could not save browser data. Your latest changes may be lost.');
     return false;
   }
 }
 
-async function persistAndSendLibrary() {
-  const saved = await persistStore();
+async function persistAndSendLibrary({ errorMessage } = {}) {
+  const saved = await persistStore({ notifyOnFailure: !errorMessage });
   sendLibrary();
   sendState();
+  if (!saved && errorMessage) throw new Error(errorMessage);
   return saved;
 }
 
@@ -295,7 +387,150 @@ function sendState() {
     isMaximized: browserWindow.isMaximized(),
     isFullScreen: browserWindow.isFullScreen(),
   });
+  syncToastOverlay();
 }
+
+function toastAppearance() {
+  const settings = store?.state.settings || {};
+  const requestedTheme = settings.theme || 'night';
+  const resolvedTheme = requestedTheme === 'system'
+    ? (nativeTheme.shouldUseDarkColors ? 'night' : 'daylight')
+    : requestedTheme === 'dark' ? 'night'
+      : requestedTheme === 'light' ? 'daylight' : requestedTheme;
+  const useDark = ['night', 'aurora', 'ember', 'green'].includes(resolvedTheme)
+    || (resolvedTheme === 'high-contrast' && nativeTheme.shouldUseDarkColors);
+  const highContrast = Boolean(settings.highContrast) || resolvedTheme === 'high-contrast';
+  const themeClass = highContrast
+    ? (useDark ? 'palette-high-contrast-dark' : 'palette-high-contrast')
+    : `palette-${resolvedTheme}`;
+  return {
+    themeClass,
+    accent: highContrast || settings.accentMode === 'theme' ? null : settings.accent,
+    reduceMotion: Boolean(settings.reduceMotion),
+  };
+}
+
+function positionToastWindow() {
+  if (!browserWindow || browserWindow.isDestroyed() || !toastWindow || toastWindow.isDestroyed()) return;
+  const bounds = browserWindow.getBounds();
+  toastWindow.setBounds({
+    x: Math.round(bounds.x + bounds.width - TOAST_WINDOW_WIDTH - TOAST_WINDOW_MARGIN),
+    y: Math.round(bounds.y + bounds.height - TOAST_WINDOW_HEIGHT - TOAST_WINDOW_MARGIN),
+    width: TOAST_WINDOW_WIDTH,
+    height: TOAST_WINDOW_HEIGHT,
+  });
+}
+
+function createToastWindow() {
+  if (!browserWindow || browserWindow.isDestroyed() || toastWindow) return;
+  toastOverlayReady = false;
+  toastOverlaySentSequence = 0;
+  toastOverlaySentAppearance = '';
+  toastWindow = new BrowserWindow({
+    parent: browserWindow,
+    width: TOAST_WINDOW_WIDTH,
+    height: TOAST_WINDOW_HEIGHT,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    closable: false,
+    focusable: false,
+    skipTaskbar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'toast-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  toastWindow.setMenuBarVisibility(false);
+  toastWindow.setIgnoreMouseEvents(true);
+  toastWindow.on('closed', () => {
+    toastWindow = undefined;
+    toastOverlayReady = false;
+    toastOverlaySentSequence = 0;
+  });
+  positionToastWindow();
+  void toastWindow.loadFile(path.join(__dirname, 'toast.html')).catch((error) => {
+    console.error('Could not load the toast overlay:', error);
+    toastWindow?.close();
+  });
+}
+
+function showToastOverlay(message) {
+  toastMessage = message.trim().replace(/\s+/g, ' ').slice(0, 220);
+  if (!toastMessage) return false;
+  toastSequence += 1;
+  toastExpiresAt = Date.now() + TOAST_DURATION_MS;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastMessage = undefined;
+    toastExpiresAt = 0;
+    toastWindow?.hide();
+  }, TOAST_DURATION_MS);
+  syncToastOverlay();
+  return true;
+}
+
+function syncToastOverlay() {
+  if (!toastMessage || Date.now() >= toastExpiresAt || !browserWindow || browserWindow.isDestroyed()) {
+    toastWindow?.hide();
+    return;
+  }
+  const activeTab = tabs.get(activeTabId);
+  const pageIsVisible = activeTab?.kind === 'web' && !activeTab.error;
+  if (!pageIsVisible || browserWindow.isMinimized()) {
+    toastWindow?.hide();
+    return;
+  }
+  if (!toastWindow) createToastWindow();
+  if (!toastWindow || toastWindow.isDestroyed()) return;
+  positionToastWindow();
+  const appearance = toastAppearance();
+  const appearanceSignature = JSON.stringify(appearance);
+  if (toastOverlayReady && (
+    toastOverlaySentSequence !== toastSequence
+    || toastOverlaySentAppearance !== appearanceSignature
+  )) {
+    toastOverlaySentSequence = toastSequence;
+    toastOverlaySentAppearance = appearanceSignature;
+    toastOverlayDisplayId += 1;
+    toastWindow.webContents.send('toast:show', {
+      message: toastMessage,
+      sequence: toastOverlayDisplayId,
+      ...appearance,
+    });
+  } else if (toastOverlayReady && !toastWindow.isVisible()) {
+    toastWindow.showInactive();
+  }
+}
+
+ipcMain.handle('browser:show-toast', (event, message) => {
+  assertTrustedUiSender(event);
+  if (typeof message !== 'string' || message.length > 2000) return false;
+  return showToastOverlay(message);
+});
+
+ipcMain.on('toast:ready', (event) => {
+  if (!toastWindow || event.sender !== toastWindow.webContents) return;
+  toastOverlayReady = true;
+  syncToastOverlay();
+});
+
+ipcMain.on('toast:painted', (event, sequence) => {
+  if (!toastWindow || event.sender !== toastWindow.webContents || sequence !== toastOverlayDisplayId) return;
+  if (Date.now() >= toastExpiresAt || browserWindow?.isMinimized()) return;
+  const activeTab = tabs.get(activeTabId);
+  if (activeTab?.kind === 'web' && !activeTab.error) {
+    positionToastWindow();
+    toastWindow.showInactive();
+  }
+});
 
 function updateViewBounds() {
   if (!browserWindow || browserWindow.isDestroyed()) {
@@ -396,6 +631,12 @@ function createTab(address, existingId) {
   contents.on('will-navigate', (event, url) => {
     if (!isAllowedNavigation(url)) {
       event.preventDefault();
+    }
+  });
+  contents.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
+    if (isMainFrame && !isAllowedNavigation(url)) {
+      event.preventDefault();
+      console.warn('Blocked redirect to an unsupported protocol:', url);
     }
   });
   contents.on('page-title-updated', (_event, title) => {
@@ -881,7 +1122,7 @@ async function toggleActiveBookmark() {
   }
   const contents = tab.view.webContents;
   const isBookmarked = store.toggleBookmark(contents.getURL(), tab.title);
-  await persistAndSendLibrary();
+  await persistAndSendLibrary({ errorMessage: 'The bookmark could not be saved.' });
   return isBookmarked;
 }
 
@@ -928,7 +1169,7 @@ function handleShortcut(event, input, sourceContents) {
       for (const tab of tabs.values()) {
         if (tab.kind === 'web') store.addBookmark(tab.view.webContents.getURL(), tab.title);
       }
-      void persistAndSendLibrary();
+      void persistAndSendLibrary({ errorMessage: 'Bookmarks could not be saved.' }).catch((error) => sendError(error.message));
       break;
     }
     case 'reload':
@@ -946,7 +1187,9 @@ function handleShortcut(event, input, sourceContents) {
     case 'clearBrowsingData': browserWindow.webContents.send('browser:clear-data'); break;
     case 'toggleBookmarksBar':
       store.updateSettings({ showBookmarksBar: !store.state.settings.showBookmarksBar });
-      void persistAndSendLibrary().then(() => updateViewBounds());
+      void persistAndSendLibrary({ errorMessage: 'The bookmarks bar setting could not be saved.' })
+        .then(() => updateViewBounds())
+        .catch((error) => sendError(error.message));
       break;
     case 'print':
       if (contents) contents.print();
@@ -1144,7 +1387,7 @@ ipcMain.handle('browser:remove-bookmark', async (event, id) => {
   assertTrustedUiSender(event);
   if (typeof id !== 'string') throw new TypeError('Bookmark id must be a string.');
   store.removeBookmark(id);
-  await persistAndSendLibrary();
+  await persistAndSendLibrary({ errorMessage: 'The bookmark could not be removed.' });
 });
 ipcMain.handle('browser:get-library', (event) => {
   assertTrustedUiSender(event);
@@ -1157,6 +1400,22 @@ ipcMain.handle('browser:get-about', (event) => {
     electron: process.versions.electron,
     chromium: process.versions.chrome,
   };
+});
+ipcMain.handle('browser:get-update-status', (event) => {
+  assertTrustedUiSender(event);
+  return updateStatus;
+});
+ipcMain.handle('browser:check-updates', (event) => {
+  assertTrustedUiSender(event);
+  return checkForBrowserUpdates();
+});
+ipcMain.handle('browser:install-update', (event) => {
+  assertTrustedUiSender(event);
+  if (!app.isPackaged || updateStatus.state !== 'downloaded') {
+    throw new Error('There is no downloaded update ready to install.');
+  }
+  autoUpdater.quitAndInstall(false, true);
+  return true;
 });
 ipcMain.handle('browser:inspect-extension', async (event) => {
   assertTrustedUiSender(event);
@@ -1192,7 +1451,7 @@ ipcMain.handle('browser:install-extension', async (event, ticket) => {
     store.updateSettings({ extensionSupportEnabled: true });
     extensionSupportRestartRequired = true;
   }
-  if (!await persistAndSendLibrary()) throw new Error('The extension could not be saved.');
+  await persistAndSendLibrary({ errorMessage: 'The extension could not be saved.' });
   return { restartRequired: extensionSupportRestartRequired };
 });
 ipcMain.handle('browser:set-extension-enabled', async (event, key, enabled) => {
@@ -1216,7 +1475,7 @@ ipcMain.handle('browser:set-extension-enabled', async (event, key, enabled) => {
     store.updateExtension(key, { enabled: false, electronId: null });
     extensionRuntimeErrors.delete(key);
   }
-  await persistAndSendLibrary();
+  await persistAndSendLibrary({ errorMessage: 'The extension state could not be saved.' });
   return true;
 });
 ipcMain.handle('browser:remove-extension', async (event, key) => {
@@ -1269,13 +1528,13 @@ ipcMain.handle('browser:import-bookmarks', async (event) => {
   const extension = path.extname(selectedPath).toLowerCase();
   const entries = parseBookmarkImport(await fs.readFile(selectedPath, 'utf8'), extension);
   const imported = store.importBookmarks(entries);
-  if (imported) await persistAndSendLibrary();
+  if (imported) await persistAndSendLibrary({ errorMessage: 'Imported bookmarks could not be saved.' });
   return imported;
 });
 ipcMain.handle('browser:update-settings', async (event, settings) => {
   assertTrustedUiSender(event);
   store.updateSettings(settings);
-  await persistAndSendLibrary();
+  await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
   updateViewBounds();
   syncBackgroundColor();
   return store.snapshot().settings;
@@ -1283,7 +1542,7 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
 ipcMain.handle('browser:reset-settings', async (event) => {
   assertTrustedUiSender(event);
   store.resetSettings();
-  await persistAndSendLibrary();
+  await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
   updateViewBounds();
   syncBackgroundColor();
   return store.snapshot().settings;
@@ -1291,7 +1550,7 @@ ipcMain.handle('browser:reset-settings', async (event) => {
 ipcMain.handle('browser:update-start-page', async (event, patch) => {
   assertTrustedUiSender(event);
   store.updateStartPage(patch);
-  await persistAndSendLibrary();
+  await persistAndSendLibrary({ errorMessage: 'Start page settings could not be saved.' });
   return getLibraryState().startPage;
 });
 ipcMain.handle('browser:pick-wallpaper', async (event) => {
@@ -1308,7 +1567,7 @@ ipcMain.handle('browser:pick-wallpaper', async (event) => {
     throw new Error('Choose an image smaller than 12 MB.');
   }
   store.updateStartPage({ wallpaper: 'custom', wallpaperPath: selectedPath });
-  await persistAndSendLibrary();
+  await persistAndSendLibrary({ errorMessage: 'The wallpaper selection could not be saved.' });
   return getLibraryState().startPage;
 });
 ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
@@ -1367,7 +1626,7 @@ function createWindow() {
     autoHideMenuBar: true,
     backgroundColor: getWindowBackgroundColor(),
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      ...(SHOW_THEME_GALLERY ? {} : { preload: path.join(__dirname, 'preload.js') }),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -1377,19 +1636,23 @@ function createWindow() {
 
   browserWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   browserWindow.webContents.on('will-navigate', (event, url) => {
-    if (!isTrustedUiUrl(url, UI_URL)) {
+    if (!isTrustedUiUrl(url, UI_URL) && !(SHOW_THEME_GALLERY && url === THEME_GALLERY_URL)) {
       event.preventDefault();
       console.warn('Blocked navigation away from the trusted browser UI:', url);
     }
   });
   browserWindow.webContents.on('will-redirect', (event, url) => {
-    if (!isTrustedUiUrl(url, UI_URL)) {
+    if (!isTrustedUiUrl(url, UI_URL) && !(SHOW_THEME_GALLERY && url === THEME_GALLERY_URL)) {
       event.preventDefault();
       console.warn('Blocked redirect away from the trusted browser UI:', url);
     }
   });
-  browserWindow.loadFile(path.join(__dirname, 'index.html'));
-  browserWindow.webContents.on('before-input-event', (event, input) => handleShortcut(event, input, browserWindow.webContents));
+  browserWindow.loadFile(SHOW_THEME_GALLERY
+    ? path.join(__dirname, 'docs', 'design', 'theme-gallery.html')
+    : path.join(__dirname, 'index.html'));
+  if (!SHOW_THEME_GALLERY) {
+    browserWindow.webContents.on('before-input-event', (event, input) => handleShortcut(event, input, browserWindow.webContents));
+  }
   browserWindow.webContents.on('context-menu', (_event, params) => showPageContextMenu(browserWindow.webContents, params));
   browserWindow.webContents.on('found-in-page', (_event, result) => {
     browserWindow.webContents.send('browser:find-result', {
@@ -1397,7 +1660,13 @@ function createWindow() {
       activeMatchOrdinal: result.activeMatchOrdinal,
     });
   });
-  browserWindow.on('resize', updateViewBounds);
+  browserWindow.on('resize', () => {
+    updateViewBounds();
+    positionToastWindow();
+  });
+  browserWindow.on('move', positionToastWindow);
+  browserWindow.on('minimize', () => toastWindow?.hide());
+  browserWindow.on('restore', syncToastOverlay);
   browserWindow.on('maximize', sendState);
   browserWindow.on('unmaximize', sendState);
   browserWindow.on('enter-full-screen', () => {
@@ -1415,6 +1684,9 @@ function createWindow() {
     }
   });
   browserWindow.on('closed', () => {
+    clearTimeout(toastTimer);
+    toastWindow?.close();
+    toastWindow = undefined;
     const openTabs = [...tabs.values()];
     browserWindow = undefined;
     tabs.clear();
@@ -1426,6 +1698,7 @@ function createWindow() {
     }
   });
   browserWindow.webContents.once('did-finish-load', () => {
+    if (SHOW_THEME_GALLERY) return;
     sendLibrary();
     const savedSession = store.state.lastSession;
     if (store.state.settings.startupBehavior === 'continue' && savedSession.tabs.length) {
@@ -1475,6 +1748,7 @@ app.whenReady().then(async () => {
     configureRequestProtection();
     Menu.setApplicationMenu(null);
     createWindow();
+    configureAutoUpdater();
   } catch (error) {
     console.error('Unable to load browser data:', error);
     dialog.showErrorBox(
@@ -1510,6 +1784,12 @@ app.on('before-quit', (event) => {
   clearTimeout(shieldsStatsSaveTimer);
   const webTabs = [...tabs.values()].filter((tab) => tab.kind === 'web' && isAllowedNavigation(tab.error?.url || tab.view.webContents.getURL()));
   const activeIndex = webTabs.findIndex((tab) => tab.id === activeTabId);
-  store.setLastSession(webTabs.slice(0, 20).map((tab) => tab.error?.url || tab.view.webContents.getURL()), Math.max(0, activeIndex));
+  const sessionStart = Math.max(0, activeIndex - 19);
+  const sessionTabs = webTabs.slice(sessionStart, sessionStart + 20);
+  const sessionActiveIndex = activeIndex < sessionStart ? 0 : activeIndex - sessionStart;
+  store.setLastSession(
+    sessionTabs.map((tab) => tab.error?.url || tab.view.webContents.getURL()),
+    sessionActiveIndex,
+  );
   void persistStore().finally(() => app.quit());
 });

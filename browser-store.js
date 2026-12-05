@@ -7,8 +7,8 @@ const HISTORY_LIMIT = 1000;
 const BOOKMARK_LIMIT = 500;
 const ENCRYPTED_FILE_HEADER = 'ChromiumBrowserEncrypted:v1\n';
 const SEARCH_ENGINES = new Set(['google', 'bing', 'duckduckgo']);
-const THEMES = new Set(['system', 'light', 'dark']);
-const START_PAGE_WALLPAPERS = new Set(['aurora', 'sunset', 'forest', 'ocean', 'dune', 'custom']);
+const THEMES = new Set(['system', 'light', 'dark', 'daylight', 'night', 'aurora', 'ember', 'green', 'high-contrast']);
+const START_PAGE_WALLPAPERS = new Set(['aurora', 'sunset', 'forest', 'ocean', 'dune', 'time', 'custom']);
 const START_PAGE_WIDGETS = new Set(['quote', 'bookmarks', 'recent', 'todo', 'notes']);
 
 function defaultState() {
@@ -18,9 +18,12 @@ function defaultState() {
     settings: {
       searchEngine: 'google',
       profileName: 'Personal',
-      theme: 'system',
+      theme: 'night',
       accent: '#496fe8',
+      accentMode: 'theme',
       density: 'comfortable',
+      roundness: 'default',
+      reduceEffects: false,
       ambient: true,
       shieldsEnabled: true,
       adsBlocking: true,
@@ -37,10 +40,13 @@ function defaultState() {
     },
     extensions: [],
     lastSession: { tabs: [], activeIndex: 0 },
-    shieldsStats: { ads: 0, trackers: 0, custom: 0 },
+    shieldsStats: { ads: 0, trackers: 0, custom: 0, daily: [] },
     startPage: {
       wallpaper: 'aurora',
       wallpaperPath: null,
+      wallpaperDim: 18,
+      wallpaperBlur: 0,
+      cardOpacity: 13,
       layout: 'clean',
       greetingName: '',
       showGreeting: true,
@@ -49,6 +55,7 @@ function defaultState() {
       showPrivacyStats: true,
       showShortcuts: true,
       widgets: [],
+      widgetSizes: {},
       shortcuts: [],
       todoItems: [],
       notes: '',
@@ -123,6 +130,9 @@ function parseStartPage(value) {
     !START_PAGE_WALLPAPERS.has(startPage.wallpaper)
     || (startPage.wallpaperPath !== null && (typeof startPage.wallpaperPath !== 'string' || startPage.wallpaperPath.length > 4096))
     || (startPage.wallpaper === 'custom' && !startPage.wallpaperPath)
+    || !Number.isInteger(startPage.wallpaperDim) || startPage.wallpaperDim < 0 || startPage.wallpaperDim > 65
+    || !Number.isInteger(startPage.wallpaperBlur) || startPage.wallpaperBlur < 0 || startPage.wallpaperBlur > 8
+    || !Number.isInteger(startPage.cardOpacity) || startPage.cardOpacity < 8 || startPage.cardOpacity > 45
     || !['clean', 'cards'].includes(startPage.layout)
     || typeof startPage.greetingName !== 'string'
     || startPage.greetingName.length > 40
@@ -131,6 +141,8 @@ function parseStartPage(value) {
     || startPage.widgets.length > START_PAGE_WIDGETS.size
     || startPage.widgets.some((widget) => !START_PAGE_WIDGETS.has(widget))
     || new Set(startPage.widgets).size !== startPage.widgets.length
+    || !isRecord(startPage.widgetSizes)
+    || Object.entries(startPage.widgetSizes).some(([widget, size]) => !START_PAGE_WIDGETS.has(widget) || !['s', 'm', 'l'].includes(size))
     || !Array.isArray(startPage.shortcuts)
     || startPage.shortcuts.length > 20
     || startPage.shortcuts.some((shortcut) => (
@@ -164,6 +176,9 @@ function parseStartPage(value) {
   return {
     wallpaper: startPage.wallpaper,
     wallpaperPath: startPage.wallpaperPath,
+    wallpaperDim: startPage.wallpaperDim,
+    wallpaperBlur: startPage.wallpaperBlur,
+    cardOpacity: startPage.cardOpacity,
     layout: startPage.layout,
     greetingName: startPage.greetingName,
     showGreeting: startPage.showGreeting,
@@ -172,6 +187,7 @@ function parseStartPage(value) {
     showPrivacyStats: startPage.showPrivacyStats,
     showShortcuts: startPage.showShortcuts,
     widgets: [...startPage.widgets],
+    widgetSizes: { ...startPage.widgetSizes },
     shortcuts: startPage.shortcuts.map((shortcut) => ({ ...shortcut })),
     todoItems: startPage.todoItems.map((item) => ({ ...item })),
     notes: startPage.notes,
@@ -259,10 +275,14 @@ class BrowserStore {
         tabs: this.state.lastSession.tabs.map((tab) => ({ ...tab })),
         activeIndex: this.state.lastSession.activeIndex,
       },
-      shieldsStats: { ...this.state.shieldsStats },
+      shieldsStats: {
+        ...this.state.shieldsStats,
+        daily: this.state.shieldsStats.daily.map((day) => ({ ...day })),
+      },
       startPage: {
         ...this.state.startPage,
         widgets: [...this.state.startPage.widgets],
+        widgetSizes: { ...this.state.startPage.widgetSizes },
         shortcuts: this.state.startPage.shortcuts.map((shortcut) => ({ ...shortcut })),
         todoItems: this.state.startPage.todoItems.map((item) => ({ ...item })),
       },
@@ -272,6 +292,15 @@ class BrowserStore {
   recordBlockedRequest(category) {
     if (category === 'ads' || category === 'trackers' || category === 'custom') {
       this.state.shieldsStats[category] += 1;
+      const today = new Date().toISOString().slice(0, 10);
+      let day = this.state.shieldsStats.daily.find((entry) => entry.date === today);
+      if (!day) {
+        day = { date: today, ads: 0, trackers: 0, custom: 0 };
+        this.state.shieldsStats.daily.push(day);
+      }
+      day[category] += 1;
+      this.state.shieldsStats.daily.sort((first, second) => first.date.localeCompare(second.date));
+      this.state.shieldsStats.daily = this.state.shieldsStats.daily.slice(-7);
     }
   }
 
@@ -381,8 +410,14 @@ class BrowserStore {
         next.theme = value;
       } else if (key === 'accent' && typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)) {
         next.accent = value.toLowerCase();
+      } else if (key === 'accentMode' && ['theme', 'custom', 'wallpaper'].includes(value)) {
+        next.accentMode = value;
       } else if (key === 'density' && ['comfortable', 'compact'].includes(value)) {
         next.density = value;
+      } else if (key === 'roundness' && ['sharp', 'default', 'round'].includes(value)) {
+        next.roundness = value;
+      } else if (key === 'reduceEffects' && typeof value === 'boolean') {
+        next.reduceEffects = value;
       } else if (key === 'shieldsEnabled' && typeof value === 'boolean') {
         next.shieldsEnabled = value;
       } else if ((key === 'adsBlocking' || key === 'trackersBlocking') && typeof value === 'boolean') {
@@ -548,7 +583,10 @@ function parseState(text) {
     throw new TypeError('Saved browser settings are invalid.');
   }
   const accent = saved.settings.accent ?? '#496fe8';
+  const accentMode = saved.settings.accentMode ?? (accent.toLowerCase() === '#496fe8' ? 'theme' : 'custom');
   const density = saved.settings.density ?? 'comfortable';
+  const roundness = saved.settings.roundness ?? 'default';
+  const reduceEffects = saved.settings.reduceEffects ?? false;
   const shieldsEnabled = saved.settings.shieldsEnabled ?? true;
   const adsBlocking = saved.settings.adsBlocking ?? true;
   const trackersBlocking = saved.settings.trackersBlocking ?? true;
@@ -556,7 +594,7 @@ function parseState(text) {
   const httpsFirst = saved.settings.httpsFirst ?? true;
   const urlCleaning = saved.settings.urlCleaning ?? true;
   const customBlockedHosts = normalizeCustomBlockedHosts(saved.settings.customBlockedHosts ?? []);
-  const shieldsStats = saved.shieldsStats ?? { ads: 0, trackers: 0, custom: 0 };
+  const shieldsStats = { ...defaultState().shieldsStats, ...(saved.shieldsStats ?? {}) };
   const startPage = parseStartPage(saved.startPage);
   const profileName = saved.settings.profileName ?? 'Personal';
   const reduceMotion = saved.settings.reduceMotion ?? false;
@@ -573,7 +611,10 @@ function parseState(text) {
     || !THEMES.has(saved.settings.theme)
     || typeof accent !== 'string'
     || !/^#[0-9a-fA-F]{6}$/.test(accent)
+    || !['theme', 'custom', 'wallpaper'].includes(accentMode)
     || !['comfortable', 'compact'].includes(density)
+    || !['sharp', 'default', 'round'].includes(roundness)
+    || typeof reduceEffects !== 'boolean'
     || typeof shieldsEnabled !== 'boolean'
     || typeof adsBlocking !== 'boolean'
     || typeof trackersBlocking !== 'boolean'
@@ -625,6 +666,17 @@ function parseState(text) {
     ))
     || !isRecord(shieldsStats)
     || ['ads', 'trackers', 'custom'].some((key) => !Number.isSafeInteger(shieldsStats[key]) || shieldsStats[key] < 0)
+    || !Array.isArray(shieldsStats.daily)
+    || shieldsStats.daily.length > 7
+    || shieldsStats.daily.some((day) => (
+      !isRecord(day)
+      || typeof day.date !== 'string'
+      || !/^\d{4}-\d{2}-\d{2}$/.test(day.date)
+      || !Number.isFinite(Date.parse(`${day.date}T00:00:00.000Z`))
+      || new Date(`${day.date}T00:00:00.000Z`).toISOString().slice(0, 10) !== day.date
+      || ['ads', 'trackers', 'custom'].some((key) => !Number.isSafeInteger(day[key]) || day[key] < 0)
+    ))
+    || new Set(shieldsStats.daily.map((day) => day.date)).size !== shieldsStats.daily.length
   ) {
     throw new TypeError('Saved browser settings are invalid.');
   }
@@ -637,7 +689,10 @@ function parseState(text) {
       profileName,
       theme: saved.settings.theme,
       accent: accent.toLowerCase(),
+      accentMode,
       density,
+      roundness,
+      reduceEffects,
       ambient: saved.settings.ambient,
       shieldsEnabled,
       adsBlocking,
@@ -665,6 +720,7 @@ function parseState(text) {
       ads: shieldsStats.ads,
       trackers: shieldsStats.trackers,
       custom: shieldsStats.custom,
+      daily: shieldsStats.daily.map((day) => ({ ...day })),
     },
     startPage,
   };

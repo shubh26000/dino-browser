@@ -1,17 +1,40 @@
 # Manual QA checklist
 
+## Self-updates (1.0.5+ packaged builds)
+
+- [ ] Install a prior version, install 1.0.5 once, then publish a higher version
+  as a public, non-draft GitHub release with generated `latest.yml` metadata.
+- [ ] Verify the packaged app checks for updates after startup and can also check
+  from Settings → About; development runs should clearly report that updates
+  require an installed build.
+- [ ] Verify a current install reports up to date, and an offline or unavailable
+  release reports a recoverable error without interrupting browsing.
+- [ ] Confirm a newer installer downloads in the background, progress updates,
+  and the browser only installs after clicking “Restart to update”.
+- [ ] Confirm normal app close does not install an update automatically, and the
+  downloaded update installs successfully after the explicit restart action.
+- [ ] Verify browser data, bookmarks, and the existing per-user install survive
+  an in-app update. Test an interrupted download and retry after reconnecting.
+- [ ] Confirm Windows SmartScreen/signing behavior for the current unsigned
+  installer; configure Authenticode signing before treating releases as trusted.
+
 ## Run status
 
 - [x] In the installed 1.0.3 app, open example.com and verify the Shields,
   Extensions, and three-dot menus appear above the active web page.
-- [ ] Complete interactive QA on Windows after npm start launches successfully.
+- [x] Install and launch the 1.0.4 app; the start page rendered successfully.
+- [ ] On 1.0.4, verify the toast overlay and menu behavior over a live web page;
+  this source review did not exercise those interactions.
+- [ ] Complete interactive QA on Windows after npm start launches successfully;
+  the base-profile and fresh temporary-profile launches currently exit with code 1.
 - [ ] Capture light, dark, high-contrast, compact, and 200% scale screenshots.
 - [ ] Run a screen-reader pass and automated accessibility scan.
 - [ ] Record startup, new-tab, tab-switch, and Shields before/after measurements.
 
-The development checkout's npm start was previously reported to exit with code
-1 and no diagnostic text; that launcher issue remains unverified. The
-installed-app check above passed, but full interactive QA is still in progress.
+The development checkout's npm start exits with code 1 and no diagnostic text,
+including with a fresh `--user-data-dir` and verbose Electron logging. Electron
+45.5.0 is installed. The installed-app menu check above is baseline evidence;
+full interactive QA for the current source remains in progress.
 ## Windows keyboard
 
 - [ ] Ctrl+T, Ctrl+W, Ctrl+Shift+T create, close, and restore tabs.
@@ -53,10 +76,24 @@ installed-app check above passed, but full interactive QA is still in progress.
   and logical across toolbar, bookmarks, dialogs, and page content.
 - [ ] High Contrast and Reduce Motion settings persist and apply immediately.
 - [ ] Test system/light/dark/high-contrast themes at 100%, 125%, 150%, and 200%.
-- [ ] Check dialogs, popups, settings search highlights, errors, and focus rings
-  for clipping and contrast.
+- [ ] Check native Shields, Extensions, and browser menus open above a live
+  `WebContentsView`, and close cleanly by Escape, outside click, and selection.
+- [ ] Verify a toast appears above a live page, does not steal focus or block
+  mouse clicks, updates when another message arrives, and disappears after four
+  seconds. Move, resize, maximize, minimize, and restore the browser during a
+  toast; confirm internal-page toasts remain in browser chrome and theme/reduce-
+  motion preferences apply. Confirm a screen reader announces the status once.
+- [ ] Check settings search highlights and no-result state; test active-section
+  fallback after filtering, Arrow Up/Down/Home/End navigation, and section links.
+- [ ] Check history day grouping, history/bookmark search, empty-state layout,
+  and query/focus retention after local data refresh.
+- [ ] For each destructive confirmation, test Cancel, Escape, initial focus,
+  confirm, focus return, progress state, and completion/error feedback.
+- [ ] Check dialogs, internal pages, errors, and focus rings for clipping and
+  contrast, including after the popup layering cleanup.
 - [ ] Run an axe-equivalent scan and manual NVDA/Windows Narrator review.
-- [ ] Check RTL layouts, zoom to 200%, and a 360-pixel-wide responsive viewport.
+- [ ] Check RTL layouts, zoom to 200%, and the narrowest supported 720-pixel
+  window width; current BrowserWindow minimum width is 720 pixels.
 
 ## Persistence, privacy, and errors
 

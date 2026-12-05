@@ -82,7 +82,7 @@ The installer is configured for the current Windows user and adds a Desktop shor
 
 After 1.0.5 is installed, Dino Browser checks for public GitHub releases at startup and every six hours. Open **Settings → About** to check manually or see download progress. Updates download in the background; click **Restart to update** when ready to apply one. Closing the browser does not silently install a downloaded update.
 
-To publish a future Windows update, increment the `package.json` version, push a matching `v<version>` tag, and let [the Windows release workflow](https://github.com/shubh26000/dino-browser/blob/ui/redesign/.github/workflows/release-windows.yml) build and publish the installer. The updater requires a public, non-draft GitHub release so it can read the generated `latest.yml` metadata. Keep the installer name and app ID stable so updates replace the existing per-user install.
+To publish a future Windows update, increment the `package.json` version, push a matching `v<version>` tag, and let [the Windows release workflow](.github/workflows/release-windows.yml) build and publish the installer. The updater requires a public, non-draft GitHub release so it can read the generated `latest.yml` metadata. Keep the installer name and app ID stable so updates replace the existing per-user install.
 
 **Signing:** Current installers are unsigned. Update downloads come from GitHub over HTTPS and electron-updater checks the downloaded asset against its SHA-512 release metadata, but the browser cannot authenticate a publisher identity with Authenticode until the project obtains and configures a Windows code-signing certificate.
 

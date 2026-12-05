@@ -128,7 +128,7 @@ test('caps saved history to the most recent 1000 unique pages', () => {
 test('rejects unsupported settings instead of persisting unsafe values', () => {
   const store = new BrowserStore(path.join(os.tmpdir(), 'unused-settings.json'));
   assert.throws(() => store.updateSettings({ theme: 'custom-url' }), /Invalid browser setting/);
-  assert.equal(store.snapshot().settings.theme, 'system');
+  assert.equal(store.snapshot().settings.theme, 'night');
 });
 
 test('persists accent color and density while rejecting malformed values', async (context) => {
@@ -139,14 +139,26 @@ test('persists accent color and density while rejecting malformed values', async
   const store = new BrowserStore(filePath, encryption);
   await store.load();
 
-  store.updateSettings({ accent: '#AABBCC', density: 'compact' });
+  store.updateSettings({
+    theme: 'aurora', accent: '#AABBCC', accentMode: 'custom', density: 'compact',
+    roundness: 'round', reduceEffects: true,
+  });
   await store.save();
 
   const loaded = await new BrowserStore(filePath, encryption).load();
   assert.equal(loaded.settings.accent, '#aabbcc');
+  assert.equal(loaded.settings.theme, 'aurora');
+  assert.equal(loaded.settings.accentMode, 'custom');
   assert.equal(loaded.settings.density, 'compact');
+  assert.equal(loaded.settings.roundness, 'round');
+  assert.equal(loaded.settings.reduceEffects, true);
   assert.throws(() => store.updateSettings({ accent: 'red' }), /Invalid browser setting/);
   assert.throws(() => store.updateSettings({ density: 'dense' }), /Invalid browser setting/);
+  assert.throws(() => store.updateSettings({ theme: 'neon' }), /Invalid browser setting/);
+  assert.throws(() => store.updateSettings({ roundness: 'wobbly' }), /Invalid browser setting/);
+  store.updateSettings({ accentMode: 'wallpaper' });
+  assert.equal(store.snapshot().settings.accentMode, 'wallpaper');
+  assert.throws(() => store.updateSettings({ accentMode: 'remote-image' }), /Invalid browser setting/);
 });
 
 test('persists Shields controls and validates site exceptions', async (context) => {
@@ -185,7 +197,13 @@ test('persists local Shields statistics and validates custom host rules', async 
 
   const loaded = new BrowserStore(filePath, makeEncryption());
   const snapshot = await loaded.load();
-  assert.deepEqual(snapshot.shieldsStats, { ads: 1, trackers: 1, custom: 0 });
+  const today = new Date().toISOString().slice(0, 10);
+  assert.deepEqual(snapshot.shieldsStats, {
+    ads: 1,
+    trackers: 1,
+    custom: 0,
+    daily: [{ date: today, ads: 1, trackers: 1, custom: 0 }],
+  });
   assert.deepEqual(snapshot.settings.customBlockedHosts, ['ads.example.test']);
   assert.throws(() => loaded.updateSettings({ customBlockedHosts: ['||ads.example.test^'] }), /valid host names/);
   assert.throws(() => loaded.updateSettings({ adsBlocking: 'false' }), /Invalid browser setting/);
@@ -200,10 +218,14 @@ test('persists start page layout, custom shortcuts, widgets, tasks, and notes', 
   store.updateStartPage({
     wallpaper: 'custom',
     wallpaperPath: 'C:\\Users\\SHUBHAM\\Pictures\\wallpaper.jpg',
+    wallpaperDim: 34,
+    wallpaperBlur: 3,
+    cardOpacity: 24,
     layout: 'cards',
     greetingName: 'Shubham',
     showClock: false,
     widgets: ['quote', 'todo', 'notes'],
+    widgetSizes: { quote: 's', todo: 'l' },
     shortcuts: [{ id: 'shortcut-1', title: 'Example', url: 'https://example.com/' }],
     todoItems: [{ id: 'todo-1', text: 'Review browser', done: true }],
     notes: 'Keep this note private.',
@@ -214,12 +236,22 @@ test('persists start page layout, custom shortcuts, widgets, tasks, and notes', 
   const snapshot = await loaded.load();
   assert.equal(snapshot.startPage.layout, 'cards');
   assert.equal(snapshot.startPage.wallpaperPath, 'C:\\Users\\SHUBHAM\\Pictures\\wallpaper.jpg');
+  assert.equal(snapshot.startPage.wallpaperDim, 34);
+  assert.equal(snapshot.startPage.wallpaperBlur, 3);
+  assert.equal(snapshot.startPage.cardOpacity, 24);
   assert.deepEqual(snapshot.startPage.widgets, ['quote', 'todo', 'notes']);
+  assert.deepEqual(snapshot.startPage.widgetSizes, { quote: 's', todo: 'l' });
   assert.deepEqual(snapshot.startPage.shortcuts, [{ id: 'shortcut-1', title: 'Example', url: 'https://example.com/' }]);
   assert.deepEqual(snapshot.startPage.todoItems, [{ id: 'todo-1', text: 'Review browser', done: true }]);
   assert.equal(snapshot.startPage.notes, 'Keep this note private.');
   assert.throws(() => loaded.updateStartPage({ widgets: ['not-a-widget'] }), /invalid/);
+  assert.throws(() => loaded.updateStartPage({ widgetSizes: { unknown: 'm' } }), /invalid/);
+  assert.throws(() => loaded.updateStartPage({ widgetSizes: { quote: 'xl' } }), /invalid/);
   assert.throws(() => loaded.updateStartPage({ wallpaper: 'custom', wallpaperPath: null }), /invalid/);
+  assert.throws(() => loaded.updateStartPage({ wallpaperDim: 66 }), /invalid/);
+  assert.throws(() => loaded.updateStartPage({ wallpaperBlur: 9 }), /invalid/);
+  assert.throws(() => loaded.updateStartPage({ cardOpacity: 7 }), /invalid/);
+  assert.doesNotThrow(() => loaded.updateStartPage({ wallpaper: 'time' }));
   assert.throws(() => loaded.updateStartPage({ shortcuts: [{ id: 'bad', title: 'Bad', url: 'file:///etc/passwd' }] }), /invalid/);
   assert.throws(() => loaded.updateStartPage({ notes: 'x'.repeat(5001) }), /invalid/);
 });
@@ -311,10 +343,18 @@ test('fills appearance defaults when loading settings saved by an older version'
 
   const loaded = await new BrowserStore(encryptedPath, makeEncryption(), legacyPath).load();
   assert.equal(loaded.settings.accent, '#496fe8');
+  assert.equal(loaded.settings.accentMode, 'theme');
   assert.equal(loaded.settings.density, 'comfortable');
+  assert.equal(loaded.settings.roundness, 'default');
+  assert.equal(loaded.settings.reduceEffects, false);
   assert.equal(loaded.settings.shieldsEnabled, true);
   assert.equal(loaded.settings.httpsFirst, true);
   assert.equal(loaded.settings.urlCleaning, true);
   assert.equal(loaded.startPage.layout, 'clean');
   assert.equal(loaded.startPage.wallpaper, 'aurora');
+  assert.deepEqual(loaded.shieldsStats.daily, []);
+  assert.equal(loaded.startPage.wallpaperDim, 18);
+  assert.equal(loaded.startPage.wallpaperBlur, 0);
+  assert.equal(loaded.startPage.cardOpacity, 13);
+  assert.deepEqual(loaded.startPage.widgetSizes, {});
 });

@@ -1,11 +1,13 @@
 {
   "name": "chromium-desktop-browser",
-  "version": "1.0.3",
+  "version": "1.0.5",
   "private": true,
   "description": "A lightweight Chromium desktop browser built with Electron.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "theme-gallery": "electron . --theme-gallery",
+    "check:theme-contrast": "node docs/design/check-theme-contrast.js",
     "build:win": "electron-builder --win nsis",
     "test": "node --test"
   },
@@ -18,6 +20,10 @@
     "files": [
       "main.js",
       "preload.js",
+      "toast-preload.js",
+      "toast.html",
+      "toast.js",
+      "toast.css",
       "renderer.js",
       "browser-store.js",
       "extension-manager.js",
@@ -25,6 +31,7 @@
       "shields.js",
       "index.html",
       "styles.css",
+      "tokens.css",
       "navigation.js",
       "assets/**",
       "MANUAL_QA.md",
@@ -34,7 +41,8 @@
     "win": {
       "target": "nsis",
       "artifactName": "Chromium-Browser-Setup-${version}.${ext}",
-      "icon": "assets/browser-icon.ico"
+      "icon": "assets/browser-icon.ico",
+      "verifyUpdateCodeSignature": false
     },
     "nsis": {
       "oneClick": true,
@@ -42,10 +50,19 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Chromium Browser"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "shubh26000",
+      "repo": "dino-browser",
+      "releaseType": "release"
     }
   },
   "devDependencies": {
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.12"
   }
 }
