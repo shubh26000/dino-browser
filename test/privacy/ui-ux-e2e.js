@@ -1,0 +1,209 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const https = require('node:https');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron } = require('playwright');
+const { generateSelfSignedCert } = require('../e2e/self-signed-cert');
+
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const PACKAGED = process.argv.includes('--packaged');
+
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+async function waitForPage(app, needle, timeoutMs = 8000) {
+  const parts = Array.isArray(needle) ? needle : [needle];
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = await app.evaluate(({ webContents }, substrs) => {
+      const wc = webContents.getAllWebContents().find(
+        (c) => !c.isDestroyed() && substrs.every((s) => c.getURL().includes(s)),
+      );
+      return Boolean(wc && !wc.isLoading());
+    }, parts);
+    if (found) return;
+    await sleep(120);
+  }
+  throw new Error(`Timed out waiting for ${parts.join(' & ')}`);
+}
+
+async function runUiUxE2E() {
+  const cert = generateSelfSignedCert('darksite.example');
+  let httpsPort = 0;
+
+  const httpsSrv = https.createServer({ key: cert.key, cert: cert.cert }, (req, res) => {
+    const pathname = (req.url || '/').split('?')[0];
+    if (pathname === '/dark') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><html><head>
+        <meta name="theme-color" content="#161b26">
+      </head><body><h1>Dark Site</h1><script>window.__inlineActive = true;</script></body></html>`);
+      return;
+    }
+    if (pathname === '/light') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><html><head>
+        <meta name="theme-color" content="#f3f5f8">
+      </head><body><h1>Light Site</h1></body></html>`);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('ok');
+  });
+  await new Promise((r) => httpsSrv.listen(0, '127.0.0.1', r));
+  httpsPort = httpsSrv.address().port;
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-uiux-e2e-'));
+  const profile = path.join(root, 'profile');
+  fs.mkdirSync(profile, { recursive: true });
+  const executablePath = PACKAGED
+    ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
+    : path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
+  const hostRules = 'MAP darksite.example 127.0.0.1, MAP lightsite.example 127.0.0.1';
+  const baseArgs = [
+    `--user-data-dir=${profile}`,
+    `--host-resolver-rules=${hostRules}`,
+    '--ignore-certificate-errors',
+  ];
+  const args = PACKAGED ? baseArgs : ['.', ...baseArgs];
+
+  const app = await _electron.launch({ executablePath, cwd: REPO_ROOT, args });
+  try {
+    const ui = await app.firstWindow();
+    await ui.waitForSelector('.tab');
+    await sleep(300);
+
+    // 1. Browser opens maximized automatically
+    const isMaximized = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized());
+    assert.equal(isMaximized, true, 'Dino Browser should automatically open maximized on launch');
+
+    // 2. Unified Start Page stats card check
+    const statsLayout = await ui.evaluate(() => {
+      const card = document.querySelector('.privacy-stats .privacy-stats-card');
+      const items = [...document.querySelectorAll('.privacy-stats .privacy-stats-card .privacy-stat')];
+      return {
+        hasUnifiedCard: Boolean(card),
+        cardCount: document.querySelectorAll('.privacy-stats .privacy-stats-card').length,
+        labels: items.map((el) => el.querySelector('span')?.textContent),
+        hasWeekChart: Boolean(card?.querySelector('[data-privacy-week-chart]')),
+      };
+    });
+    assert.equal(statsLayout.hasUnifiedCard, true, 'Start page stats must be grouped into one unified card');
+    assert.equal(statsLayout.cardCount, 1);
+    assert.deepEqual(statsLayout.labels, ['Trackers & ads blocked', 'Bandwidth saved (est.)', 'Time saved (est.)']);
+    assert.equal(statsLayout.hasWeekChart, true);
+
+    // 3. Open + new tab -> close it -> verify address bar still focuses & accepts typing cleanly
+    await ui.click('#new-tab');
+    await sleep(200);
+    await ui.click('.tab.active .tab-close');
+    await sleep(200);
+    await ui.click('#address');
+    await sleep(100);
+    await ui.keyboard.type(`https://darksite.example:${httpsPort}/dark`);
+    await ui.keyboard.press('Enter');
+    await waitForPage(app, ['darksite.example', '/dark']);
+    await sleep(400);
+
+    // 4. Site-reactive immersive chrome (dark site -> + -> close -> still reactive & #address focus transfers from WebContentsView)
+    const darkThemeState = await ui.evaluate(() => ({
+      reactive: document.body.classList.contains('site-reactive'),
+      bg: document.body.style.getPropertyValue('--site-bg'),
+      fg: document.body.style.getPropertyValue('--site-fg'),
+    }));
+    assert.equal(darkThemeState.reactive, true, 'Toolbar must adapt to site theme-color');
+    assert.equal(darkThemeState.bg, 'rgb(22 27 38)');
+    assert.equal(darkThemeState.fg, '#f3f6fc');
+
+    // Re-test + tab open & close while a WebContentsView web tab is underneath!
+    await ui.click('#new-tab');
+    await sleep(200);
+    await ui.click('.tab.active .tab-close');
+    await sleep(250);
+    await ui.click('#address');
+    await sleep(150);
+    const chromeFocusedAfterWeb = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.isFocused());
+    assert.equal(chromeFocusedAfterWeb, true, 'Clicking #address after closing + tab back to a web tab must focus browser chrome WebContents');
+    await ui.keyboard.press('Control+a');
+    await ui.keyboard.type(`https://lightsite.example:${httpsPort}/light`);
+    await ui.keyboard.press('Enter');
+    await waitForPage(app, ['lightsite.example', '/light']);
+    await sleep(300);
+
+    const lightThemeState = await ui.evaluate(() => ({
+      reactive: document.body.classList.contains('site-reactive'),
+      bg: document.body.style.getPropertyValue('--site-bg'),
+      fg: document.body.style.getPropertyValue('--site-fg'),
+    }));
+    assert.equal(lightThemeState.reactive, true);
+    assert.equal(lightThemeState.bg, 'rgb(243 245 248)');
+    assert.equal(lightThemeState.fg, '#121622');
+
+    // 5. Brave-style Interactive Shields Popover Panel (open, inspect, toggle, 2nd-click close)
+    await ui.evaluate((u) => window.browser.navigate(u), `https://darksite.example:${httpsPort}/dark`);
+    await waitForPage(app, ['darksite.example', '/dark']);
+    await sleep(250);
+
+    await ui.click('#shields-button');
+    await sleep(400);
+    const expandedOpen = await ui.getAttribute('#shields-button', 'aria-expanded');
+    assert.equal(expandedOpen, 'true');
+
+    const panelDump = await app.evaluate(async ({ webContents }) => {
+      const sp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('shields-panel.html'));
+      if (!sp) return null;
+      return sp.executeJavaScript(`({
+        host: document.querySelector('.sp-host')?.textContent,
+        blockedText: document.querySelector('.sp-blocked-text')?.textContent,
+        hasScripts: Boolean(document.querySelector('[data-sp-test="sp-block-scripts"]')),
+        hasFp: Boolean(document.querySelector('[data-sp-test="sp-fingerprint"]')),
+        hasCookies: Boolean(document.querySelector('[data-sp-test="sp-cookies"]')),
+        hasForget: Boolean(document.querySelector('[data-sp-test="sp-forget"]')),
+        footerButtons: [...document.querySelectorAll('.sp-footer-btn')].map((b) => b.textContent),
+      })`);
+    });
+    assert.equal(panelDump?.host, 'darksite.example');
+    assert.equal(panelDump?.blockedText, 'trackers, ads, and more blocked');
+    assert.equal(panelDump?.hasScripts, true);
+    assert.equal(panelDump?.hasFp, true);
+    assert.equal(panelDump?.hasCookies, true);
+    assert.equal(panelDump?.hasForget, true);
+    assert.deepEqual(panelDump?.footerButtons, ['Filter lists', 'Global Settings']);
+
+    // Toggle "Block scripts" inside the floating Shields panel window -> reloads site cleanly with scripts blocked
+    await app.evaluate(async ({ webContents }) => {
+      const sp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('shields-panel.html'));
+      await sp.executeJavaScript("document.querySelector('[data-sp-test=\"sp-block-scripts\"]').click()");
+    });
+    await sleep(700);
+    await waitForPage(app, ['darksite.example', '/dark']);
+    const scriptRan = await app.evaluate(async ({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('darksite.example'));
+      return wc.executeJavaScript('Boolean(window.__inlineActive)');
+    });
+    assert.equal(scriptRan, false, 'Toggling Block scripts in the Shields popover must block page scripts');
+
+    // Second click on #shields-button closes the Shields popover cleanly
+    const isExpandedBeforeClose = await ui.getAttribute('#shields-button', 'aria-expanded');
+    if (isExpandedBeforeClose === 'false') {
+      await ui.click('#shields-button');
+      await sleep(300);
+    }
+    await ui.click('#shields-button');
+    await sleep(300);
+    assert.equal(await ui.getAttribute('#shields-button', 'aria-expanded'), 'false', 'Second click must close Shields popover');
+
+    console.log(`PASS UI/UX E2E (${PACKAGED ? 'packaged' : 'dev'}) — maximized startup, unified stats card, +/close address bar focus, adaptive site theme, and interactive Shields popover verified.`);
+  } finally {
+    await app.close().catch(() => {});
+    httpsSrv.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+runUiUxE2E().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

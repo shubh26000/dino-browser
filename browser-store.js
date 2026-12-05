@@ -41,6 +41,7 @@ function defaultState() {
       roundness: 'default',
       reduceEffects: false,
       ambient: true,
+      adaptiveTheme: true,
       shieldsEnabled: true,
       shieldsMode: 'standard',
       adsBlocking: true,
@@ -606,6 +607,8 @@ class BrowserStore {
         next.urlCleaning = value;
       } else if (key === 'ambient' && typeof value === 'boolean') {
         next.ambient = value;
+      } else if (key === 'adaptiveTheme' && typeof value === 'boolean') {
+        next.adaptiveTheme = value;
       } else if (key === 'reduceMotion' && typeof value === 'boolean') {
         next.reduceMotion = value;
       } else if (key === 'extensionSupportEnabled' && typeof value === 'boolean') {
@@ -817,6 +820,8 @@ function parseState(text) {
   const density = saved.settings.density ?? 'comfortable';
   const roundness = saved.settings.roundness ?? 'default';
   const reduceEffects = saved.settings.reduceEffects ?? false;
+  const ambient = saved.settings.ambient ?? true;
+  const adaptiveTheme = saved.settings.adaptiveTheme ?? true;
   const shieldsEnabled = saved.settings.shieldsEnabled ?? true;
   const shieldsMode = SHIELDS_MODES.has(saved.settings.shieldsMode)
     ? saved.settings.shieldsMode
@@ -921,7 +926,8 @@ function parseState(text) {
     || !isValidHttpsDnsTemplate(customDnsTemplate)
     || typeof httpsFirst !== 'boolean'
     || typeof urlCleaning !== 'boolean'
-    || typeof saved.settings.ambient !== 'boolean'
+    || typeof ambient !== 'boolean'
+    || typeof adaptiveTheme !== 'boolean'
     || typeof profileName !== 'string'
     || profileName.length > 40
     || typeof reduceMotion !== 'boolean'
@@ -997,7 +1003,8 @@ function parseState(text) {
       density,
       roundness,
       reduceEffects,
-      ambient: saved.settings.ambient,
+      ambient,
+      adaptiveTheme,
       shieldsEnabled,
       shieldsMode,
       adsBlocking,

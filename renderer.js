@@ -327,7 +327,11 @@ function renderTabs() {
     close.type = 'button';
     close.append(makeIcon('close'));
     close.setAttribute('aria-label', `Close ${tab.title}`);
-    close.addEventListener('click', () => run(window.browser.closeTab(tab.id)));
+    close.addEventListener('click', (event) => {
+      event.stopPropagation();
+      close.blur();
+      run(window.browser.closeTab(tab.id));
+    });
 
     let hoverCardTimer;
     const showHoverCard = () => {
@@ -539,23 +543,37 @@ function buildStartPageStats() {
   panel.className = 'privacy-stats';
   panel.setAttribute('aria-label', 'Local privacy statistics');
   panel.hidden = !startPageValues().showPrivacyStats;
+
+  const unifiedCard = document.createElement('div');
+  unifiedCard.className = 'privacy-stats-card';
+
+  const headerRow = document.createElement('div');
+  headerRow.className = 'privacy-stats-header';
+  const heading = document.createElement('span');
+  heading.className = 'privacy-stats-kicker';
+  heading.textContent = 'Stats';
+  headerRow.append(heading);
+
+  const metricsRow = document.createElement('div');
+  metricsRow.className = 'privacy-stats-metrics';
   const values = [
-    ['Requests blocked', totalBlocked.toLocaleString()],
-    ['Bandwidth saved · est.', formatBytes(totalBlocked * 50 * 1024)],
-    ['Time saved · est.', formatSavedTime(totalBlocked * 100)],
+    ['Trackers & ads blocked', totalBlocked.toLocaleString(), 'blocked'],
+    ['Bandwidth saved (est.)', formatBytes(totalBlocked * 50 * 1024), 'bandwidth'],
+    ['Time saved (est.)', formatSavedTime(totalBlocked * 100), 'time'],
   ];
-  for (const [index, [label, value]] of values.entries()) {
-    const card = document.createElement('div');
-    card.className = 'privacy-stat';
+  for (const [index, [label, value, tone]] of values.entries()) {
+    const metric = document.createElement('div');
+    metric.className = `privacy-stat privacy-stat-${tone}`;
     const number = document.createElement('strong');
     number.dataset.privacyStat = String(index);
     number.textContent = value;
     const caption = document.createElement('span');
     caption.textContent = label;
-    card.append(number, caption);
-    panel.append(card);
+    metric.append(number, caption);
+    metricsRow.append(metric);
   }
-  panel.append(buildPrivacyWeekChart(stats));
+  unifiedCard.append(headerRow, metricsRow, buildPrivacyWeekChart(stats));
+  panel.append(unifiedCard);
   return panel;
 }
 
@@ -2057,6 +2075,7 @@ function renderSettingsPage() {
   accentControl.append(swatches, accentHex, paletteAccent, wallpaperAccent);
   addSetting('Accent color', 'Choose a custom accent, use the theme default, or sample your local wallpaper.', accentControl);
   toggleSetting('ambient', 'Ambient glow', library.settings.ambient, 'Show a soft animated color glow around the toolbar.');
+  toggleSetting('adaptiveTheme', 'Adaptive website colors', library.settings.adaptiveTheme !== false, 'Blend the tab bar and toolbar smoothly with the active website theme color.');
   toggleSetting('reduceEffects', 'Reduce effects', library.settings.reduceEffects, 'Turn off blur, glow, and heavy shadows.');
   const roundness = makeSelect(
     [['sharp', 'Sharp'], ['default', 'Default'], ['round', 'Round']],
@@ -2394,7 +2413,9 @@ function renderShieldsSettingsPage() {
     (allowLinkedinEmbeds) => run(window.browser.updateSettings({ allowLinkedinEmbeds })),
   ));
 
-  internalPage.append(makePageHeading('Filter lists and updates', 'Bundled permissive lists work offline. External filter lists and auto-updates are opt-in.'));
+  const listsHeading = makePageHeading('Filter lists and updates', 'Bundled permissive lists work offline. External filter lists and auto-updates are opt-in.');
+  listsHeading.id = 'filter-lists';
+  internalPage.append(listsHeading);
   addSetting('Automatic list updates', 'Off by default. When enabled, downloads enabled lists periodically; external hosts will see your IP address.', makeToggle(
     Boolean(library.settings.listUpdatesEnabled),
     'Enable automatic filter list updates',
@@ -3055,6 +3076,7 @@ function renderState(state) {
   renderTabs();
   renderShieldsButton();
   const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+  applySiteReactiveTheme(activeTab);
   if (activeTab && document.activeElement !== addressInput) {
     addressInput.value = activeTab.url;
   }
@@ -3186,6 +3208,55 @@ function textColorForAccent(hex) {
   const whiteContrast = 1.05 / (luminance + .05);
   const darkContrast = (luminance + .05) / .054;
   return whiteContrast >= darkContrast ? '#ffffff' : '#101522';
+}
+
+function parseColorRgb(rawColor) {
+  if (typeof rawColor !== 'string') return null;
+  const trimmed = rawColor.trim();
+  const hexMatch = trimmed.match(/^#([a-f\d]{3}|[a-f\d]{6})$/i);
+  if (hexMatch) {
+    const hex = hexMatch[1].length === 3
+      ? hexMatch[1].split('').map((c) => c + c).join('')
+      : hexMatch[1];
+    return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+  }
+  const rgbMatch = trimmed.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+  if (rgbMatch) {
+    const alpha = rgbMatch[4] === undefined ? 1 : Number(rgbMatch[4]);
+    if (alpha < 0.25) return null;
+    return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])].map((n) => Math.max(0, Math.min(255, Math.round(n))));
+  }
+  return null;
+}
+
+function applySiteReactiveTheme(activeTab) {
+  const settings = library.settings;
+  const highContrast = settings.highContrast || settings.theme === 'high-contrast';
+  const enabled = settings.adaptiveTheme !== false && !highContrast && activeTab && !activeTab.internalPage && !activeTab.error;
+  const rgb = enabled ? parseColorRgb(activeTab.themeColor) : null;
+  if (!rgb) {
+    document.body.classList.remove('site-reactive');
+    for (const prop of ['--site-bg', '--site-fg', '--site-fg-muted', '--site-input', '--site-border', '--site-tab-active']) {
+      document.body.style.removeProperty(prop);
+    }
+    return;
+  }
+  const [r, g, b] = rgb;
+  const luminance = [r, g, b]
+    .map((v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    })
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const darkSite = luminance < 0.32;
+  const baseRgb = `rgb(${r} ${g} ${b})`;
+  document.body.classList.add('site-reactive');
+  document.body.style.setProperty('--site-bg', baseRgb);
+  document.body.style.setProperty('--site-tab-active', baseRgb);
+  document.body.style.setProperty('--site-fg', darkSite ? '#f3f6fc' : '#121622');
+  document.body.style.setProperty('--site-fg-muted', darkSite ? 'rgb(243 246 252 / 76%)' : 'rgb(18 22 34 / 72%)');
+  document.body.style.setProperty('--site-input', darkSite ? 'rgb(255 255 255 / 12%)' : 'rgb(0 0 0 / 7%)');
+  document.body.style.setProperty('--site-border', darkSite ? 'rgb(255 255 255 / 14%)' : 'rgb(0 0 0 / 11%)');
 }
 
 async function updateWallpaperAccent() {
@@ -3350,6 +3421,10 @@ window.browser.onFocusInternalPage(() => {
   if (heading) heading.focus();
   else internalPage.focus();
 });
+window.browser.onScrollInternal((anchorId) => {
+  if (!anchorId) return;
+  document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 tabsElement.addEventListener('wheel', (event) => {
   if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
     tabsElement.scrollLeft += event.deltaY;
@@ -3367,6 +3442,15 @@ document.querySelector('#address-form').addEventListener('submit', (event) => {
   run(window.browser.navigate(addressInput.value));
   addressInput.blur();
   if (browserState.isFullScreen) run(window.browser.setFullscreenChrome(false));
+});
+addressInput.addEventListener('pointerdown', () => {
+  window.browser.focusChrome();
+  if (document.activeElement !== addressInput) {
+    addressInput.focus();
+  }
+});
+addressInput.addEventListener('focus', () => {
+  window.browser.focusChrome();
 });
 addressInput.addEventListener('keydown', (event) => {
   if (event.isComposing || event.keyCode === 229 || event.key !== 'Enter') return;

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('browser', {
   showBrowserMenu: (position) => ipcRenderer.invoke('browser:show-browser-menu', position),
   showShieldsMenu: (position) => ipcRenderer.invoke('browser:show-shields-menu', position),
   showExtensionsMenu: (position) => ipcRenderer.invoke('browser:show-extensions-menu', position),
+  focusChrome: () => ipcRenderer.send('browser:focus-chrome'),
   focusPage: () => ipcRenderer.invoke('browser:focus-page'),
   setFindOpen: (open) => ipcRenderer.invoke('browser:set-find-open', open),
   findPage: (query, options) => ipcRenderer.invoke('browser:find-page', query, options),
@@ -90,4 +91,5 @@ contextBridge.exposeInMainWorld('browser', {
   },
   onFocusCycle: (callback) => ipcRenderer.on('browser:cycle-focus', (_event, options) => callback(options)),
   onFocusInternalPage: (callback) => ipcRenderer.on('browser:focus-internal-page', callback),
+  onScrollInternal: (callback) => ipcRenderer.on('browser:scroll-internal', (_event, id) => callback(id)),
 });

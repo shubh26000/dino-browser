@@ -61,6 +61,9 @@ let activeToolbarMenu = null;
 let lastClosedToolbarMenu = { kind: null, at: 0 };
 let browserWindow;
 let toastWindow;
+let shieldsPanelWindow;
+let shieldsPanelReady = false;
+let shieldsPanelLastPosition = null;
 let toastTimer;
 let toastOverlayReady = false;
 let toastOverlaySentSequence = 0;
@@ -236,6 +239,7 @@ function getTabState(tab) {
     shieldsBlockedDomains: [...(tab.blockedDomains || [])].slice(0, 50),
     youtubeBlockedCount: tab.youtubeBlockedCount || 0,
     deniedPermissions: [...(tab.deniedPermissions || [])],
+    themeColor: tab.themeColor || null,
     isInsecureFallback: Boolean(tab.insecureFallback),
   };
 }
@@ -821,6 +825,9 @@ function sendState() {
     fullscreenChromeVisible,
   });
   syncToastOverlay();
+  if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
+    syncShieldsPanelData();
+  }
 }
 
 function toastAppearance() {
@@ -897,6 +904,150 @@ function createToastWindow() {
   });
 }
 
+function getShieldsPanelPayload() {
+  if (!storeReady || !store) return null;
+  const settings = store.snapshot().settings;
+  const active = getActiveWebSite();
+  if (!active) {
+    return { settings, site: null };
+  }
+  const siteEnabled = settings.shieldsEnabled && !isShieldException(active.url, settings.shieldExceptions);
+  return {
+    settings,
+    site: {
+      host: active.host,
+      url: active.url,
+      siteEnabled,
+      policy: getEffectiveSitePolicy(active.url, settings),
+      blockedRequestCount: active.tab.blockedRequestCount || 0,
+      blockedByCategory: { ...(active.tab.blockedByCategory || {}) },
+      blockedDomains: [...(active.tab.blockedDomains || [])].slice(0, 20),
+      youtubeBlockedCount: active.tab.youtubeBlockedCount || 0,
+      deniedPermissions: [...(active.tab.deniedPermissions || [])],
+    },
+  };
+}
+
+function syncShieldsPanelData() {
+  if (!shieldsPanelWindow || shieldsPanelWindow.isDestroyed() || !shieldsPanelReady) return;
+  const payload = getShieldsPanelPayload();
+  if (payload) {
+    shieldsPanelWindow.webContents.send('shields-panel:data', payload);
+  }
+}
+
+function positionShieldsPanel(position) {
+  if (!browserWindow || browserWindow.isDestroyed() || !shieldsPanelWindow || shieldsPanelWindow.isDestroyed()) return;
+  const contentBounds = browserWindow.getContentBounds();
+  const panelWidth = 372;
+  const panelHeight = 510;
+  const pos = position || shieldsPanelLastPosition;
+  const relX = pos && Number.isFinite(pos.x) ? pos.x : (contentBounds.width - panelWidth - 16);
+  const relY = pos && Number.isFinite(pos.y) ? pos.y : getToolbarHeight();
+  const x = Math.round(contentBounds.x + Math.max(8, Math.min(contentBounds.width - panelWidth - 8, relX)));
+  const y = Math.round(contentBounds.y + Math.max(36, Math.min(contentBounds.height - panelHeight - 8, relY)));
+  shieldsPanelWindow.setBounds({ x, y, width: panelWidth, height: panelHeight });
+}
+
+function hideShieldsPanel() {
+  if (!shieldsPanelWindow || shieldsPanelWindow.isDestroyed() || !shieldsPanelWindow.isVisible()) return;
+  shieldsPanelWindow.hide();
+  lastClosedToolbarMenu = { kind: 'shields', at: Date.now() };
+  if (browserWindow && !browserWindow.isDestroyed()) {
+    browserWindow.webContents.send('browser:toolbar-menu-closed', 'shields');
+  }
+}
+
+function createShieldsPanelWindow() {
+  if (!browserWindow || browserWindow.isDestroyed() || shieldsPanelWindow) return;
+  shieldsPanelWindow = new BrowserWindow({
+    parent: browserWindow,
+    width: 372,
+    height: 510,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'shields-panel-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  shieldsPanelWindow.setMenuBarVisibility(false);
+  shieldsPanelWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  shieldsPanelWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  shieldsPanelWindow.on('blur', () => {
+    hideShieldsPanel();
+  });
+  shieldsPanelWindow.on('closed', () => {
+    shieldsPanelWindow = undefined;
+    shieldsPanelReady = false;
+  });
+  positionShieldsPanel(shieldsPanelLastPosition);
+  void shieldsPanelWindow.loadFile(path.join(__dirname, 'shields-panel.html')).catch((error) => {
+    console.error('Could not load Shields panel:', error);
+    shieldsPanelWindow?.close();
+  });
+}
+
+function assertTrustedShieldsPanelSender(event) {
+  if (!shieldsPanelWindow || shieldsPanelWindow.isDestroyed() || event.sender !== shieldsPanelWindow.webContents) {
+    throw new Error('Unauthorized Shields panel request.');
+  }
+}
+
+ipcMain.on('shields-panel:ready', (event) => {
+  if (!shieldsPanelWindow || event.sender !== shieldsPanelWindow.webContents) return;
+  shieldsPanelReady = true;
+  syncShieldsPanelData();
+});
+ipcMain.on('shields-panel:close', (event) => {
+  assertTrustedShieldsPanelSender(event);
+  hideShieldsPanel();
+});
+ipcMain.handle('shields-panel:set-site-shields', (event, enabled) => {
+  assertTrustedShieldsPanelSender(event);
+  setActiveSiteShields(Boolean(enabled));
+  syncShieldsPanelData();
+  return getShieldsPanelPayload();
+});
+ipcMain.handle('shields-panel:set-site-override', (event, payload) => {
+  assertTrustedShieldsPanelSender(event);
+  if (payload && typeof payload.host === 'string' && payload.patch && typeof payload.patch === 'object') {
+    setSiteOverrideForHost(payload.host, payload.patch, payload.reload !== false);
+  }
+  syncShieldsPanelData();
+  return getShieldsPanelPayload();
+});
+ipcMain.handle('shields-panel:update-global', (event, payload) => {
+  assertTrustedShieldsPanelSender(event);
+  if (payload && payload.patch && typeof payload.patch === 'object') {
+    saveToolbarMenuSettings(payload.patch, Boolean(payload.reload));
+  }
+  syncShieldsPanelData();
+  return getShieldsPanelPayload();
+});
+ipcMain.handle('shields-panel:open-internal', (event, payload) => {
+  assertTrustedShieldsPanelSender(event);
+  hideShieldsPanel();
+  const page = INTERNAL_PAGES.has(payload?.page) ? payload.page : 'shields';
+  createInternalTab(page);
+  if (payload?.anchor && browserWindow && !browserWindow.isDestroyed()) {
+    setTimeout(() => {
+      if (browserWindow && !browserWindow.isDestroyed()) {
+        browserWindow.webContents.send('browser:scroll-internal', String(payload.anchor));
+      }
+    }, 80);
+  }
+  return true;
+});
+
 function showToastOverlay(message) {
   toastMessage = message.trim().replace(/\s+/g, ' ').slice(0, 220);
   if (!toastMessage) return false;
@@ -955,6 +1106,9 @@ ipcMain.on('toast:ready', (event) => {
   if (!toastWindow || event.sender !== toastWindow.webContents) return;
   toastOverlayReady = true;
   syncToastOverlay();
+  if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
+    syncShieldsPanelData();
+  }
 });
 
 ipcMain.on('toast:painted', (event, sequence) => {
@@ -1003,7 +1157,8 @@ function activateTab(id) {
   updateViewBounds();
   if (tab.kind === 'web' && !tab.error) {
     tab.view.webContents.focus();
-  } else {
+  } else if (browserWindow && !browserWindow.isDestroyed()) {
+    browserWindow.focus();
     browserWindow.webContents.focus();
   }
   sendState();
@@ -1046,6 +1201,8 @@ function createTab(address, existingId) {
     attemptedSubresourceUpgrades: new Set(),
     activeSiteKey: null,
     activeOrigin: null,
+    themeColor: null,
+    metaThemeColor: null,
   };
   tabs.set(id, tab);
   recordTabSiteOrigin(tab, address);
@@ -1063,6 +1220,31 @@ function createTab(address, existingId) {
         console.warn('Pinch zoom is unavailable:', error);
       }
     });
+    if (!tab.metaThemeColor) {
+      void contents.executeJavaScript(`(() => {
+        try {
+          const meta = document.querySelector('meta[name="theme-color"]')?.getAttribute('content');
+          if (meta && meta.trim()) return meta.trim();
+          const els = [document.querySelector('header'), document.querySelector('nav'), document.body, document.documentElement];
+          for (const el of els) {
+            if (!el) continue;
+            const bg = getComputedStyle(el).backgroundColor;
+            if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') return bg;
+          }
+        } catch {}
+        return null;
+      })()`).then((sampled) => {
+        if (!contents.isDestroyed() && sampled && typeof sampled === 'string' && !tab.metaThemeColor) {
+          tab.themeColor = sampled.slice(0, 64);
+          sendState();
+        }
+      }).catch(() => {});
+    }
+  });
+  contents.on('did-change-theme-color', (_event, color) => {
+    tab.metaThemeColor = typeof color === 'string' && color.trim() ? color.trim() : null;
+    tab.themeColor = tab.metaThemeColor;
+    sendState();
   });
   contents.on('context-menu', (_event, params) => showPageContextMenu(contents, params));
   contents.on('found-in-page', (_event, result) => {
@@ -1142,6 +1324,8 @@ function createTab(address, existingId) {
     tab.blockedDomains = new Set();
     tab.youtubeBlockedCount = 0;
     tab.deniedPermissions = new Set();
+    tab.themeColor = null;
+    tab.metaThemeColor = null;
     const navigationHost = (() => {
       try { return new URL(navigationUrl).hostname; } catch { return ''; }
     })();
@@ -1539,222 +1723,38 @@ function showBrowserToolbarMenu(position) {
 }
 
 function showShieldsToolbarMenu(position) {
-  const settings = store.state.settings;
-  const site = getActiveWebSite();
-  const template = [];
-  if (site) {
-    const siteEnabled = settings.shieldsEnabled
-      && !isShieldException(site.url, settings.shieldExceptions);
-    const sitePolicy = getEffectiveSitePolicy(site.url, settings);
-    template.push(
-      { label: site.host, enabled: false },
-      { label: (site.tab.blockedRequestCount || 0) + ' requests blocked on this page', enabled: false },
-      { type: 'separator' },
-      {
-        label: 'Enable Shields for this site',
-        type: 'checkbox',
-        checked: siteEnabled,
-        enabled: settings.shieldsEnabled,
-        click: (item) => setActiveSiteShields(item.checked),
-      },
-      {
-        label: 'Forget this site when I close it',
-        type: 'checkbox',
-        checked: sitePolicy.forgetOnClose,
-        click: (item) => setSiteOverrideForHost(site.host, { forgetOnClose: item.checked }, false),
-      },
-      {
-        label: 'Block scripts on this site',
-        type: 'checkbox',
-        checked: sitePolicy.blockScripts,
-        enabled: siteEnabled,
-        click: (item) => setSiteOverrideForHost(site.host, { blockScripts: item.checked }, true),
-      },
-      {
-        label: 'Site embeds & overrides',
-        submenu: [
-          {
-            label: 'Allow Google Sign-In on this site',
-            type: 'checkbox',
-            checked: sitePolicy.allowGoogleLogin,
-            click: (item) => setSiteOverrideForHost(site.host, { allowGoogleLogin: item.checked }, true),
-          },
-          {
-            label: 'Allow Facebook embeds on this site',
-            type: 'checkbox',
-            checked: sitePolicy.allowFacebookEmbeds,
-            click: (item) => setSiteOverrideForHost(site.host, { allowFacebookEmbeds: item.checked }, true),
-          },
-          {
-            label: 'Allow Twitter/X embeds on this site',
-            type: 'checkbox',
-            checked: sitePolicy.allowTwitterEmbeds,
-            click: (item) => setSiteOverrideForHost(site.host, { allowTwitterEmbeds: item.checked }, true),
-          },
-          {
-            label: 'Allow LinkedIn embeds on this site',
-            type: 'checkbox',
-            checked: sitePolicy.allowLinkedinEmbeds,
-            click: (item) => setSiteOverrideForHost(site.host, { allowLinkedinEmbeds: item.checked }, true),
-          },
-          {
-            label: 'Block cookie banners on this site',
-            type: 'checkbox',
-            checked: sitePolicy.blockCookieBanners,
-            enabled: siteEnabled,
-            click: (item) => setSiteOverrideForHost(site.host, { blockCookieBanners: item.checked }, true),
-          },
-          {
-            label: 'Fingerprinting protection',
-            submenu: [
-              {
-                label: 'Standard (partial JS randomization)',
-                type: 'radio',
-                checked: sitePolicy.fingerprintProtection === 'standard',
-                enabled: siteEnabled,
-                click: () => setSiteOverrideForHost(site.host, { fingerprintProtection: 'standard' }, true),
-              },
-              {
-                label: 'Strict (aggressive JS randomization)',
-                type: 'radio',
-                checked: sitePolicy.fingerprintProtection === 'strict',
-                enabled: siteEnabled,
-                click: () => setSiteOverrideForHost(site.host, { fingerprintProtection: 'strict' }, true),
-              },
-              {
-                label: 'Off on this site',
-                type: 'radio',
-                checked: sitePolicy.fingerprintProtection === 'off',
-                click: () => setSiteOverrideForHost(site.host, { fingerprintProtection: 'off' }, true),
-              },
-            ],
-          },
-          {
-            label: 'YouTube ad blocking on this site',
-            type: 'checkbox',
-            checked: sitePolicy.youtubeAdBlocking,
-            enabled: siteEnabled,
-            click: (item) => setSiteOverrideForHost(site.host, { youtubeAdBlocking: item.checked }, true),
-          },
-          {
-            label: 'Local malware protection on this site',
-            type: 'checkbox',
-            checked: sitePolicy.malwareProtection,
-            click: (item) => setSiteOverrideForHost(site.host, { malwareProtection: item.checked }, true),
-          },
-        ],
-      },
-      {
-        label: 'Report a broken site · turn Shields off here',
-        enabled: siteEnabled,
-        click: () => setActiveSiteShields(false),
-      },
-      { type: 'separator' },
-    );
-  } else {
-    template.push({ label: 'Open a website to see protection details', enabled: false });
+  if (activeToolbarMenu) {
+    const prev = activeToolbarMenu;
+    activeToolbarMenu = null;
+    prev.menu.closePopup(browserWindow);
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.webContents.send('browser:toolbar-menu-closed', prev.kind);
+    }
   }
-  template.push(
-    {
-      label: 'Shields mode: Standard',
-      type: 'radio',
-      checked: settings.shieldsEnabled && settings.shieldsMode !== 'aggressive',
-      click: () => saveToolbarMenuSettings({ shieldsMode: 'standard' }),
-    },
-    {
-      label: 'Shields mode: Aggressive',
-      type: 'radio',
-      checked: settings.shieldsEnabled && settings.shieldsMode === 'aggressive',
-      click: () => saveToolbarMenuSettings({ shieldsMode: 'aggressive' }),
-    },
-    {
-      label: 'Shields mode: Off globally',
-      type: 'radio',
-      checked: !settings.shieldsEnabled,
-      click: () => saveToolbarMenuSettings({ shieldsMode: 'off' }),
-    },
-    { type: 'separator' },
-    {
-      label: 'Advanced protections',
-      submenu: [
-        {
-          label: 'Ads',
-          type: 'checkbox',
-          checked: settings.adsBlocking,
-          click: (item) => saveToolbarMenuSettings({ adsBlocking: item.checked }),
-        },
-        {
-          label: 'Trackers',
-          type: 'checkbox',
-          checked: settings.trackersBlocking,
-          click: (item) => saveToolbarMenuSettings({ trackersBlocking: item.checked }),
-        },
-        {
-          label: 'Cosmetic element hiding',
-          type: 'checkbox',
-          checked: settings.cosmeticFiltering !== false,
-          click: (item) => saveToolbarMenuSettings({ cosmeticFiltering: item.checked }),
-        },
-        {
-          label: 'Block link prefetching',
-          type: 'checkbox',
-          checked: settings.blockPrefetch !== false,
-          click: (item) => saveToolbarMenuSettings({ blockPrefetch: item.checked }),
-        },
-        {
-          label: 'HTTPS-first',
-          type: 'checkbox',
-          checked: settings.httpsFirst,
-          click: (item) => saveToolbarMenuSettings({ httpsFirst: item.checked }),
-        },
-        {
-          label: 'URL cleaning',
-          type: 'checkbox',
-          checked: settings.urlCleaning,
-          click: (item) => saveToolbarMenuSettings({ urlCleaning: item.checked }, false),
-        },
-      ],
-    },
-  );
-  if (!app.isPackaged && pipelineErrorCount > 0) {
-    template.push({ label: `Shields pipeline errors: ${pipelineErrorCount}`, enabled: false });
+  const now = Date.now();
+  const suppressReopen = position?.suppressReopen === true;
+  if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
+    hideShieldsPanel();
+    return { open: false };
   }
-  const categoryCounts = site?.tab.blockedByCategory || {};
-  template.push(
-    { type: 'separator' },
-    {
-      label: 'Ads ' + (categoryCounts.ads || 0)
-        + ' · Trackers ' + (categoryCounts.trackers || 0)
-        + ' · Custom ' + (categoryCounts.custom || 0),
-      enabled: false,
-    },
-  );
-  if ((site?.tab.youtubeBlockedCount || 0) > 0) {
-    template.push({
-      label: `YouTube ad elements cleaned: ${site.tab.youtubeBlockedCount}`,
-      enabled: false,
-    });
+  if (suppressReopen || (lastClosedToolbarMenu.kind === 'shields' && (now - lastClosedToolbarMenu.at) < 600)) {
+    lastClosedToolbarMenu = { kind: null, at: 0 };
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.webContents.send('browser:toolbar-menu-closed', 'shields');
+    }
+    return { open: false };
   }
-  const deniedPerms = [...(site?.tab.deniedPermissions || [])];
-  if (deniedPerms.length > 0) {
-    template.push({
-      label: `Blocked permissions: ${deniedPerms.join(', ')}`,
-      enabled: false,
-    });
+  shieldsPanelLastPosition = position || shieldsPanelLastPosition;
+  if (!shieldsPanelWindow || shieldsPanelWindow.isDestroyed()) {
+    createShieldsPanelWindow();
   }
-  const domains = [...(site?.tab.blockedDomains || [])].slice(0, 8);
-  if (domains.length) {
-    template.push(
-      { type: 'separator' },
-      ...domains.map((domain) => ({ label: domain, enabled: false })),
-    );
-  }
-  template.push(
-    { type: 'separator' },
-    { label: 'Open Shields settings', click: () => createInternalTab('shields') },
-  );
-  return showToolbarMenu(template, 'shields', position, 360);
+  positionShieldsPanel(shieldsPanelLastPosition);
+  syncShieldsPanelData();
+  shieldsPanelWindow.show();
+  shieldsPanelWindow.focus();
+  return { open: true };
 }
+
 
 function showExtensionsToolbarMenu(position) {
   const installed = (store.state.extensions || []).filter((extension) => extension.enabled);
@@ -1970,6 +1970,12 @@ ipcMain.handle('browser:show-shields-menu', (event, position) => {
 ipcMain.handle('browser:show-extensions-menu', (event, position) => {
   assertTrustedUiSender(event);
   return showExtensionsToolbarMenu(position);
+});
+ipcMain.on('browser:focus-chrome', (event) => {
+  assertTrustedUiSender(event);
+  if (browserWindow && !browserWindow.isDestroyed() && !browserWindow.webContents.isDestroyed()) {
+    browserWindow.webContents.focus();
+  }
 });
 ipcMain.handle('browser:focus-page', (event) => {
   assertTrustedUiSender(event);
@@ -2558,6 +2564,9 @@ function createWindow() {
     },
   });
   browserWindow.setMenuBarVisibility(false);
+  if (!SHOW_THEME_GALLERY) {
+    browserWindow.maximize();
+  }
 
   browserWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   browserWindow.webContents.on('will-navigate', (event, url) => {
@@ -2588,9 +2597,16 @@ function createWindow() {
   browserWindow.on('resize', () => {
     updateViewBounds();
     positionToastWindow();
+    hideShieldsPanel();
   });
-  browserWindow.on('move', positionToastWindow);
-  browserWindow.on('minimize', () => toastWindow?.hide());
+  browserWindow.on('move', () => {
+    positionToastWindow();
+    hideShieldsPanel();
+  });
+  browserWindow.on('minimize', () => {
+    toastWindow?.hide();
+    hideShieldsPanel();
+  });
   browserWindow.on('restore', syncToastOverlay);
   browserWindow.on('maximize', sendState);
   browserWindow.on('unmaximize', sendState);
@@ -2621,6 +2637,8 @@ function createWindow() {
     clearTimeout(toastTimer);
     toastWindow?.close();
     toastWindow = undefined;
+    shieldsPanelWindow?.close();
+    shieldsPanelWindow = undefined;
     const openTabs = [...tabs.values()];
     browserWindow = undefined;
     tabs.clear();

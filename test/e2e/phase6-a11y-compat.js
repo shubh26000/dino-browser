@@ -44,7 +44,9 @@ async function runPhase6() {
 
     // Test narrowest supported width (720x480) + high-contrast + reduce-motion
     await app.electronApp.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0].setSize(720, 480);
+      const win = BrowserWindow.getAllWindows()[0];
+      if (win.isMaximized()) win.unmaximize();
+      win.setSize(720, 480);
     });
     await ui.evaluate(() => window.browser.updateSettings({ highContrast: true, reduceMotion: true }));
     await ui.evaluate(() => window.browser.openInternal('settings'));

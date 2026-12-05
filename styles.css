@@ -71,6 +71,57 @@ button {
   isolation: isolate;
   user-select: none;
   -webkit-app-region: drag;
+  transition: background-color 260ms ease, border-color 260ms ease, color 200ms ease;
+}
+
+body.site-reactive .browser-chrome {
+  background: color-mix(in srgb, var(--site-bg) 82%, var(--bg-toolbar));
+  border-bottom-color: var(--site-border);
+  color: var(--site-fg);
+}
+
+body.site-reactive .toolbar {
+  background: transparent;
+}
+
+body.site-reactive .tab-strip,
+body.site-reactive .icon-button,
+body.site-reactive .window-control,
+body.site-reactive .bookmarks-bar button {
+  color: var(--site-fg-muted);
+}
+
+body.site-reactive .tab.active {
+  background: color-mix(in srgb, var(--site-tab-active) 94%, var(--bg-tab-active));
+  color: var(--site-fg);
+  border-color: var(--site-border);
+}
+
+body.site-reactive .tab.active::after {
+  background: var(--site-tab-active);
+}
+
+body.site-reactive .tab:not(.active) {
+  color: var(--site-fg-muted);
+}
+
+body.site-reactive .address-wrap {
+  background: var(--site-input);
+  border-color: var(--site-border);
+}
+
+body.site-reactive #address {
+  color: var(--site-fg);
+}
+
+body.site-reactive #address::placeholder {
+  color: var(--site-fg-muted);
+}
+
+body.site-reactive .browser-chrome::before {
+  background:
+    radial-gradient(ellipse at 20% 60%, color-mix(in srgb, var(--site-bg) 42%, transparent), transparent 55%),
+    radial-gradient(ellipse at 78% 45%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 45%);
 }
 
 .browser-chrome::before {
@@ -614,6 +665,7 @@ body.high-contrast .tab.active {
   border-radius: var(--radius-pill);
   background: var(--bg-input);
   box-shadow: var(--shadow-1);
+  -webkit-app-region: no-drag;
   transition: border-color var(--motion-small) ease, box-shadow var(--motion-small) ease, background-color var(--motion-small) ease;
 }
 
@@ -656,6 +708,7 @@ body.high-contrast .tab.active {
   color: var(--text);
   font-size: 13px;
   user-select: text;
+  -webkit-app-region: no-drag;
 }
 
 #address::placeholder {
@@ -1762,45 +1815,90 @@ body.high-contrast.density-compact .tab.active {
   top: 18px;
   left: 20px;
   max-width: calc(100% - 40px);
-  gap: 8px;
+}
+
+.start-page .privacy-stats-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 18px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: var(--radius-lg);
+  background: rgb(14 18 26 / calc(var(--start-card-opacity, 13%) + 42%));
+  box-shadow: 0 10px 28px rgb(0 0 0 / 26%);
+  color: #fff;
+  backdrop-filter: blur(18px);
+}
+
+.start-page .privacy-stats-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.start-page .privacy-stats-kicker {
+  color: rgb(255 255 255 / 78%);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.start-page .privacy-stats-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 24px;
 }
 
 .start-page .privacy-stat {
-  min-width: 112px;
-  padding: 8px 12px;
-  border-color: rgb(255 255 255 / calc(var(--start-card-opacity, 13%) + 8%));
-  background: rgb(255 255 255 / var(--start-card-opacity, 13%));
-  box-shadow: 0 6px 18px rgb(0 0 0 / 10%);
-  color: white;
-  backdrop-filter: blur(var(--blur-glass));
-}
-
-.start-page .privacy-stat strong,
-.start-page .privacy-stat span {
-  color: white;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+  backdrop-filter: none;
 }
 
 .start-page .privacy-stat strong {
-  font-size: 14px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.start-page .privacy-stat-blocked strong {
+  color: #ff9457;
+}
+
+.start-page .privacy-stat-bandwidth strong {
+  color: #93b5ff;
+}
+
+.start-page .privacy-stat-time strong {
+  color: #ffffff;
 }
 
 .start-page .privacy-stat span {
-  opacity: .76;
+  color: rgb(255 255 255 / 80%);
   font-size: 11px;
 }
 
 .start-page .privacy-week-chart {
   display: grid;
-  width: 154px;
-  min-width: 154px;
+  width: 100%;
+  min-width: 0;
   gap: 5px;
-  padding: 7px 9px;
-  border: 1px solid rgb(255 255 255 / calc(var(--start-card-opacity, 13%) + 8%));
-  border-radius: var(--radius-md);
-  background: rgb(255 255 255 / var(--start-card-opacity, 13%));
-  box-shadow: var(--shadow-1);
-  color: white;
-  backdrop-filter: blur(var(--blur-glass));
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+  backdrop-filter: none;
 }
 
 .privacy-week-title {
