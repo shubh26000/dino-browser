@@ -1,14 +1,21 @@
 # Privacy notes
 
 - Shield rules are bundled with the application. The browser does not fetch
-  filter lists or send browsing data to a browser-operated service.
-- Shield decisions are made locally for requests in the browser session.
+  filter lists or send browsing data to a browser-operated service. Packaged builds
+  check GitHub Releases (`github.com` and `release-assets.githubusercontent.com`)
+  approximately 15 seconds after startup and every six hours via
+  `electron-updater` to discover installer updates; development runs (`npm start`)
+  do not perform update checks.
+- Shield decisions are made locally for HTTP, HTTPS, WebSocket (`ws:`/`wss:`),
+  and Service Worker requests in the browser session.
 - Users can disable Shields globally or add individual host exceptions.
-- HTTPS-first upgrades typed `http:` addresses. If the HTTPS connection is
-  refused, the browser presents an explicit HTTP fallback action. Certificate
-  failures are not bypassed.
-- URL cleaning removes a defined set of common tracking query parameters
-  before a typed URL is opened. It does not rewrite links found within pages.
+- HTTPS-first upgrades `http:` top-level navigations. If the HTTPS connection is
+  refused or TLS fails without a certificate, the browser presents an explicit
+  HTTP fallback action (`Open over HTTP (not secure)`). Certificate failures are
+  not bypassed.
+- URL cleaning removes a defined set of common tracking query parameters on
+  top-level (`mainFrame`) navigations, clicked links, and HTTP redirects. It
+  does not rewrite links inside page DOMs.
 - Shields statistics are aggregate counters stored locally with encrypted
   browser data; blocked domain details exist only in the current tab's memory.
 - Bandwidth and time savings shown on the start page are estimates, not
@@ -33,9 +40,10 @@
 - Extensions are local unpacked folders selected by the user. The browser does
   not download extensions or update them. Extension code can contact network
   services or access sites according to its own code and permissions; those
-  requests are outside the browser's bundled Shields statistics. The browser's
-  request hook takes precedence over conflicting `chrome.webRequest` extension
-  handlers, and Electron does not list Declarative Net Request as supported.
+  requests still traverse the browser's `session.webRequest` hook (and Electron
+  does not allow extensions to override `session.webRequest` via
+  `chrome.webRequest`), while first-party/allowed extension requests remain
+  subject to the extension's own permissions.
 
 The bundled blocking rules are a small starter set. They do not provide the
 coverage of EasyList or uBlock Origin, cosmetic filtering, scriptlets, or

@@ -20,7 +20,7 @@ const { autoUpdater } = require('electron-updater');
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
-const { evaluateRequest, isShieldException } = require('./shields');
+const { evaluateRequest, isShieldException, sanitizeUserAgentString } = require('./shields');
 const {
   describeNavigationError,
   isAllowedNavigation,
@@ -351,23 +351,52 @@ function configureDownloadHandling(browserSession) {
   });
 }
 
+function resolveOrigin(urlValue) {
+  try {
+    return new URL(urlValue).origin;
+  } catch {
+    return '';
+  }
+}
+
+function findTabByOrigin(origin) {
+  if (!origin) return undefined;
+  return [...tabs.values()].find((candidate) => (
+    candidate.kind === 'web'
+    && resolveOrigin(candidate.topLevelUrl || candidate.view.webContents.getURL()) === origin
+  ));
+}
+
 function configureRequestProtection() {
   configurePermissionPolicy(session.defaultSession);
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+  const cleanUa = sanitizeUserAgentString(app.userAgentFallback);
+  if (cleanUa) {
+    app.userAgentFallback = cleanUa;
+    session.defaultSession.setUserAgent(cleanUa);
+    browserSession.setUserAgent(cleanUa);
+  }
   configurePermissionPolicy(browserSession);
   configureDownloadHandling(browserSession);
   browserSession.webRequest.onBeforeRequest(
-    { urls: ['http://*/*', 'https://*/*'] },
+    { urls: ['<all_urls>'] },
     (details, callback) => {
       const contentsId = details.webContentsId ?? details.webContents?.id;
       const tab = tabsByWebContentsId.get(contentsId);
+      const statsTab = tab || findTabByOrigin(details.initiatorOrigin || details.referrer);
       const topLevelUrl = details.resourceType === 'mainFrame'
         ? details.url
-        : tab?.topLevelUrl || tab?.view.webContents.getURL() || details.initiatorOrigin || details.referrer;
+        : statsTab?.topLevelUrl || statsTab?.view.webContents.getURL() || details.initiatorOrigin || details.referrer;
+      const reqHost = (() => {
+        try { return new URL(details.url).hostname.toLowerCase(); } catch { return ''; }
+      })();
+      const allowInsecureHttp = details.resourceType === 'mainFrame'
+        && Boolean(tab?.markNextNavigationInsecure || (tab?.insecureFallback && tab?.insecureFallbackHost && reqHost === tab.insecureFallbackHost));
       let decision;
       try {
         decision = evaluateRequest(details, {
           ...store.state.settings,
+          httpsFirst: store.state.settings.httpsFirst && !allowInsecureHttp,
           topLevelUrl,
         });
       } catch (error) {
@@ -377,15 +406,15 @@ function configureRequestProtection() {
       }
 
       if (decision.type === 'block') {
-        if (tab) {
-          tab.blockedRequestCount = (tab.blockedRequestCount || 0) + 1;
-          tab.blockedByCategory ||= {};
-          tab.blockedByCategory[decision.category] = (tab.blockedByCategory[decision.category] || 0) + 1;
-          tab.blockedDomains ||= new Set();
-          tab.blockedDomains.add(decision.domain);
-          store.recordBlockedRequest(decision.category);
-          scheduleShieldsStatsSave();
-          scheduleShieldsState(tab);
+        store.recordBlockedRequest(decision.category);
+        scheduleShieldsStatsSave();
+        if (statsTab) {
+          statsTab.blockedRequestCount = (statsTab.blockedRequestCount || 0) + 1;
+          statsTab.blockedByCategory ||= {};
+          statsTab.blockedByCategory[decision.category] = (statsTab.blockedByCategory[decision.category] || 0) + 1;
+          statsTab.blockedDomains ||= new Set();
+          statsTab.blockedDomains.add(decision.domain);
+          scheduleShieldsState(statsTab);
         }
         callback({ cancel: true });
       } else if (decision.type === 'redirect') {
@@ -554,7 +583,9 @@ function sendState() {
     internalPage: activeTab?.kind === 'internal'
       ? activeTab.page
       : activeTab?.error ? 'error' : null,
-    error: activeTab?.error || null,
+    error: activeTab?.error
+      ? { ...activeTab.error, canUseHttpFallback: Boolean(activeTab.pendingHttpFallback) }
+      : null,
     isMaximized: browserWindow.isMaximized(),
     isFullScreen: browserWindow.isFullScreen(),
     fullscreenChromeVisible,
@@ -891,7 +922,7 @@ function createTab(address, existingId) {
       tab.failedNavigation = true;
       tab.isLoading = false;
       tab.loadingPhase = null;
-      const canUseHttpFallback = errorCode === -102
+      const canUseHttpFallback = [-102, -107].includes(errorCode)
         && Boolean(tab.pendingHttpFallback)
         && /^https:/i.test(failingUrl || '');
       tab.error = canUseHttpFallback
@@ -1746,6 +1777,7 @@ ipcMain.handle('browser:disable-extension-support', async (event) => {
     const extensionSession = session.fromPartition('persist:browser-session');
     await extensionSession.clearStorageData();
     await extensionSession.clearCache();
+    await extensionSession.clearAuthCache();
   }
   store.state.extensions = [];
   store.updateSettings({ extensionSupportEnabled: false });

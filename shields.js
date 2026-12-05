@@ -131,6 +131,15 @@ function findBlockRule(host, customBlockedHosts = []) {
       : null);
 }
 
+function sanitizeUserAgentString(ua) {
+  if (typeof ua !== 'string') return '';
+  return ua
+    .replace(/\s+(?:dino-browser|chromium-desktop-browser|Chromium Browser|Dino Browser)\/\S+/gi, '')
+    .replace(/\s+Electron\/\S+/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function evaluateRequest(details, settings = {}) {
   const isMainFrame = details.resourceType === 'mainFrame';
   let parsed;
@@ -139,8 +148,11 @@ function evaluateRequest(details, settings = {}) {
   } catch {
     return { type: 'allow' };
   }
+  if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol)) {
+    return { type: 'allow' };
+  }
 
-  if (isMainFrame) {
+  if (isMainFrame && ['http:', 'https:'].includes(parsed.protocol)) {
     if (
       settings.shieldsEnabled === false
       || isShieldException(details.url, settings.shieldExceptions || [])
@@ -184,5 +196,6 @@ module.exports = {
   isLocalHost,
   isShieldException,
   matchesDomain,
+  sanitizeUserAgentString,
   upgradeToHttps,
 };

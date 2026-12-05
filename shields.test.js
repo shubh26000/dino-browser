@@ -8,6 +8,7 @@ const {
   isLocalHost,
   isShieldException,
   matchesDomain,
+  sanitizeUserAgentString,
   upgradeToHttps,
 } = require('./shields');
 
@@ -105,5 +106,17 @@ test('handles trailing-dot FQDNs, public fc/fd domains, raw query encoding, and 
   assert.equal(
     evaluateRequest({ url: 'http://example.com/', resourceType: 'mainFrame' }, { shieldExceptions: ['example.com'] }).type,
     'allow',
+  );
+  assert.equal(
+    evaluateRequest({ url: 'wss://doubleclick.net/sock', resourceType: 'webSocket', topLevelUrl: 'https://news.example/' }, {}).type,
+    'block',
+  );
+  assert.equal(
+    evaluateRequest({ url: 'ws://doubleclick.net/sock', resourceType: 'webSocket', topLevelUrl: 'https://news.example/' }, {}).type,
+    'block',
+  );
+  assert.equal(
+    sanitizeUserAgentString('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) dino-browser/1.0.6 Chrome/156.0.8078.109 Electron/45.5.0 Safari/537.36'),
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.109 Safari/537.36',
   );
 });
