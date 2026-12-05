@@ -25,8 +25,19 @@ function derSet(items) {
 }
 
 function derInteger(numOrBuf) {
-  let buf = Buffer.isBuffer(numOrBuf) ? numOrBuf : Buffer.from(numOrBuf.toString(16).padStart(2, '0'), 'hex');
-  if (buf[0] & 0x80) buf = Buffer.concat([Buffer.from([0x00]), buf]);
+  let buf;
+  if (Buffer.isBuffer(numOrBuf)) {
+    buf = numOrBuf;
+  } else {
+    const hex = numOrBuf.toString(16);
+    buf = Buffer.from(hex.length % 2 === 1 ? `0${hex}` : hex, 'hex');
+  }
+  while (buf.length > 1 && buf[0] === 0x00) {
+    buf = buf.subarray(1);
+  }
+  if (buf.length === 0 || (buf[0] & 0x80)) {
+    buf = Buffer.concat([Buffer.from([0x00]), buf]);
+  }
   return derTag(0x02, buf);
 }
 

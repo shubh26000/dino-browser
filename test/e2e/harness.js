@@ -20,7 +20,7 @@ async function launchBrowser({
   fs.mkdirSync(profileDir, { recursive: true });
 
   const executablePath = packaged
-    ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Chromium Browser.exe')
+    ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
     : path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
   const args = packaged
     ? [`--user-data-dir=${profileDir}`, '--enable-logging', '--trace-warnings', ...extraArgs]

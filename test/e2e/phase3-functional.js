@@ -52,7 +52,7 @@ async function runPhase3() {
 
     // Test second instance behavior while app1 is running against the same userDataDir
     const secondExec = packaged
-      ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Chromium Browser.exe')
+      ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
       : path.join(REPO_ROOT, 'node_modules/electron/dist/electron.exe');
     const secondArgs = packaged
       ? [`--user-data-dir=${sessionProfile}`, `${srv.httpUrl}/normal`]

@@ -2068,8 +2068,23 @@ function createWindow() {
   });
 }
 
+async function migrateLegacyProfileIfNeeded(userDataPath) {
+  const hasCustomProfile = process.argv.some((arg) => arg === '--user-data-dir' || arg.startsWith('--user-data-dir='));
+  if (hasCustomProfile) return;
+  const legacyDir = path.join(app.getPath('appData'), 'chromium-desktop-browser');
+  if (path.resolve(legacyDir) === path.resolve(userDataPath)) return;
+  const targetEnc = path.join(userDataPath, 'browser-data.enc');
+  const targetJson = path.join(userDataPath, 'browser-data.json');
+  const legacyEnc = path.join(legacyDir, 'browser-data.enc');
+  if (!fsSync.existsSync(targetEnc) && !fsSync.existsSync(targetJson) && fsSync.existsSync(legacyEnc)) {
+    await fs.mkdir(userDataPath, { recursive: true });
+    await fs.copyFile(legacyEnc, targetEnc);
+  }
+}
+
 async function loadBrowserStore() {
   const userDataPath = app.getPath('userData');
+  await migrateLegacyProfileIfNeeded(userDataPath);
   const filePath = path.join(userDataPath, 'browser-data.enc');
   const legacyFilePath = path.join(userDataPath, 'browser-data.json');
   store = new BrowserStore(filePath, safeStorage, legacyFilePath);
@@ -2123,7 +2138,7 @@ if (!hasSingleInstanceLock) {
     } catch (error) {
       console.error('Unable to load browser data:', error);
       dialog.showErrorBox(
-        'Chromium Browser could not start',
+        'Dino Browser could not start',
         'Browser data could not be protected or previous website data could not be cleared. The browser stopped instead of starting with insecure storage.',
       );
       app.quit();

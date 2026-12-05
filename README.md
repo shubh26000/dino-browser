@@ -4,28 +4,28 @@
   <p><strong>A lightweight Windows desktop browser built with Electron and Chromium.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white" alt="Platform: Windows" />
-    <img src="https://img.shields.io/badge/version-1.0.5-5B6CFF" alt="Version 1.0.5" />
+    <img src="https://img.shields.io/badge/version-1.0.6-5B6CFF" alt="Version 1.0.6" />
     <img src="https://img.shields.io/badge/engine-Electron%20%2B%20Chromium-47848F?logo=electron&logoColor=white" alt="Electron and Chromium" />
   </p>
   <p>
     <a href="#features">Features</a> ·
+    <a href="#patch-history">Patch history</a> ·
     <a href="#install-and-update-on-windows">Install &amp; Update</a> ·
     <a href="#privacy-at-a-glance">Privacy</a> ·
     <a href="#known-limitations">Limitations</a>
   </p>
 </div>
 
-> **App name:** The Windows app and installer are currently branded **Chromium Browser**. **Dino Browser** is the repository name.
-
-Dino Browser brings everyday browsing into a focused desktop app: a custom tab bar, a flexible start page, encrypted browser-library data, and a small set of built-in privacy controls.
+Dino Browser brings everyday browsing into a focused Windows desktop app: a custom tab bar, a flexible start page, DPAPI-encrypted browser-library data, and built-in privacy controls.
 
 ## At a glance
 
 | | |
 |---|---|
 | **Platform** | Windows desktop |
+| **App identity** | **Dino Browser** (`Dino Browser.exe` / `Dino-Browser-Setup-1.0.6.exe`) |
 | **Built with** | Electron and its bundled Chromium engine |
-| **Latest release** | [1.0.5](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.5) |
+| **Latest release** | [1.0.6 (Patch 6)](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.6) |
 | **Data storage** | Browser library encrypted with Windows DPAPI; website storage is temporary by default |
 | **Project status** | Early build; see the [manual QA checklist](MANUAL_QA.md) for verification status and known gaps |
 
@@ -67,24 +67,71 @@ Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not prote
 
 ## Install and update on Windows
 
-Build the installer from a Windows checkout:
+### Quick install (recommended — no terminal required)
+
+1. Download **`Dino-Browser-Setup-1.0.6.exe`** from the [Latest GitHub Release](https://github.com/shubh26000/dino-browser/releases/latest).
+2. Double-click the downloaded `.exe` and follow the Windows setup wizard (you can keep the default per-user folder or choose another directory — no administrator rights or terminal needed).
+3. Launch **Dino Browser** from the Desktop shortcut or Start Menu.
+
+> **Upgrading from older Chromium Browser builds (`1.0.1`–`1.0.5`):** Because `1.0.6` completes the product rename from *Chromium Browser* to *Dino Browser*, download and run `Dino-Browser-Setup-1.0.6.exe` once. On first launch, Dino Browser automatically migrates your encrypted local library (`browser-data.enc`) if a previous `chromium-desktop-browser` profile exists.
+
+### Automatic updates
+
+Dino Browser checks GitHub Releases at startup and every six hours. Open **Settings → About** to check manually or track download progress. Updates download in the background and apply only when you click **Restart to update**.
+
+### Build the installer from source (developers)
 
 1. Install [Node.js](https://nodejs.org/) and npm.
 2. Open PowerShell in the project folder.
 3. Run:
+   - `npm ci`
+   - `node node_modules/electron/install.js`
+   - `npm run build:win`
 
-   - Install dependencies: npm install
-   - Build the installer: npm run build:win
+**Signing:** Current installers are unsigned. Update downloads come from GitHub over HTTPS and `electron-updater` verifies SHA-512 release metadata (`latest.yml`), though Windows SmartScreen warnings appear until an Authenticode certificate is configured.
 
-Download the latest Windows installer from [GitHub Releases](https://github.com/shubh26000/dino-browser/releases/latest). To build it from source instead, follow the steps below.
+## Patch history
 
-The installer is configured for the current Windows user and adds a Desktop shortcut and Start menu entry; administrator access is not required. Existing 1.0.4 installs need this one-time installer update because 1.0.4 did not include an updater.
+Every version shipped on GitHub Releases corresponds to a numbered patch:
 
-After 1.0.5 is installed, Dino Browser checks for public GitHub releases at startup and every six hours. Open **Settings → About** to check manually or see download progress. Updates download in the background; click **Restart to update** when ready to apply one. Closing the browser does not silently install a downloaded update.
+### Patch 6 — `1.0.6` ([`v1.0.6`](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.6))
+*Full **Dino Browser** rebrand, GUI Windows installer, Downloads manager, and 20-bug audit (`BUG-001`–`BUG-020`).*
 
-To publish a future Windows update, increment the `package.json` version, push a matching `v<version>` tag, and let [the Windows release workflow](.github/workflows/release-windows.yml) build and publish the installer. The updater requires a public, non-draft GitHub release so it can read the generated `latest.yml` metadata. Keep the installer name and app ID stable so updates replace the existing per-user install.
+- **App & installer branding:** Renamed the packaged executable (`Dino Browser.exe`), Start Menu & Desktop shortcuts, window title, About view, and installer artifact (`Dino-Browser-Setup-1.0.6.exe`) from *Chromium Browser* to **Dino Browser**, with automatic one-time migration of prior `browser-data.enc` profiles.
+- **Interactive Windows setup wizard:** Switched the NSIS installer to a full setup wizard (`oneClick: false`, configurable install path, per-user by default) so end users can install directly from the downloaded `.exe` without a terminal.
+- **Security & privacy fixes:** Added deny-by-default session permission handlers (`BUG-001`); surfaced `content_scripts[].matches` and optional extension permissions during review (`BUG-002`) with UTF-8 BOM manifest support (`BUG-018`); fixed Shields IPv6 ULA prefix false positives (`fc2.com`, `fdic.gov`, `BUG-006`), trailing-dot FQDN bypasses (`BUG-009`), raw query encoding preservation (`BUG-010`), and respecting Shields-off/site exceptions on `mainFrame` (`BUG-012`).
+- **Core features & stability:** Implemented the Downloads manager (`Ctrl+J` + Settings → Downloads, `BUG-005`), safe `view-source:` for HTTP/HTTPS (`Ctrl+U`, `BUG-013`), F11 fullscreen top-edge auto-hiding chrome (`BUG-014`), session persistence for `"Continue where you left off"` on window close (`BUG-003`), single-instance lock with second-launch focus/URL handoff (`BUG-004`), Windows AltGr (`Ctrl+Alt`) shortcut protection (`BUG-007`), and prototype-safe search-engine lookup (`BUG-011`).
+- **Electron 45, accessibility & CI:** Migrated to `safeStorage.*Async` (`{ result }` unwrap) and `webContents.navigationHistory` (`BUG-016`), deferred `setVisualZoomLevelLimits` to `did-finish-load` (`BUG-015`), resolved all `axe-core` critical/serious/contrast ARIA violations across all 8 internal pages (`BUG-008`, `BUG-017`, `BUG-019`), added an IME `isComposing` Enter guard and devDependency audit fixes (`BUG-020`), and added the `fast-check` + Playwright E2E suite and Windows CI workflow (`.github/workflows/ci.yml`).
 
-**Signing:** Current installers are unsigned. Update downloads come from GitHub over HTTPS and electron-updater checks the downloaded asset against its SHA-512 release metadata, but the browser cannot authenticate a publisher identity with Authenticode until the project obtains and configures a Windows code-signing certificate.
+### Patch 5 — `1.0.5` ([`v1.0.5`](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.5))
+*In-app Windows self-updater and automated GitHub release workflow.*
+
+- Added `electron-updater` background update checks, download progress reporting in **Settings → About**, and explicit **Restart to update** activation.
+- Added `.github/workflows/release-windows.yml` to build and publish NSIS installer assets automatically on `v*` tags.
+- Merged the redesigned `ui/redesign` branch into `main` and reconciled README release documentation.
+
+### Patch 4 — `1.0.4`
+*Dino Browser UI redesign, Start Page customization, and native overlay status toasts.*
+
+- Built the semantic theme and token system (`tokens.css`) with light, dark, Aurora, Ember, Dino Green, and High-Contrast themes plus automated `check:theme-contrast` verification.
+- Redesigned the Start Page with live customization drawers, local wallpapers, configurable shortcuts, weekly Shields chart, tasks, and notes widgets.
+- Polished Settings navigation, search filtering, unified destructive confirmation dialogs with explicit focus handling, and native overlay toast notifications above web pages (`toast.js`).
+
+### Patch 3 — `1.0.3`
+*Native popup layering over live web pages and repository documentation.*
+
+- Moved browser menu, Shields, and Extensions panels out of clipped DOM overlays into native overlay layers so menus appear cleanly above active `WebContentsView` surfaces.
+- Documented the Dino Browser repository, privacy model, and manual verification checklist.
+
+### Patch 2 — `1.0.2`
+*Website navigation rendering fix.*
+
+- Fixed `setBackgroundColor` being called on `WebContents` instead of its containing `WebContentsView`, unblocking live website rendering across tabs.
+
+### Patch 1 — `1.0.1`
+*Initial desktop browser foundation.*
+
+- Built the core Electron + Chromium frameless browser shell with custom tab strip, omnibox search/navigation, DPAPI-encrypted bookmarks/history/settings (`browser-store.js`), temporary site sessions, starter Shields blocking (`shields.js`), keyboard shortcuts (`keyboard-shortcuts.js`), and local unpacked extension support (`extension-manager.js`).
 
 ## Develop and check
 

@@ -1,8 +1,8 @@
 {
-  "name": "chromium-desktop-browser",
-  "version": "1.0.5",
+  "name": "dino-browser",
+  "version": "1.0.6",
   "private": true,
-  "description": "A lightweight Chromium desktop browser built with Electron.",
+  "description": "A lightweight Windows desktop browser built with Electron and Chromium.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -13,8 +13,8 @@
     "test": "node --test *.test.js test/fuzz/*.test.js"
   },
   "build": {
-    "appId": "com.shubh26000.chromiumbrowser",
-    "productName": "Chromium Browser",
+    "appId": "com.shubh26000.dinobrowser",
+    "productName": "Dino Browser",
     "directories": {
       "output": "dist"
     },
@@ -41,16 +41,20 @@
     ],
     "win": {
       "target": "nsis",
-      "artifactName": "Chromium-Browser-Setup-${version}.${ext}",
+      "artifactName": "Dino-Browser-Setup-${version}.${ext}",
       "icon": "assets/browser-icon.ico",
       "verifyUpdateCodeSignature": false
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Chromium Browser"
+      "shortcutName": "Dino Browser",
+      "installerIcon": "assets/browser-icon.ico",
+      "uninstallerIcon": "assets/browser-icon.ico",
+      "uninstallDisplayName": "Dino Browser"
     },
     "publish": {
       "provider": "github",

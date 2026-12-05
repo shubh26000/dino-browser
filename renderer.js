@@ -2160,7 +2160,7 @@ function renderSettingsPage() {
   about.textContent = 'Loading version information…';
   settingsDestination.append(about);
   window.browser.getAbout().then((info) => {
-    about.textContent = `Chromium Browser ${info.version} · Electron ${info.electron} · Chromium ${info.chromium}`;
+    about.textContent = `Dino Browser ${info.version} · Electron ${info.electron} · Chromium ${info.chromium}`;
   }).catch(() => {
     about.textContent = 'Version information is not available.';
   });

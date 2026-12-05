@@ -54,8 +54,8 @@ jobs:
           }
 
           $assets = @(
-            "dist/Chromium-Browser-Setup-$version.exe",
-            "dist/Chromium-Browser-Setup-$version.exe.blockmap",
+            "dist/Dino-Browser-Setup-$version.exe",
+            "dist/Dino-Browser-Setup-$version.exe.blockmap",
             "dist/latest.yml"
           )
           foreach ($asset in $assets) {
