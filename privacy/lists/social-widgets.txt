@@ -1,0 +1,18 @@
+! Social Widgets & Third-Party Login Blocking (In-house MIT starter rules)
+! Tagged conceptually by provider in lists-manager / social filter
+! Facebook embeds & login SDK
+||connect.facebook.net^$script,third-party
+||www.facebook.com/plugins/$subdocument,third-party
+||www.facebook.com/v*/dialog/oauth$third-party
+##.fb-like, .fb-comments, .fb-share-button, [data-href*="facebook.com"]
+! Google Sign-In / One Tap embeds
+||accounts.google.com/gsi/$script,subdocument,third-party
+##.g_id_signin, #credential_picker_container, iframe[src*="accounts.google.com/gsi"]
+! Twitter / X embeds
+||platform.twitter.com/widgets.js$script,third-party
+||platform.twitter.com/embed/$subdocument,third-party
+##blockquote.twitter-tweet, iframe[src*="platform.twitter.com"]
+! LinkedIn embeds & tracking widgets
+||platform.linkedin.com/in.js$script,third-party
+||snap.licdn.com/li.lms-analytics/$third-party
+##.IN-widget, iframe[src*="linkedin.com/embed"]

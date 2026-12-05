@@ -2071,7 +2071,32 @@ function renderSettingsPage() {
 
   section('privacy', 'Privacy and security', 'Control local data and Shields.');
   buttonSetting('Shields', 'Manage request blocking, exceptions, and local counters.', 'Open Shields settings', () => run(window.browser.openInternal('shields')));
-  addSetting('Website data', 'Website cookies and storage are temporary for this browser session. Passwords are not saved.');
+  addSetting('Website data', 'Website cookies and storage are temporary for this browser session unless extensions are enabled. Passwords are not saved.');
+  const cookiePolicySelect = makeSelect(
+    [
+      ['block_third_party', 'Block third-party cookies (recommended)'],
+      ['block_all', 'Block all cookies'],
+      ['allow', 'Allow all cookies'],
+    ],
+    library.settings.cookiePolicy || 'block_third_party',
+    (cookiePolicy) => saveSetting({ cookiePolicy }),
+    'Cookie blocking policy',
+  );
+  addSetting('Cookies and site data', 'Control first-party and cross-site Cookie / Set-Cookie headers when Shields are on.', cookiePolicySelect);
+  toggleSetting('forgetSitesOnClose', 'Forget sites when closed', Boolean(library.settings.forgetSitesOnClose), 'Clear cookies and site storage about 2 seconds after the last tab for a site closes or navigates away.');
+  const referrerSelect = makeSelect(
+    [
+      ['trim_cross_origin', 'Trim cross-origin referrers to origin (recommended)'],
+      ['strict', 'Strip cross-origin referrers completely'],
+      ['default', 'Browser default'],
+    ],
+    library.settings.referrerPolicy || 'trim_cross_origin',
+    (referrerPolicy) => saveSetting({ referrerPolicy }),
+    'Cross-origin referrer policy',
+  );
+  addSetting('Referrer policy', 'Prevent full URL paths from leaking across websites.', referrerSelect);
+  toggleSetting('gpcEnabled', 'Global Privacy Control (Sec-GPC)', library.settings.gpcEnabled !== false, 'Send Sec-GPC: 1 and set navigator.globalPrivacyControl = true.');
+  toggleSetting('dntEnabled', 'Send Do Not Track (DNT: 1)', Boolean(library.settings.dntEnabled), 'Off by default. Sends DNT: 1 header and sets navigator.doNotTrack = "1".');
   const webrtcSelect = makeSelect(
     [
       ['default_public_interface_only', 'Public interface only (recommended)'],
@@ -2108,7 +2133,7 @@ function renderSettingsPage() {
   toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks GitHub Releases at startup and every 6 hours.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
   addUnavailableSetting('Site permissions and certificates', 'Camera, microphone, notifications, geolocation, MIDI, and clipboard stay denied by default; per-site grant prompts are not implemented.');
-  addUnavailableSetting('GPC / Do Not Track and Safe Browsing', 'Global Privacy Control and local malware blocking are planned in the next privacy milestone.');
+  addUnavailableSetting('Local malware protection', 'URLhaus local host blocking is planned in the next privacy milestone. Safe Browsing URLs are never sent to Google.');
 
   section('search-engine', 'Search engine', 'Choose the engine used for searches from the address bar and start page.');
   const searchEngine = makeSelect(
@@ -2283,21 +2308,195 @@ function renderShieldsSettingsPage() {
     'Enable HTTPS-first',
     (httpsFirst) => run(window.browser.updateSettings({ httpsFirst })),
   ));
-  addSetting('URL cleaning', 'Remove common tracking parameters from typed addresses before opening them.', makeToggle(
+  const httpsModeSelect = makeSelect(
+    [
+      ['standard', 'Standard (upgrade main pages)'],
+      ['strict', 'Strict (upgrade subresources too)'],
+    ],
+    library.settings.httpsMode || 'standard',
+    (httpsMode) => run(window.browser.updateSettings({ httpsMode })),
+    'HTTPS upgrade level',
+  );
+  addSetting('HTTPS upgrade level', 'Strict (or Aggressive Shields mode) also upgrades HTTP scripts, styles, images, and frames.', httpsModeSelect);
+  addSetting('URL cleaning', 'Remove common tracking parameters from addresses before opening them.', makeToggle(
     library.settings.urlCleaning,
     'Enable URL cleaning',
     (urlCleaning) => run(window.browser.updateSettings({ urlCleaning })),
   ));
+  addSetting('Bounce-tracking protection', 'Bypass known redirect wrappers (google.com/url, l.facebook.com, out.reddit.com) before fetching.', makeToggle(
+    library.settings.bounceProtectionEnabled !== false,
+    'Enable bounce-tracking protection',
+    (bounceProtectionEnabled) => run(window.browser.updateSettings({ bounceProtectionEnabled })),
+  ));
+  addSetting('De-AMP', 'Open canonical publisher pages instead of Google AMP cache or viewer URLs.', makeToggle(
+    library.settings.deAmpEnabled !== false,
+    'Enable De-AMP',
+    (deAmpEnabled) => run(window.browser.updateSettings({ deAmpEnabled })),
+  ));
+  const bannerMode = library.settings.blockCookieBanners === null || library.settings.blockCookieBanners === undefined
+    ? 'auto'
+    : (library.settings.blockCookieBanners ? 'on' : 'off');
+  const bannerSelect = makeSelect(
+    [
+      ['auto', 'Default (on in Aggressive mode)'],
+      ['on', 'Always hide cookie notices'],
+      ['off', 'Off'],
+    ],
+    bannerMode,
+    (val) => run(window.browser.updateSettings({
+      blockCookieBanners: val === 'auto' ? null : val === 'on',
+    })),
+    'Cookie consent notice hiding',
+  );
+  addSetting('Cookie consent banners', 'Hide known cookie consent overlays using bundled local rules.', bannerSelect);
+  addSetting('Block scripts by default', 'Apply Content-Security-Policy script blocking to all sites (can also be toggled per site in Shields).', makeToggle(
+    Boolean(library.settings.blockScripts),
+    'Block scripts globally',
+    (blockScripts) => run(window.browser.updateSettings({ blockScripts })),
+  ));
 
-  internalPage.append(makePageHeading('Filter rules', 'Starter EasyList-syntax rules and cosmetic selectors work offline with serialized disk caching.'));
-  const bundled = document.createElement('section');
-  bundled.className = 'shields-list-card';
-  const bundledTitle = document.createElement('strong');
-  bundledTitle.textContent = 'Browser starter filter engine';
-  const bundledDescription = document.createElement('p');
-  bundledDescription.textContent = '30+ starter network/cosmetic rules · PSL third-party aware · cached locally · no background downloads';
-  bundled.append(bundledTitle, bundledDescription);
-  internalPage.append(bundled);
+  internalPage.append(makePageHeading('Social widgets and login embeds', 'Third-party social SDKs and widgets are blocked unless allowed here or per site.'));
+  addSetting('Google Sign-In embeds', 'Allow accounts.google.com/gsi login widgets across sites.', makeToggle(
+    Boolean(library.settings.allowGoogleLogin),
+    'Allow Google Sign-In',
+    (allowGoogleLogin) => run(window.browser.updateSettings({ allowGoogleLogin })),
+  ));
+  addSetting('Facebook embeds & login', 'Allow Facebook SDK scripts, OAuth dialogs, and embedded plugins.', makeToggle(
+    Boolean(library.settings.allowFacebookEmbeds),
+    'Allow Facebook embeds',
+    (allowFacebookEmbeds) => run(window.browser.updateSettings({ allowFacebookEmbeds })),
+  ));
+  addSetting('Twitter / X embeds', 'Allow embedded tweets and widgets.js from platform.twitter.com.', makeToggle(
+    Boolean(library.settings.allowTwitterEmbeds),
+    'Allow Twitter embeds',
+    (allowTwitterEmbeds) => run(window.browser.updateSettings({ allowTwitterEmbeds })),
+  ));
+  addSetting('LinkedIn embeds', 'Allow LinkedIn share widgets and embed frames.', makeToggle(
+    Boolean(library.settings.allowLinkedinEmbeds),
+    'Allow LinkedIn embeds',
+    (allowLinkedinEmbeds) => run(window.browser.updateSettings({ allowLinkedinEmbeds })),
+  ));
+
+  internalPage.append(makePageHeading('Filter lists and updates', 'Bundled permissive lists work offline. External filter lists and auto-updates are opt-in.'));
+  addSetting('Automatic list updates', 'Off by default. When enabled, downloads enabled lists periodically; external hosts will see your IP address.', makeToggle(
+    Boolean(library.settings.listUpdatesEnabled),
+    'Enable automatic filter list updates',
+    (listUpdatesEnabled) => run(window.browser.updateSettings({ listUpdatesEnabled })),
+  ));
+  const mirrorWrap = document.createElement('div');
+  mirrorWrap.className = 'download-folder-controls';
+  const mirrorInput = document.createElement('input');
+  mirrorInput.type = 'url';
+  mirrorInput.placeholder = 'Optional https:// mirror URL';
+  mirrorInput.value = library.settings.listMirrorUrl || '';
+  mirrorInput.setAttribute('aria-label', 'Optional HTTPS mirror URL for filter lists');
+  const saveMirror = document.createElement('button');
+  saveMirror.type = 'button';
+  saveMirror.className = 'secondary-button';
+  saveMirror.textContent = 'Save mirror';
+  saveMirror.addEventListener('click', () => {
+    const raw = mirrorInput.value.trim();
+    if (raw) {
+      try {
+        const u = new URL(raw);
+        if (u.protocol !== 'https:' || !u.hostname) throw new Error('HTTPS required');
+      } catch {
+        showToast('Mirror URL must start with https://');
+        return;
+      }
+    }
+    run(window.browser.updateSettings({ listMirrorUrl: raw || null }).then(() => showToast('List mirror updated.')));
+  });
+  mirrorWrap.append(mirrorInput, saveMirror);
+  addSetting('List update mirror', 'Route optional external filter list fetches through an HTTPS proxy or mirror you control.', mirrorWrap);
+
+  const listsContainer = document.createElement('section');
+  listsContainer.className = 'entry-list';
+  const listsStatusNote = document.createElement('p');
+  listsStatusNote.className = 'shields-help';
+  listsStatusNote.textContent = 'Loading filter list status…';
+  const updateNowBtn = document.createElement('button');
+  updateNowBtn.type = 'button';
+  updateNowBtn.className = 'secondary-button';
+  updateNowBtn.textContent = 'Update enabled lists now';
+  updateNowBtn.addEventListener('click', () => {
+    updateNowBtn.disabled = true;
+    updateNowBtn.textContent = 'Updating…';
+    run(window.browser.updateListsNow().then((res) => {
+      updateNowBtn.disabled = false;
+      updateNowBtn.textContent = 'Update enabled lists now';
+      renderListsStatus(res?.status);
+      showToast('Filter list check completed.');
+    }).catch(() => {
+      updateNowBtn.disabled = false;
+      updateNowBtn.textContent = 'Update enabled lists now';
+    }));
+  });
+
+  function renderListsStatus(status) {
+    listsContainer.replaceChildren();
+    if (!status) {
+      listsStatusNote.textContent = 'Starter MIT/CC0 bundled filter lists are active offline.';
+      return;
+    }
+    listsStatusNote.textContent = status.autoUpdatesEnabled
+      ? 'Automatic background updates are enabled for checked optional lists.'
+      : 'Automatic background updates are off. Only bundled offline lists run unless you enable and download optional lists.';
+    for (const item of [...(status.bundled || []), ...(status.optional || [])]) {
+      const row = document.createElement('article');
+      row.className = 'entry-row shields-exception-row';
+      const meta = document.createElement('div');
+      const titleEl = document.createElement('strong');
+      titleEl.textContent = `${item.name} (${item.license})`;
+      const detailEl = document.createElement('p');
+      detailEl.className = 'shields-help';
+      const updatedText = item.lastUpdated ? ` · Updated ${new Date(item.lastUpdated).toLocaleString()}` : '';
+      const errText = item.error ? ` · Error: ${item.error}` : '';
+      detailEl.textContent = `Status: ${item.status}${updatedText}${errText}`;
+      meta.append(titleEl, detailEl);
+      if (!item.bundled) {
+        const toggle = makeToggle(item.enabled, `Enable ${item.name}`, (checked) => {
+          const prev = new Set(library.settings.enabledOptionalLists || []);
+          if (checked) prev.add(item.id);
+          else prev.delete(item.id);
+          run(window.browser.updateSettings({ enabledOptionalLists: [...prev] }).then(() => (
+            window.browser.getListsStatus().then(renderListsStatus)
+          )));
+        });
+        row.append(meta, toggle);
+      } else {
+        row.append(meta);
+      }
+      listsContainer.append(row);
+    }
+  }
+  internalPage.append(listsStatusNote, listsContainer, updateNowBtn);
+  window.browser.getListsStatus().then(renderListsStatus).catch(() => renderListsStatus(null));
+
+  const customFilterTitle = document.createElement('h2');
+  customFilterTitle.className = 'shields-section-title';
+  customFilterTitle.textContent = 'Custom Adblock filter rules';
+  const customFilterHelp = document.createElement('p');
+  customFilterHelp.className = 'shields-help';
+  customFilterHelp.textContent = 'Supports EasyList/ABP network and ##cosmetic rules, one per line.';
+  const customFilterBox = document.createElement('textarea');
+  customFilterBox.className = 'custom-host-rules custom-abp-rules';
+  customFilterBox.value = (library.settings.customFilterRules || []).join('\n');
+  customFilterBox.setAttribute('aria-label', 'Custom Adblock filter rules, one per line');
+  const saveFilterRules = document.createElement('button');
+  saveFilterRules.className = 'secondary-button';
+  saveFilterRules.type = 'button';
+  saveFilterRules.textContent = 'Save Adblock filter rules';
+  saveFilterRules.addEventListener('click', () => {
+    const rawLines = customFilterBox.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const invalid = rawLines.filter((line) => line.length > 500 || (/[<>]/.test(line) && !line.includes('##')));
+    if (invalid.length > 0) {
+      showToast(`Ignored ${invalid.length} invalid rule(s) (too long or unsafe syntax).`);
+    }
+    const valid = rawLines.filter((line) => !invalid.includes(line));
+    run(window.browser.updateSettings({ customFilterRules: valid }).then(() => showToast('Custom filter rules saved.')));
+  });
+  internalPage.append(customFilterTitle, customFilterHelp, customFilterBox, saveFilterRules);
 
   const customTitle = document.createElement('h2');
   customTitle.className = 'shields-section-title';

@@ -1,9 +1,83 @@
 'use strict';
 
-const { cleanTrackingParameters, sanitizeUserAgentString, upgradeToHttps } = require('../shields');
+const { sanitizeUserAgentString, upgradeToHttps } = require('../shields');
 const { getEffectiveSitePolicy, getHostname } = require('./policy-store');
+const { isThirdParty } = require('./filter-engine');
+const { deAmpUrl, debounceUrl, stripAllTrackingParams } = require('./bounce-amp');
 
 const attachedSessions = new WeakMap();
+const UPGRADEABLE_SUBRESOURCE_TYPES = new Set([
+  'script',
+  'stylesheet',
+  'image',
+  'font',
+  'media',
+  'xhr',
+  'subFrame',
+  'object',
+]);
+
+function isAllowedSocialSsoHost(urlValue, policy) {
+  const host = getHostname(urlValue);
+  if (!host || !policy) return false;
+  if (policy.allowGoogleLogin && host === 'accounts.google.com') return true;
+  if (policy.allowFacebookEmbeds && (host === 'www.facebook.com' || host === 'facebook.com' || host === 'connect.facebook.net')) return true;
+  if (policy.allowTwitterEmbeds && host === 'platform.twitter.com') return true;
+  if (policy.allowLinkedinEmbeds && (host === 'www.linkedin.com' || host === 'linkedin.com' || host === 'platform.linkedin.com')) return true;
+  return false;
+}
+
+function setNormalizedHeader(headers, targetName, value) {
+  const lowerTarget = targetName.toLowerCase();
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === lowerTarget) {
+      delete headers[key];
+    }
+  }
+  headers[targetName] = value;
+}
+
+function deleteHeaderCaseInsensitive(headers, targetName) {
+  const lowerTarget = targetName.toLowerCase();
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === lowerTarget) {
+      delete headers[key];
+    }
+  }
+}
+
+function applyReferrerPolicyHeader(headers, destinationUrl, policy) {
+  let refererKey = null;
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === 'referer') {
+      refererKey = key;
+      break;
+    }
+  }
+  if (!refererKey || !headers[refererKey]) return;
+  if (policy.referrerPolicy === 'default') return;
+
+  let refParsed;
+  let destParsed;
+  try {
+    refParsed = new URL(headers[refererKey]);
+    destParsed = new URL(destinationUrl);
+  } catch {
+    return;
+  }
+  if (refParsed.origin === destParsed.origin) return;
+
+  if (policy.referrerPolicy === 'strict') {
+    delete headers[refererKey];
+    return;
+  }
+  // trim_cross_origin: strip referrer on HTTPS->HTTP downgrade; otherwise keep origin + '/' only.
+  if (refParsed.protocol === 'https:' && destParsed.protocol === 'http:') {
+    delete headers[refererKey];
+    return;
+  }
+  headers[refererKey] = `${refParsed.origin}/`;
+}
 
 function parseProtocol(urlValue) {
   try {
@@ -29,16 +103,38 @@ function runBeforeRequestSteps(details, context) {
     return { action: 'allow' };
   }
 
-  const { settings, filterEngine, topLevelUrl, allowInsecureHttp } = context;
+  const {
+    settings,
+    filterEngine,
+    topLevelUrl,
+    allowInsecureHttp,
+    seenRedirectUrls,
+    attemptedSubresourceUpgrades,
+  } = context;
   const policy = getEffectiveSitePolicy(topLevelUrl, settings);
 
   // 1. Malware / badware placeholder (P2 URLhaus hook)
-  // 2. HTTPS upgrade (mainFrame in P0; expanded in P1)
+  // 2. Main-frame URL cleaning, bounce protection, De-AMP, and HTTPS-first upgrade
   if (details.resourceType === 'mainFrame' && ['http:', 'https:'].includes(protocol)) {
     if (policy.urlCleaning) {
-      const cleanedUrl = cleanTrackingParameters(details.url);
-      if (cleanedUrl !== details.url) {
+      const cleanedUrl = stripAllTrackingParams(details.url);
+      if (cleanedUrl !== details.url && !(seenRedirectUrls && seenRedirectUrls.has(cleanedUrl))) {
+        seenRedirectUrls?.add(details.url);
         return { action: 'redirect', redirectUrl: cleanedUrl, reason: 'tracking-parameters', policy };
+      }
+    }
+    if (policy.bounceProtectionEnabled) {
+      const debounced = debounceUrl(details.url, seenRedirectUrls);
+      if (debounced && !(seenRedirectUrls && seenRedirectUrls.has(debounced))) {
+        seenRedirectUrls?.add(details.url);
+        return { action: 'redirect', redirectUrl: debounced, reason: 'bounce-tracking', policy };
+      }
+    }
+    if (policy.deAmpEnabled) {
+      const canonical = deAmpUrl(details.url, seenRedirectUrls);
+      if (canonical && !(seenRedirectUrls && seenRedirectUrls.has(canonical))) {
+        seenRedirectUrls?.add(details.url);
+        return { action: 'redirect', redirectUrl: canonical, reason: 'de-amp', policy };
       }
     }
     if (policy.httpsFirst && !allowInsecureHttp && protocol === 'http:') {
@@ -50,7 +146,7 @@ function runBeforeRequestSteps(details, context) {
     return { action: 'allow', policy };
   }
 
-  // 3. Network filter engine (with PSL + resource types)
+  // 3. Network filter engine (PSL, resource types, social widgets, optional/custom lists)
   if (filterEngine) {
     const match = filterEngine.matchNetworkRequest({
       url: details.url,
@@ -60,6 +156,21 @@ function runBeforeRequestSteps(details, context) {
     });
     if (match.blocked) {
       return { action: 'block', ...match, policy };
+    }
+  }
+
+  // 4. Aggressive / Strict HTTPS subresource upgrades (after blocking so blocked ads are never upgraded/fetched)
+  if (
+    policy.httpsUpgradeSubresources
+    && !allowInsecureHttp
+    && protocol === 'http:'
+    && UPGRADEABLE_SUBRESOURCE_TYPES.has(details.resourceType)
+    && !(attemptedSubresourceUpgrades && attemptedSubresourceUpgrades.has(details.url))
+  ) {
+    const upgrade = upgradeToHttps(details.url);
+    if (upgrade) {
+      attemptedSubresourceUpgrades?.add(details.url);
+      return { action: 'redirect', ...upgrade, reason: 'https-subresource', policy };
     }
   }
 
@@ -95,7 +206,64 @@ function runBeforeSendHeadersSteps(details, context) {
     }
   }
 
+  if (policy.shieldsActive && ['http:', 'https:'].includes(protocol)) {
+    const thirdParty = isThirdParty(details.url, topLevelUrl);
+    const ssoAllowed = thirdParty && isAllowedSocialSsoHost(details.url, policy);
+    if (policy.cookiePolicy === 'block_all' || (policy.cookiePolicy === 'block_third_party' && thirdParty && !ssoAllowed)) {
+      deleteHeaderCaseInsensitive(headers, 'cookie');
+    }
+  }
+
+  if (policy.gpcEnabled && ['http:', 'https:'].includes(protocol)) {
+    setNormalizedHeader(headers, 'Sec-GPC', '1');
+  }
+  if (policy.dntEnabled && ['http:', 'https:'].includes(protocol)) {
+    setNormalizedHeader(headers, 'DNT', '1');
+  }
+  if (['http:', 'https:'].includes(protocol)) {
+    applyReferrerPolicyHeader(headers, details.url, policy);
+  }
+
   return { headers, cancel: false };
+}
+
+function runHeadersReceivedSteps(details, context) {
+  const protocol = parseProtocol(details.url);
+  if (!['http:', 'https:'].includes(protocol)) {
+    return { responseHeaders: details.responseHeaders, cancel: false };
+  }
+  const { settings, topLevelUrl } = context;
+  const policy = getEffectiveSitePolicy(topLevelUrl, settings);
+  const responseHeaders = { ...(details.responseHeaders || {}) };
+
+  if (policy.shieldsActive) {
+    const thirdParty = isThirdParty(details.url, topLevelUrl);
+    const ssoAllowed = thirdParty && isAllowedSocialSsoHost(details.url, policy);
+    if (policy.cookiePolicy === 'block_all' || (policy.cookiePolicy === 'block_third_party' && thirdParty && !ssoAllowed)) {
+      deleteHeaderCaseInsensitive(responseHeaders, 'set-cookie');
+    }
+  }
+
+  const directives = [];
+  if (policy.httpsUpgradeSubresources && protocol === 'https:' && ['mainFrame', 'subFrame'].includes(details.resourceType)) {
+    directives.push('upgrade-insecure-requests');
+  }
+  if (policy.blockScripts && ['mainFrame', 'subFrame'].includes(details.resourceType)) {
+    directives.push("script-src 'none'", "worker-src 'none'");
+  }
+  if (directives.length > 0) {
+    let cspKey = 'Content-Security-Policy';
+    for (const key of Object.keys(responseHeaders)) {
+      if (key.toLowerCase() === 'content-security-policy') {
+        cspKey = key;
+        break;
+      }
+    }
+    const existing = Array.isArray(responseHeaders[cspKey]) ? responseHeaders[cspKey] : [];
+    responseHeaders[cspKey] = [...existing, `${directives.join('; ')};`];
+  }
+
+  return { responseHeaders, cancel: false };
 }
 
 function attachSessionPipeline(targetSession, deps) {
@@ -177,8 +345,9 @@ function attachSessionPipeline(targetSession, deps) {
       callback(response);
     };
     try {
-      // Step 7: CSP / header policy hook point (expanded in P1).
-      finish({ responseHeaders: details.responseHeaders });
+      const ctx = state.deps.getRequestContext(details);
+      const outcome = runHeadersReceivedSteps(details, ctx);
+      finish({ responseHeaders: outcome.responseHeaders });
     } catch (error) {
       state.errorCount += 1;
       console.error('Privacy pipeline onHeadersReceived error:', error);
@@ -200,7 +369,9 @@ function attachSessionPipeline(targetSession, deps) {
 
 module.exports = {
   attachSessionPipeline,
+  isAllowedSocialSsoHost,
   isPrefetchRequest,
   runBeforeRequestSteps,
   runBeforeSendHeadersSteps,
+  runHeadersReceivedSteps,
 };

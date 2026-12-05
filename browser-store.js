@@ -4,14 +4,17 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { isAllowedNavigation } = require('./navigation');
 const {
+  COOKIE_POLICIES,
   DNS_MODES,
   DNS_PROVIDERS,
   PRIVACY_SCHEMA_VERSION,
+  REFERRER_POLICIES,
   SHIELDS_MODES,
   WEBRTC_POLICIES,
   isValidHttpsDnsTemplate,
   sanitizeSiteOverrides,
 } = require('./privacy/policy-store');
+const { isValidHttpsListUrl, validateCustomFilterLines } = require('./privacy/lists-manager');
 
 const HISTORY_LIMIT = 1000;
 const BOOKMARK_LIMIT = 500;
@@ -49,6 +52,26 @@ function defaultState() {
       customDnsTemplate: null,
       alignLocaleHeaders: true,
       autoUpdateApp: true,
+      cookiePolicy: 'block_third_party',
+      forgetSitesOnClose: false,
+      httpsMode: 'standard',
+      deAmpEnabled: true,
+      bounceProtectionEnabled: true,
+      gpcEnabled: true,
+      dntEnabled: false,
+      referrerPolicy: 'trim_cross_origin',
+      blockScripts: false,
+      blockCookieBanners: null,
+      allowGoogleLogin: false,
+      allowFacebookEmbeds: false,
+      allowTwitterEmbeds: false,
+      allowLinkedinEmbeds: false,
+      youtubeAdBlocking: true,
+      listUpdatesEnabled: false,
+      enabledOptionalLists: [],
+      customFilterLists: [],
+      customFilterRules: [],
+      listMirrorUrl: null,
       shieldExceptions: [],
       siteOverrides: {},
       privacySchemaVersion: PRIVACY_SCHEMA_VERSION,
@@ -534,6 +557,37 @@ class BrowserStore {
         next.customDnsTemplate = value ? value.trim() : null;
       } else if (key === 'siteOverrides') {
         next.siteOverrides = sanitizeSiteOverrides(value);
+      } else if (key === 'cookiePolicy' && COOKIE_POLICIES.has(value)) {
+        next.cookiePolicy = value;
+      } else if (key === 'httpsMode' && ['standard', 'strict'].includes(value)) {
+        next.httpsMode = value;
+      } else if (key === 'referrerPolicy' && REFERRER_POLICIES.has(value)) {
+        next.referrerPolicy = value;
+      } else if (key === 'blockCookieBanners' && (value === null || typeof value === 'boolean')) {
+        next.blockCookieBanners = value;
+      } else if ([
+        'forgetSitesOnClose',
+        'deAmpEnabled',
+        'bounceProtectionEnabled',
+        'gpcEnabled',
+        'dntEnabled',
+        'blockScripts',
+        'allowGoogleLogin',
+        'allowFacebookEmbeds',
+        'allowTwitterEmbeds',
+        'allowLinkedinEmbeds',
+        'youtubeAdBlocking',
+        'listUpdatesEnabled',
+      ].includes(key) && typeof value === 'boolean') {
+        next[key] = value;
+      } else if (key === 'enabledOptionalLists' && Array.isArray(value)) {
+        next.enabledOptionalLists = [...new Set(value.filter((v) => typeof v === 'string' && v.length <= 64).slice(0, 20))];
+      } else if (key === 'customFilterLists' && Array.isArray(value)) {
+        next.customFilterLists = [...new Set(value.filter((v) => isValidHttpsListUrl(v)).slice(0, 20))];
+      } else if (key === 'customFilterRules') {
+        next.customFilterRules = validateCustomFilterLines(value).valid;
+      } else if (key === 'listMirrorUrl' && (value === null || value === '' || isValidHttpsListUrl(value))) {
+        next.listMirrorUrl = value ? value.trim() : null;
       } else if (key === 'shieldExceptions') {
         next.shieldExceptions = normalizeShieldExceptions(value);
       } else if (key === 'customBlockedHosts') {
@@ -772,6 +826,32 @@ function parseState(text) {
   const alignLocaleHeaders = saved.settings.alignLocaleHeaders ?? true;
   const autoUpdateApp = saved.settings.autoUpdateApp ?? true;
   const siteOverrides = sanitizeSiteOverrides(saved.settings.siteOverrides ?? {});
+  const cookiePolicy = COOKIE_POLICIES.has(saved.settings.cookiePolicy) ? saved.settings.cookiePolicy : 'block_third_party';
+  const forgetSitesOnClose = saved.settings.forgetSitesOnClose ?? false;
+  const httpsMode = ['standard', 'strict'].includes(saved.settings.httpsMode) ? saved.settings.httpsMode : 'standard';
+  const deAmpEnabled = saved.settings.deAmpEnabled ?? true;
+  const bounceProtectionEnabled = saved.settings.bounceProtectionEnabled ?? true;
+  const gpcEnabled = saved.settings.gpcEnabled ?? true;
+  const dntEnabled = saved.settings.dntEnabled ?? false;
+  const referrerPolicy = REFERRER_POLICIES.has(saved.settings.referrerPolicy) ? saved.settings.referrerPolicy : 'trim_cross_origin';
+  const blockScripts = saved.settings.blockScripts ?? false;
+  const blockCookieBanners = saved.settings.blockCookieBanners ?? null;
+  const allowGoogleLogin = saved.settings.allowGoogleLogin ?? false;
+  const allowFacebookEmbeds = saved.settings.allowFacebookEmbeds ?? false;
+  const allowTwitterEmbeds = saved.settings.allowTwitterEmbeds ?? false;
+  const allowLinkedinEmbeds = saved.settings.allowLinkedinEmbeds ?? false;
+  const youtubeAdBlocking = saved.settings.youtubeAdBlocking ?? true;
+  const listUpdatesEnabled = saved.settings.listUpdatesEnabled ?? false;
+  const enabledOptionalLists = Array.isArray(saved.settings.enabledOptionalLists)
+    ? [...new Set(saved.settings.enabledOptionalLists.filter((v) => typeof v === 'string'))]
+    : [];
+  const customFilterLists = Array.isArray(saved.settings.customFilterLists)
+    ? [...new Set(saved.settings.customFilterLists.filter((v) => isValidHttpsListUrl(v)))]
+    : [];
+  const customFilterRules = validateCustomFilterLines(saved.settings.customFilterRules ?? []).valid;
+  const listMirrorUrl = saved.settings.listMirrorUrl && isValidHttpsListUrl(saved.settings.listMirrorUrl)
+    ? saved.settings.listMirrorUrl.trim()
+    : null;
   const privacySchemaVersion = Number.isInteger(saved.settings.privacySchemaVersion)
     ? saved.settings.privacySchemaVersion
     : PRIVACY_SCHEMA_VERSION;
@@ -810,6 +890,19 @@ function parseState(text) {
     || typeof blockPrefetch !== 'boolean'
     || typeof alignLocaleHeaders !== 'boolean'
     || typeof autoUpdateApp !== 'boolean'
+    || typeof forgetSitesOnClose !== 'boolean'
+    || typeof deAmpEnabled !== 'boolean'
+    || typeof bounceProtectionEnabled !== 'boolean'
+    || typeof gpcEnabled !== 'boolean'
+    || typeof dntEnabled !== 'boolean'
+    || typeof blockScripts !== 'boolean'
+    || (blockCookieBanners !== null && typeof blockCookieBanners !== 'boolean')
+    || typeof allowGoogleLogin !== 'boolean'
+    || typeof allowFacebookEmbeds !== 'boolean'
+    || typeof allowTwitterEmbeds !== 'boolean'
+    || typeof allowLinkedinEmbeds !== 'boolean'
+    || typeof youtubeAdBlocking !== 'boolean'
+    || typeof listUpdatesEnabled !== 'boolean'
     || !isValidHttpsDnsTemplate(customDnsTemplate)
     || typeof httpsFirst !== 'boolean'
     || typeof urlCleaning !== 'boolean'
@@ -902,6 +995,26 @@ function parseState(text) {
       customDnsTemplate: customDnsTemplate ? customDnsTemplate.trim() : null,
       alignLocaleHeaders,
       autoUpdateApp,
+      cookiePolicy,
+      forgetSitesOnClose,
+      httpsMode,
+      deAmpEnabled,
+      bounceProtectionEnabled,
+      gpcEnabled,
+      dntEnabled,
+      referrerPolicy,
+      blockScripts,
+      blockCookieBanners,
+      allowGoogleLogin,
+      allowFacebookEmbeds,
+      allowTwitterEmbeds,
+      allowLinkedinEmbeds,
+      youtubeAdBlocking,
+      listUpdatesEnabled,
+      enabledOptionalLists,
+      customFilterLists,
+      customFilterRules,
+      listMirrorUrl,
       shieldExceptions,
       siteOverrides,
       privacySchemaVersion,

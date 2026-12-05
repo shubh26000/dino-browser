@@ -1,0 +1,9 @@
+! Cookie Consent Banner Hiding Rules (In-house MIT starter list; active in Aggressive / when enabled)
+##.cookie-consent-banner
+##.cookie-banner
+##.cookie-notice
+##.gdpr-banner
+###onetrust-banner-sdk
+###cookiebanner
+##.cc-window
+##[data-cookiebanner]

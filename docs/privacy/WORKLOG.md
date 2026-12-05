@@ -33,5 +33,28 @@
   - `npm test`: `47/47` pass (`0` fail, `0` skipped); `npm run check:theme-contrast`: `61/61` pass; `npm run lint`: `0` errors.
   - `node test/privacy/p0-e2e.js` & `--packaged`: both exited `0` (`P0_E2E_PASS`).
 
-## Next Step (Owner Decision Gate before P1–P3)
-- Ask owner decisions documented in `docs/privacy/DECISIONS_NEEDED.md` (copyleft EasyList/EasyPrivacy/uAssets bundling vs MPL/MIT/runtime fetch, remote list updates default, YouTube ad blocking default, Safe Browsing API, Tor out-of-scope, persistent sessions default) before implementing **Part 3 P1–P3** and **Part 4**.
+## Part 3 P1 Summary (Core Brave-Class Protections)
+
+- **Owner Policy Confirmed (`docs/privacy/DECISIONS_NEEDED.md`):**
+  - Bundled filter/scriptlet lists strictly permissive (`MIT`/`CC0-1.0`); copyleft lists (`EasyList`, `EasyPrivacy`, `EasyList Cookie Notices`) are opt-in runtime downloads.
+  - Remote filter list updates default **OFF** (`listUpdatesEnabled: false`).
+  - YouTube ad blocking defaults **ON in Standard mode** (`youtubeAdBlocking: true`, toggleable per-site & globally — scheduled for P2).
+  - Malware protection offline via `URLhaus` (`CC0`); no Safe Browsing API calls; temporary storage kept default; Tor window documented out-of-scope.
+- **P1 Implemented:**
+  - Third-party storage partitioning verified active at runtime in Electron `45.5.0` / Chromium `156` across isolated origins (`site-a.example` vs `site-b.example` third-party `localStorage` isolation).
+  - Third-party `Cookie` / `Set-Cookie` header blocking (`block_third_party` default, `block_all`, `allow`) with narrow opt-in SSO origin exemptions when per-site social login is explicitly enabled.
+  - **Forget this site when I close it** (`forgetSitesOnClose` / per-site `forgetOnClose`): 2s grace-period cleanup calling `clearStorageData` across storages and eTLD+1 cookies on last-tab close/leave and `before-quit`.
+  - Strict / Aggressive HTTPS subresource upgrade (`onBeforeRequest` + `Content-Security-Policy: upgrade-insecure-requests;` on HTTPS frames so active `<script src="http://...">` upgrades cleanly instead of silent mixed-content breakage).
+  - Bounce-tracking debouncing (`google.com/url`, `l.facebook.com`, `out.reddit.com`, `youtube.com/redirect`, `links.duckduckgo.com`, etc.), De-AMP (`cdn.ampproject.org`, `google.com/amp/s/...`), and expanded query param stripping (`privacy/bounce-amp.js`) with per-tab redirect loop guards.
+  - Global Privacy Control (`Sec-GPC: 1` + main-world `navigator.globalPrivacyControl = true`), optional `DNT: 1`, and cross-origin `Referer` trimming (`trim_cross_origin` -> `origin/`, strip on HTTPS->HTTP downgrade; `strict` strip).
+  - Per-site CSP Script Blocking (`blockScripts` -> `script-src 'none'; worker-src 'none';` on `mainFrame` & `subFrame`).
+  - Social widgets (`privacy/lists/social-widgets.txt` port-normalized matching) & Cookie Consent Banners (`privacy/lists/cookie-notices.txt`) with per-site toggles and Shields UI controls.
+  - Offline-by-default Filter Lists Manager (`privacy/lists-manager.js`) supporting `ETag`/`If-Modified-Since` 304, atomic swaps, SHA-256 verification, last-known-good preservation, custom mirror URL, and validated custom ABP rules.
+  - Also fixed `browser:new-tab` IPC handler in `main.js` returning `undefined` instead of the created tab ID.
+- **Verification after final P1 edit:**
+  - `npm test`: `51/51` pass (`0` fail, `0` skipped); `npm run lint`: `0` errors; `npm run check:theme-contrast`: `61/61` pass.
+  - `node test/privacy/p1-e2e.js` (dev) & `--packaged`: both exited `0` (`PASS P1 E2E`).
+  - `node test/e2e/phase6-a11y-compat.js`: `0` axe-core violations across 8 internal pages, `0` horizontal overflow at 720px.
+
+## Next Step
+- Implement **Part 3 P2**: YouTube ad blocking (`privacy/youtube-shields.js`, `privacy/lists/youtube-rules.txt`), Fingerprinting protection v1 "farbling" (`privacy/farbling.js`), local URLhaus malware host blocking with bypassable interstitial, and autoplay/permission hardening + P2 unit & E2E tests.

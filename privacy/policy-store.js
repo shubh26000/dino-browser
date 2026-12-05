@@ -2,8 +2,10 @@
 
 const tldts = require('tldts');
 
-const PRIVACY_SCHEMA_VERSION = 1;
+const PRIVACY_SCHEMA_VERSION = 2;
 const SHIELDS_MODES = new Set(['standard', 'aggressive', 'off']);
+const COOKIE_POLICIES = new Set(['block_third_party', 'block_all', 'allow']);
+const REFERRER_POLICIES = new Set(['trim_cross_origin', 'strict', 'default']);
 const WEBRTC_POLICIES = new Set([
   'default_public_interface_only',
   'disable_non_proxied_udp',
@@ -90,7 +92,27 @@ function sanitizeSiteOverrides(rawOverrides) {
     if (!key || key.length > 253 || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
     const item = {};
     if (SHIELDS_MODES.has(override.mode)) item.mode = override.mode;
-    for (const flag of ['adsBlocking', 'trackersBlocking', 'cosmeticFiltering', 'blockPrefetch', 'httpsFirst', 'urlCleaning']) {
+    if (COOKIE_POLICIES.has(override.cookiePolicy)) item.cookiePolicy = override.cookiePolicy;
+    if (REFERRER_POLICIES.has(override.referrerPolicy)) item.referrerPolicy = override.referrerPolicy;
+    for (const flag of [
+      'adsBlocking',
+      'trackersBlocking',
+      'cosmeticFiltering',
+      'blockPrefetch',
+      'httpsFirst',
+      'urlCleaning',
+      'forgetOnClose',
+      'blockScripts',
+      'deAmpEnabled',
+      'bounceProtectionEnabled',
+      'gpcEnabled',
+      'blockCookieBanners',
+      'allowGoogleLogin',
+      'allowFacebookEmbeds',
+      'allowTwitterEmbeds',
+      'allowLinkedinEmbeds',
+      'youtubeAdBlocking',
+    ]) {
       if (typeof override[flag] === 'boolean') item[flag] = override[flag];
     }
     if (WEBRTC_POLICIES.has(override.webrtcPolicy)) item.webrtcPolicy = override.webrtcPolicy;
@@ -130,16 +152,33 @@ function getEffectiveSitePolicy(topLevelUrl, settings = {}) {
     cosmeticFiltering: shieldsActive && (override.cosmeticFiltering ?? settings.cosmeticFiltering !== false),
     blockPrefetch: shieldsActive && (override.blockPrefetch ?? settings.blockPrefetch !== false),
     httpsFirst: override.httpsFirst ?? settings.httpsFirst !== false,
+    httpsUpgradeSubresources: shieldsActive && (aggressive || settings.httpsMode === 'strict'),
     urlCleaning: shieldsActive && (override.urlCleaning ?? settings.urlCleaning !== false),
+    deAmpEnabled: shieldsActive && (override.deAmpEnabled ?? settings.deAmpEnabled !== false),
+    bounceProtectionEnabled: shieldsActive && (override.bounceProtectionEnabled ?? settings.bounceProtectionEnabled !== false),
+    cookiePolicy: !shieldsActive ? 'allow' : (override.cookiePolicy || (COOKIE_POLICIES.has(settings.cookiePolicy) ? settings.cookiePolicy : 'block_third_party')),
+    forgetOnClose: override.forgetOnClose ?? Boolean(settings.forgetSitesOnClose),
+    gpcEnabled: override.gpcEnabled ?? settings.gpcEnabled !== false,
+    dntEnabled: Boolean(settings.dntEnabled),
+    referrerPolicy: !shieldsActive ? 'default' : (override.referrerPolicy || (REFERRER_POLICIES.has(settings.referrerPolicy) ? settings.referrerPolicy : 'trim_cross_origin')),
+    blockScripts: Boolean(override.blockScripts ?? settings.blockScripts),
+    blockCookieBanners: shieldsActive && (override.blockCookieBanners ?? (settings.blockCookieBanners === null || settings.blockCookieBanners === undefined ? aggressive : settings.blockCookieBanners)),
+    allowGoogleLogin: Boolean(override.allowGoogleLogin ?? settings.allowGoogleLogin),
+    allowFacebookEmbeds: Boolean(override.allowFacebookEmbeds ?? settings.allowFacebookEmbeds),
+    allowTwitterEmbeds: Boolean(override.allowTwitterEmbeds ?? settings.allowTwitterEmbeds),
+    allowLinkedinEmbeds: Boolean(override.allowLinkedinEmbeds ?? settings.allowLinkedinEmbeds),
+    youtubeAdBlocking: shieldsActive && (override.youtubeAdBlocking ?? settings.youtubeAdBlocking !== false),
     webrtcPolicy: override.webrtcPolicy || (WEBRTC_POLICIES.has(settings.webrtcPolicy) ? settings.webrtcPolicy : 'default_public_interface_only'),
     alignLocaleHeaders: settings.alignLocaleHeaders !== false,
   };
 }
 
 module.exports = {
+  COOKIE_POLICIES,
   DNS_MODES,
   DNS_PROVIDERS,
   PRIVACY_SCHEMA_VERSION,
+  REFERRER_POLICIES,
   SHIELDS_MODES,
   WEBRTC_POLICIES,
   getEffectiveSitePolicy,

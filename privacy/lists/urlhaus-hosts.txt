@@ -1,0 +1,5 @@
+! URLhaus-style Starter Malware & Phishing Hosts (CC0 1.0 Public Domain compatible)
+! Real optional URLhaus feed can be enabled by the user in Settings -> Shields -> Filter Lists
+||malware.test^
+||phishing-login.test^
+||evil-payload.test^

@@ -8,6 +8,7 @@ const { performance } = require('node:perf_hooks');
 const adblocker = require('@ghostery/adblocker');
 const { BUILTIN_RULES, matchesDomain } = require('../shields');
 const { getHostname, getSiteKey } = require('./policy-store');
+const { ListsManager } = require('./lists-manager');
 
 const RESOURCE_TYPE_MAP = {
   mainFrame: 'main_frame',
@@ -49,42 +50,143 @@ function classifyBlockedDomain(hostname, customBlockedHosts = []) {
   return 'trackers';
 }
 
+const SOCIAL_PROVIDER_CHECKS = {
+  google: (hostname, url) => hostname === 'accounts.google.com' && /\/gsi(\/|$)/i.test(url),
+  facebook: (hostname, url) => (
+    hostname === 'connect.facebook.net'
+    || ((hostname === 'www.facebook.com' || hostname === 'facebook.com')
+      && (/\/plugins\//i.test(url) || /\/dialog\/oauth/i.test(url)))
+  ),
+  twitter: (hostname) => hostname === 'platform.twitter.com',
+  linkedin: (hostname, url) => (
+    hostname === 'platform.linkedin.com'
+    || (hostname === 'snap.licdn.com' && /\/li\.lms-analytics\//i.test(url))
+    || ((hostname === 'www.linkedin.com' || hostname === 'linkedin.com') && /\/embed/i.test(url))
+  ),
+};
+
+function getSocialProvider(url) {
+  const hostname = getHostname(url);
+  if (!hostname) return null;
+  for (const [provider, checker] of Object.entries(SOCIAL_PROVIDER_CHECKS)) {
+    if (checker(hostname, url)) return provider;
+  }
+  return null;
+}
+
+function isSocialProviderAllowed(provider, policy) {
+  if (!provider || !policy) return false;
+  if (provider === 'google') return Boolean(policy.allowGoogleLogin);
+  if (provider === 'facebook') return Boolean(policy.allowFacebookEmbeds);
+  if (provider === 'twitter') return Boolean(policy.allowTwitterEmbeds);
+  if (provider === 'linkedin') return Boolean(policy.allowLinkedinEmbeds);
+  return false;
+}
+
+function splitSocialSections(socialText) {
+  const sections = { google: [], facebook: [], twitter: [], linkedin: [] };
+  let active = null;
+  for (const rawLine of String(socialText || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('!')) {
+      const lower = line.toLowerCase();
+      if (lower.includes('facebook')) active = 'facebook';
+      else if (lower.includes('google')) active = 'google';
+      else if (lower.includes('twitter')) active = 'twitter';
+      else if (lower.includes('linkedin')) active = 'linkedin';
+      continue;
+    }
+    if (active) sections[active].push(line);
+  }
+  return {
+    google: sections.google.join('\n'),
+    facebook: sections.facebook.join('\n'),
+    twitter: sections.twitter.join('\n'),
+    linkedin: sections.linkedin.join('\n'),
+  };
+}
+
 class PrivacyFilterEngine {
-  constructor({ cacheDir = null } = {}) {
+  constructor({ cacheDir = null, listsManager = null } = {}) {
     this.cacheDir = cacheDir;
+    this.listsManager = listsManager || new ListsManager();
     this.starterRulesText = fs.readFileSync(STARTER_RULES_PATH, 'utf8');
     this.customHostsSignature = '';
     this.engine = null;
+    this.cookieEngine = null;
+    this.cookieGenericCss = '';
+    this.socialEngines = {};
+    this.socialGenericCss = {};
     this.genericCosmeticCss = '';
     this.customHosts = [];
+    this.lastSettings = {};
     this.compiledRuleHash = '';
     this.lastMetrics = { parseMs: 0, fromCache: false, serializedBytes: 0 };
   }
 
   extractGenericCosmeticCss(rulesText) {
     const selectors = [];
-    for (const rawLine of rulesText.split(/\r?\n/)) {
+    for (const rawLine of String(rulesText || '').split(/\r?\n/)) {
       const line = rawLine.trim();
       if (!line.startsWith('##')) continue;
       const selector = line.slice(2).trim();
-      if (!selector || /[{}<>\\]/.test(selector)) continue;
+      if (!selector || /[{}<>\\]|@import|url\(/i.test(selector)) continue;
       selectors.push(selector);
       if (selectors.length >= 250) break;
     }
     return selectors.length ? `${selectors.join(', ')} { display: none !important; }` : '';
   }
 
-  buildCombinedRules(customBlockedHosts = []) {
-    const cleanCustom = Array.isArray(customBlockedHosts)
+  buildCombinedRules(customBlockedHosts = [], settings = {}) {
+    const sections = this.listsManager.getActiveFilterSections(settings);
+    const cleanCustomHosts = Array.isArray(customBlockedHosts)
       ? customBlockedHosts.filter((h) => typeof h === 'string' && h.trim())
       : [];
-    const customLines = cleanCustom.map((host) => `||${host.trim()}^`);
-    return `${this.starterRulesText.trim()}\n${customLines.join('\n')}\n`;
+    const customHostLines = cleanCustomHosts.map((host) => `||${host.trim()}^`);
+    const customFilterRules = Array.isArray(settings.customFilterRules)
+      ? settings.customFilterRules.filter((line) => typeof line === 'string' && line.trim())
+      : [];
+    const optionalTexts = (sections.optional || []).map((entry) => entry.text.trim()).filter(Boolean);
+    return [
+      (sections.starter || this.starterRulesText).trim(),
+      customHostLines.join('\n'),
+      customFilterRules.join('\n'),
+      ...optionalTexts,
+    ].filter(Boolean).join('\n') + '\n';
   }
 
-  initSync(customBlockedHosts = []) {
+  initAuxiliaryEngines() {
+    if (this.cookieEngine && Object.keys(this.socialEngines).length > 0) return;
+    const sections = this.listsManager.getActiveFilterSections({});
+    const cookieText = sections.cookies || '';
+    this.cookieGenericCss = this.extractGenericCosmeticCss(cookieText);
+    this.cookieEngine = adblocker.FiltersEngine.parse(cookieText, {
+      loadNetworkFilters: true,
+      loadCosmeticFilters: true,
+      enableCompression: true,
+    });
+
+    const socialByProvider = splitSocialSections(sections.social || '');
+    this.socialEngines = {};
+    this.socialGenericCss = {};
+    for (const [provider, text] of Object.entries(socialByProvider)) {
+      this.socialGenericCss[provider] = this.extractGenericCosmeticCss(text);
+      this.socialEngines[provider] = adblocker.FiltersEngine.parse(text, {
+        loadNetworkFilters: true,
+        loadCosmeticFilters: true,
+        enableCompression: true,
+      });
+    }
+  }
+
+  initSync(customBlockedHosts = [], settings = null) {
     this.customHosts = Array.isArray(customBlockedHosts) ? [...customBlockedHosts] : [];
-    const rulesText = this.buildCombinedRules(this.customHosts);
+    const effectiveSettings = settings && typeof settings === 'object' ? settings : this.lastSettings;
+    this.lastSettings = { ...effectiveSettings, customBlockedHosts: [...this.customHosts] };
+    this.initAuxiliaryEngines();
+
+    const rulesText = this.buildCombinedRules(this.customHosts, this.lastSettings);
     this.genericCosmeticCss = this.extractGenericCosmeticCss(rulesText);
     const hash = crypto.createHash('sha256').update(rulesText).digest('hex').slice(0, 24);
     this.compiledRuleHash = hash;
@@ -139,14 +241,24 @@ class PrivacyFilterEngine {
   }
 
   updateCustomHosts(customBlockedHosts = []) {
-    const sig = JSON.stringify(customBlockedHosts || []);
-    if (sig === this.customHostsSignature && this.engine) return;
+    this.updateFromSettings({ ...this.lastSettings, customBlockedHosts });
+  }
+
+  updateFromSettings(settings = {}, { force = false } = {}) {
+    const customBlockedHosts = Array.isArray(settings.customBlockedHosts) ? settings.customBlockedHosts : [];
+    const sig = JSON.stringify({
+      customBlockedHosts,
+      customFilterRules: settings.customFilterRules || [],
+      enabledOptionalLists: settings.enabledOptionalLists || [],
+      customFilterLists: settings.customFilterLists || [],
+    });
+    if (!force && sig === this.customHostsSignature && this.engine) return;
     this.customHostsSignature = sig;
-    this.initSync(customBlockedHosts);
+    this.initSync(customBlockedHosts, settings);
   }
 
   matchNetworkRequest({ url, topLevelUrl, resourceType, policy }) {
-    if (!this.engine) this.initSync(this.customHosts);
+    if (!this.engine) this.initSync(this.customHosts, this.lastSettings);
     if (!policy || !policy.shieldsActive || resourceType === 'mainFrame') {
       return { blocked: false };
     }
@@ -154,31 +266,58 @@ class PrivacyFilterEngine {
     const hostname = getHostname(url);
     if (!hostname) return { blocked: false };
 
+    const explicitSocialProvider = getSocialProvider(url);
+    if (explicitSocialProvider && isSocialProviderAllowed(explicitSocialProvider, policy)) {
+      return { blocked: false };
+    }
+
     const mappedType = RESOURCE_TYPE_MAP[resourceType] || 'other';
     const domain = getSiteKey(url);
     const sourceDomain = getSiteKey(topLevelUrl || url);
+    let matchUrl = url;
+    try {
+      const parsedMatchUrl = new URL(url);
+      if (parsedMatchUrl.port) {
+        parsedMatchUrl.port = '';
+        matchUrl = parsedMatchUrl.href;
+      }
+    } catch {
+      matchUrl = url;
+    }
     const request = adblocker.Request.fromRawDetails({
-      url,
+      url: matchUrl,
       sourceUrl: topLevelUrl || url,
       domain,
       sourceDomain,
       type: mappedType,
     });
-    const result = this.engine.match(request);
+    let result = this.engine.match(request);
+    let matchedSocialProvider = null;
+
     if (!result || !result.match) {
-      return { blocked: false };
+      for (const [provider, socialEngine] of Object.entries(this.socialEngines)) {
+        if (isSocialProviderAllowed(provider, policy)) continue;
+        const socialMatch = socialEngine.match(request);
+        if (socialMatch && socialMatch.match && !socialMatch.exception) {
+          result = socialMatch;
+          matchedSocialProvider = provider;
+          break;
+        }
+      }
     }
-    if (result.exception) {
+
+    if (!result || !result.match || result.exception) {
       return { blocked: false };
     }
 
-    const category = classifyBlockedDomain(hostname, this.customHosts);
+    const category = matchedSocialProvider ? 'trackers' : classifyBlockedDomain(hostname, this.customHosts);
     if (category === 'ads' && policy.adsBlocking === false) return { blocked: false };
-    if (category === 'trackers' && policy.trackersBlocking === false) return { blocked: false };
+    if (category === 'trackers' && policy.trackersBlocking === false && !matchedSocialProvider) return { blocked: false };
 
     return {
       blocked: true,
       category,
+      socialProvider: matchedSocialProvider,
       domain: getSiteKey(hostname) || hostname,
       filter: result.filter ? result.filter.toString() : hostname,
       thirdParty: isThirdParty(url, topLevelUrl),
@@ -186,7 +325,7 @@ class PrivacyFilterEngine {
   }
 
   getCosmetics({ url, classes = [], ids = [], policy }) {
-    if (!this.engine) this.initSync(this.customHosts);
+    if (!this.engine) this.initSync(this.customHosts, this.lastSettings);
     if (!policy || !policy.shieldsActive || !policy.cosmeticFiltering) {
       return { styles: '', baseStyles: '' };
     }
@@ -194,7 +333,7 @@ class PrivacyFilterEngine {
     const domain = getSiteKey(url);
     if (!hostname) return { styles: '', baseStyles: '' };
     const isInitialBootstrap = (!Array.isArray(classes) || classes.length === 0) && (!Array.isArray(ids) || ids.length === 0);
-    const { styles } = this.engine.getCosmeticsFilters({
+    const cosmeticQuery = {
       url,
       hostname,
       domain: domain || hostname,
@@ -203,12 +342,31 @@ class PrivacyFilterEngine {
       getBaseRules: isInitialBootstrap,
       getInjectionRules: false,
       getExtendedRules: false,
-    });
+    };
     const parts = [];
     if (isInitialBootstrap && this.genericCosmeticCss) parts.push(this.genericCosmeticCss);
+    const { styles } = this.engine.getCosmeticsFilters(cosmeticQuery);
     if (styles) parts.push(styles);
+
+    for (const [provider, socialEngine] of Object.entries(this.socialEngines)) {
+      if (isSocialProviderAllowed(provider, policy)) continue;
+      if (isInitialBootstrap && this.socialGenericCss[provider]) {
+        parts.push(this.socialGenericCss[provider]);
+      }
+      const socialResult = socialEngine.getCosmeticsFilters(cosmeticQuery);
+      if (socialResult.styles) parts.push(socialResult.styles);
+    }
+
+    if (policy.blockCookieBanners && this.cookieEngine) {
+      if (isInitialBootstrap && this.cookieGenericCss) {
+        parts.push(this.cookieGenericCss);
+      }
+      const cookieResult = this.cookieEngine.getCosmeticsFilters(cosmeticQuery);
+      if (cookieResult.styles) parts.push(cookieResult.styles);
+    }
+
     return {
-      styles: parts.join('\n'),
+      styles: parts.filter(Boolean).join('\n'),
     };
   }
 }
@@ -216,5 +374,8 @@ class PrivacyFilterEngine {
 module.exports = {
   PrivacyFilterEngine,
   classifyBlockedDomain,
+  getSocialProvider,
+  isSocialProviderAllowed,
   isThirdParty,
+  splitSocialSections,
 };

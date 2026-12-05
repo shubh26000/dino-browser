@@ -15,25 +15,46 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
   }
   if (!config || typeof config !== 'object') return;
 
-  if (config.alignLocale && typeof config.locale === 'string') {
+  if (config.alignLocale || config.gpcEnabled || config.dntEnabled) {
     try {
       contextBridge.executeInMainWorld({
-        func: (primaryLocale) => {
+        func: (opts) => {
           try {
-            const frozen = Object.freeze([primaryLocale]);
-            Object.defineProperty(Navigator.prototype, 'languages', {
-              configurable: true,
-              get: () => frozen,
-            });
-            Object.defineProperty(Navigator.prototype, 'language', {
-              configurable: true,
-              get: () => primaryLocale,
-            });
+            if (opts.alignLocale && typeof opts.locale === 'string') {
+              const frozen = Object.freeze([opts.locale]);
+              Object.defineProperty(Navigator.prototype, 'languages', {
+                configurable: true,
+                get: () => frozen,
+              });
+              Object.defineProperty(Navigator.prototype, 'language', {
+                configurable: true,
+                get: () => opts.locale,
+              });
+            }
+            if (opts.gpcEnabled) {
+              Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', {
+                configurable: true,
+                enumerable: true,
+                get: () => true,
+              });
+            }
+            if (opts.dntEnabled) {
+              Object.defineProperty(Navigator.prototype, 'doNotTrack', {
+                configurable: true,
+                enumerable: true,
+                get: () => '1',
+              });
+            }
           } catch {
             // Keep existing prototype intact if frozen by another script.
           }
         },
-        args: [config.locale],
+        args: [{
+          alignLocale: Boolean(config.alignLocale),
+          locale: config.locale,
+          gpcEnabled: Boolean(config.gpcEnabled),
+          dntEnabled: Boolean(config.dntEnabled),
+        }],
       });
     } catch {
       // Ignore main-world execution failures in restricted contexts.

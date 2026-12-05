@@ -22,8 +22,15 @@ const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
 const { evaluateRequest, isShieldException, sanitizeUserAgentString } = require('./shields');
 const { PrivacyFilterEngine } = require('./privacy/filter-engine');
+const { ListsManager } = require('./privacy/lists-manager');
 const { attachSessionPipeline } = require('./privacy/request-pipeline');
-const { getEffectiveSitePolicy, resolveDnsResolverOptions } = require('./privacy/policy-store');
+const {
+  getEffectiveSitePolicy,
+  getHostname,
+  getSiteKey,
+  resolveDnsResolverOptions,
+  sanitizeSiteOverrides,
+} = require('./privacy/policy-store');
 const {
   describeNavigationError,
   isAllowedNavigation,
@@ -72,7 +79,11 @@ const activeDownloads = new Map();
 const configuredDownloadSessions = new WeakSet();
 let downloadBroadcastTimer;
 let privacyFilterEngine = null;
+let privacyListsManager = null;
 const registeredPreloadSessions = new WeakSet();
+const pendingForgetTimers = new Map();
+const trackedOriginsBySiteKey = new Map();
+let listUpdateTimer;
 let pipelineErrorCount = 0;
 let fullscreenChromeVisible = false;
 let findBarOpen = false;
@@ -428,6 +439,97 @@ function registerPrivacyPreload(targetSession) {
   }
 }
 
+function configurePrivacyListUpdater() {
+  if (!privacyListsManager || !store) return;
+  if (listUpdateTimer) clearInterval(listUpdateTimer);
+  const runIfEnabled = async () => {
+    if (!store?.state.settings.listUpdatesEnabled) return;
+    await privacyListsManager.updateEnabledLists(store.state.settings);
+    privacyFilterEngine?.updateFromSettings(store.state.settings, { force: true });
+    sendLibrary();
+  };
+  const initialTimer = setTimeout(() => { void runIfEnabled(); }, 10000);
+  initialTimer.unref?.();
+  listUpdateTimer = setInterval(() => { void runIfEnabled(); }, 12 * 60 * 60 * 1000);
+  listUpdateTimer.unref?.();
+}
+
+function recordTabSiteOrigin(tab, rawUrl) {
+  if (!tab || typeof rawUrl !== 'string') return;
+  try {
+    const parsed = new URL(rawUrl);
+    if (!['http:', 'https:'].includes(parsed.protocol)) return;
+    const siteKey = getSiteKey(parsed.href);
+    const origin = parsed.origin;
+    if (!siteKey) return;
+    const pending = pendingForgetTimers.get(siteKey);
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingForgetTimers.delete(siteKey);
+    }
+    let set = trackedOriginsBySiteKey.get(siteKey);
+    if (!set) {
+      set = new Set();
+      trackedOriginsBySiteKey.set(siteKey, set);
+    }
+    set.add(origin);
+    tab.activeSiteKey = siteKey;
+    tab.activeOrigin = origin;
+  } catch {
+    // Ignore invalid URLs.
+  }
+}
+
+function hasOtherTabForSiteKey(siteKey, excludeTabId) {
+  for (const candidate of tabs.values()) {
+    if (candidate.id !== excludeTabId && candidate.kind === 'web' && candidate.activeSiteKey === siteKey) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function forgetSiteStorageNow(siteKey, origins) {
+  try {
+    const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+    const storages = ['cookies', 'filesystem', 'indexdb', 'localstorage', 'shadercache', 'websql', 'serviceworkers', 'cachestorage'];
+    for (const origin of origins) {
+      await browserSession.clearStorageData({ origin, storages });
+    }
+    const allCookies = await browserSession.cookies.get({});
+    for (const cookie of allCookies) {
+      const domain = String(cookie.domain || '').replace(/^\./, '').toLowerCase();
+      if (domain === siteKey || domain.endsWith(`.${siteKey}`)) {
+        const cookieUrl = `${cookie.secure ? 'https' : 'http'}://${domain}${cookie.path || '/'}`;
+        await browserSession.cookies.remove(cookieUrl, cookie.name).catch(() => {});
+      }
+    }
+    if (!hasOtherTabForSiteKey(siteKey, null)) {
+      trackedOriginsBySiteKey.delete(siteKey);
+    }
+  } catch (error) {
+    console.error('Unable to clear site storage on close:', error);
+  }
+}
+
+function scheduleForgetSiteIfNeeded(siteKey, origin, excludeTabId) {
+  if (!siteKey || !origin || !storeReady || !store) return;
+  if (hasOtherTabForSiteKey(siteKey, excludeTabId)) return;
+  const policy = getEffectiveSitePolicy(origin, store.state.settings);
+  if (!policy.forgetOnClose) return;
+
+  const existing = pendingForgetTimers.get(siteKey);
+  if (existing) clearTimeout(existing.timer);
+  const origins = new Set(trackedOriginsBySiteKey.get(siteKey) || []);
+  origins.add(origin);
+  const timer = setTimeout(() => {
+    pendingForgetTimers.delete(siteKey);
+    void forgetSiteStorageNow(siteKey, origins);
+  }, 2000);
+  timer.unref?.();
+  pendingForgetTimers.set(siteKey, { timer, origins });
+}
+
 function configureRequestProtection() {
   configurePermissionPolicy(session.defaultSession);
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
@@ -440,11 +542,17 @@ function configureRequestProtection() {
   configurePermissionPolicy(browserSession);
   configureDownloadHandling(browserSession);
   registerPrivacyPreload(browserSession);
+  if (!privacyListsManager) {
+    privacyListsManager = new ListsManager({ userDataDir: app.getPath('userData') });
+  }
   if (!privacyFilterEngine) {
-    privacyFilterEngine = new PrivacyFilterEngine({ cacheDir: app.getPath('userData') });
-    privacyFilterEngine.initSync(store.state.settings.customBlockedHosts);
+    privacyFilterEngine = new PrivacyFilterEngine({
+      cacheDir: app.getPath('userData'),
+      listsManager: privacyListsManager,
+    });
+    privacyFilterEngine.initSync(store.state.settings.customBlockedHosts, store.state.settings);
   } else {
-    privacyFilterEngine.updateCustomHosts(store.state.settings.customBlockedHosts);
+    privacyFilterEngine.updateFromSettings(store.state.settings);
   }
 
   const pipelineDeps = {
@@ -455,9 +563,7 @@ function configureRequestProtection() {
       const topLevelUrl = details.resourceType === 'mainFrame'
         ? details.url
         : statsTab?.topLevelUrl || statsTab?.view.webContents.getURL() || details.initiatorOrigin || details.referrer;
-      const reqHost = (() => {
-        try { return new URL(details.url).hostname.toLowerCase(); } catch { return ''; }
-      })();
+      const reqHost = getHostname(details.url);
       const allowInsecureHttp = details.resourceType === 'mainFrame'
         && Boolean(tab?.markNextNavigationInsecure || (tab?.insecureFallback && tab?.insecureFallbackHost && reqHost === tab.insecureFallbackHost));
       return {
@@ -465,6 +571,8 @@ function configureRequestProtection() {
         statsTab,
         topLevelUrl,
         allowInsecureHttp,
+        seenRedirectUrls: tab?.seenRedirectUrls,
+        attemptedSubresourceUpgrades: tab?.attemptedSubresourceUpgrades,
         settings: store.state.settings,
         filterEngine: privacyFilterEngine,
         sanitizedUserAgent: cleanUa,
@@ -497,6 +605,7 @@ function configureRequestProtection() {
   attachSessionPipeline(session.defaultSession, pipelineDeps);
   attachSessionPipeline(browserSession, pipelineDeps);
   applyDnsSettings();
+  configurePrivacyListUpdater();
 }
 
 function getLibraryState() {
@@ -879,8 +988,13 @@ function createTab(address, existingId) {
     blockedRequestCount: 0,
     blockedByCategory: {},
     blockedDomains: new Set(),
+    seenRedirectUrls: new Set(),
+    attemptedSubresourceUpgrades: new Set(),
+    activeSiteKey: null,
+    activeOrigin: null,
   };
   tabs.set(id, tab);
+  recordTabSiteOrigin(tab, address);
 
   const contents = view.webContents;
   applyWebRtcPolicy(contents, address);
@@ -946,6 +1060,8 @@ function createTab(address, existingId) {
   contents.on('did-stop-loading', () => {
     tab.isLoading = false;
     tab.loadingPhase = null;
+    if (tab.seenRedirectUrls.size > 200) tab.seenRedirectUrls.clear();
+    if (tab.attemptedSubresourceUpgrades.size > 200) tab.attemptedSubresourceUpgrades.clear();
     if (!tab.failedNavigation) {
       store.recordVisit(contents.getURL(), tab.title);
       void persistAndSendLibrary();
@@ -954,7 +1070,14 @@ function createTab(address, existingId) {
   });
   contents.on('did-start-navigation', (_event, navigationUrl, _isInPlace, isMainFrame) => {
     if (!isMainFrame) return;
+    const prevKey = tab.activeSiteKey;
+    const prevOrigin = tab.activeOrigin;
+    const nextKey = getSiteKey(navigationUrl);
     tab.topLevelUrl = navigationUrl;
+    recordTabSiteOrigin(tab, navigationUrl);
+    if (prevKey && prevKey !== nextKey) {
+      scheduleForgetSiteIfNeeded(prevKey, prevOrigin, id);
+    }
     applyWebRtcPolicy(contents, navigationUrl);
     tab.blockedRequestCount = 0;
     tab.blockedByCategory = {};
@@ -1035,10 +1158,15 @@ function createTab(address, existingId) {
     sendState();
   });
   contents.on('destroyed', () => {
+    const prevKey = tab.activeSiteKey;
+    const prevOrigin = tab.activeOrigin;
     tabs.delete(id);
     tabsByWebContentsId.delete(contents.id);
     clearTimeout(shieldsUpdateTimers.get(contents.id));
     shieldsUpdateTimers.delete(contents.id);
+    if (prevKey) {
+      scheduleForgetSiteIfNeeded(prevKey, prevOrigin, id);
+    }
     if (activeTabId === id) {
       activeTabId = undefined;
       const nextTab = tabs.values().next().value;
@@ -1115,11 +1243,16 @@ function closeTab(id) {
     }
   }
 
+  const prevKey = tab.activeSiteKey;
+  const prevOrigin = tab.activeOrigin;
   const wasActive = activeTabId === id;
   if (wasActive && tab.kind === 'web') {
     browserWindow.contentView.removeChildView(tab.view);
   }
   tabs.delete(id);
+  if (prevKey) {
+    scheduleForgetSiteIfNeeded(prevKey, prevOrigin, id);
+  }
   if (wasActive) activeTabId = undefined;
   if (tab.kind === 'web') {
     tab.view.webContents.close();
@@ -1310,6 +1443,21 @@ function setActiveSiteShields(enabled) {
   saveToolbarMenuSettings({ shieldExceptions });
 }
 
+function setSiteOverrideForHost(host, patch, reload = true) {
+  const cleanHost = getHostname(host);
+  if (!cleanHost) return null;
+  const current = store.state.settings.siteOverrides || {};
+  const merged = sanitizeSiteOverrides({
+    ...current,
+    [cleanHost]: {
+      ...(Object.hasOwn(current, cleanHost) ? current[cleanHost] : {}),
+      ...(patch && typeof patch === 'object' ? patch : {}),
+    },
+  });
+  saveToolbarMenuSettings({ siteOverrides: merged }, reload);
+  return merged;
+}
+
 function showBrowserToolbarMenu(position) {
   const pages = [
     ['History', 'history', 'Ctrl+H'],
@@ -1334,6 +1482,7 @@ function showShieldsToolbarMenu(position) {
   if (site) {
     const siteEnabled = settings.shieldsEnabled
       && !isShieldException(site.url, settings.shieldExceptions);
+    const sitePolicy = getEffectiveSitePolicy(site.url, settings);
     template.push(
       { label: site.host, enabled: false },
       { label: (site.tab.blockedRequestCount || 0) + ' requests blocked on this page', enabled: false },
@@ -1344,6 +1493,55 @@ function showShieldsToolbarMenu(position) {
         checked: siteEnabled,
         enabled: settings.shieldsEnabled,
         click: (item) => setActiveSiteShields(item.checked),
+      },
+      {
+        label: 'Forget this site when I close it',
+        type: 'checkbox',
+        checked: sitePolicy.forgetOnClose,
+        click: (item) => setSiteOverrideForHost(site.host, { forgetOnClose: item.checked }, false),
+      },
+      {
+        label: 'Block scripts on this site',
+        type: 'checkbox',
+        checked: sitePolicy.blockScripts,
+        enabled: siteEnabled,
+        click: (item) => setSiteOverrideForHost(site.host, { blockScripts: item.checked }, true),
+      },
+      {
+        label: 'Site embeds & overrides',
+        submenu: [
+          {
+            label: 'Allow Google Sign-In on this site',
+            type: 'checkbox',
+            checked: sitePolicy.allowGoogleLogin,
+            click: (item) => setSiteOverrideForHost(site.host, { allowGoogleLogin: item.checked }, true),
+          },
+          {
+            label: 'Allow Facebook embeds on this site',
+            type: 'checkbox',
+            checked: sitePolicy.allowFacebookEmbeds,
+            click: (item) => setSiteOverrideForHost(site.host, { allowFacebookEmbeds: item.checked }, true),
+          },
+          {
+            label: 'Allow Twitter/X embeds on this site',
+            type: 'checkbox',
+            checked: sitePolicy.allowTwitterEmbeds,
+            click: (item) => setSiteOverrideForHost(site.host, { allowTwitterEmbeds: item.checked }, true),
+          },
+          {
+            label: 'Allow LinkedIn embeds on this site',
+            type: 'checkbox',
+            checked: sitePolicy.allowLinkedinEmbeds,
+            click: (item) => setSiteOverrideForHost(site.host, { allowLinkedinEmbeds: item.checked }, true),
+          },
+          {
+            label: 'Block cookie banners on this site',
+            type: 'checkbox',
+            checked: sitePolicy.blockCookieBanners,
+            enabled: siteEnabled,
+            click: (item) => setSiteOverrideForHost(site.host, { blockCookieBanners: item.checked }, true),
+          },
+        ],
       },
       {
         label: 'Report a broken site · turn Shields off here',
@@ -1631,9 +1829,9 @@ ipcMain.handle('browser:navigate', (event, address) => {
 });
 ipcMain.handle('browser:new-tab', (event, address) => {
   assertTrustedUiSender(event);
-  if (address === undefined || address === '') createTab();
-  else if (typeof address === 'string') createTab(address);
-  else throw new TypeError('New tab address must be text.');
+  if (address === undefined || address === '') return createTab();
+  if (typeof address === 'string') return createTab(address);
+  throw new TypeError('New tab address must be text.');
 });
 ipcMain.handle('browser:reorder-tab', (event, fromId, toId) => {
   assertTrustedUiSender(event);
@@ -1924,9 +2122,43 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
   event.returnValue = {
     alignLocale: policy.alignLocaleHeaders,
     locale: getPrimaryLocale(),
+    gpcEnabled: policy.gpcEnabled,
+    dntEnabled: policy.dntEnabled,
     cosmeticFiltering: policy.cosmeticFiltering,
     baseStyles: cosmetics.styles || '',
   };
+});
+ipcMain.handle('privacy:get-lists-status', (event) => {
+  assertTrustedUiSender(event);
+  return privacyListsManager?.getStatus(store.state.settings) || null;
+});
+ipcMain.handle('privacy:update-lists-now', async (event) => {
+  assertTrustedUiSender(event);
+  if (!privacyListsManager) return null;
+  const results = await privacyListsManager.updateEnabledLists(store.state.settings);
+  privacyFilterEngine?.updateFromSettings(store.state.settings, { force: true });
+  sendLibrary();
+  return { results, status: privacyListsManager.getStatus(store.state.settings) };
+});
+ipcMain.handle('privacy:set-site-override', async (event, payload) => {
+  assertTrustedUiSender(event);
+  if (!payload || typeof payload !== 'object' || typeof payload.host !== 'string') {
+    throw new TypeError('Invalid site override payload.');
+  }
+  const host = getHostname(payload.host);
+  if (!host) throw new TypeError('Invalid hostname.');
+  const current = store.state.settings.siteOverrides || {};
+  const merged = sanitizeSiteOverrides({
+    ...current,
+    [host]: {
+      ...(Object.hasOwn(current, host) ? current[host] : {}),
+      ...(payload.patch && typeof payload.patch === 'object' ? payload.patch : {}),
+    },
+  });
+  store.updateSettings({ siteOverrides: merged });
+  await persistAndSendLibrary({ errorMessage: 'Site override could not be saved.' });
+  applyWebRtcPoliciesToAllTabs();
+  return store.snapshot().settings.siteOverrides;
 });
 ipcMain.handle('privacy:get-cosmetics', (event, payload) => {
   const frameUrl = event.senderFrame?.url || payload?.url;
@@ -1950,7 +2182,7 @@ ipcMain.handle('privacy:get-cosmetics', (event, payload) => {
 ipcMain.handle('browser:update-settings', async (event, settings) => {
   assertTrustedUiSender(event);
   store.updateSettings(settings);
-  privacyFilterEngine?.updateCustomHosts(store.state.settings.customBlockedHosts);
+  privacyFilterEngine?.updateFromSettings(store.state.settings);
   applyDnsSettings();
   applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
@@ -1961,7 +2193,7 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
 ipcMain.handle('browser:reset-settings', async (event) => {
   assertTrustedUiSender(event);
   store.resetSettings();
-  privacyFilterEngine?.updateCustomHosts(store.state.settings.customBlockedHosts);
+  privacyFilterEngine?.updateFromSettings(store.state.settings);
   applyDnsSettings();
   applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
@@ -2373,6 +2605,22 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   savingOnQuit = true;
   clearTimeout(shieldsStatsSaveTimer);
+  clearInterval(listUpdateTimer);
+  const flushTasks = [persistStore()];
+  for (const [siteKey, pending] of pendingForgetTimers.entries()) {
+    clearTimeout(pending.timer);
+    pendingForgetTimers.delete(siteKey);
+    flushTasks.push(forgetSiteStorageNow(siteKey, pending.origins));
+  }
+  for (const tab of tabs.values()) {
+    if (tab.kind === 'web' && tab.activeSiteKey && tab.activeOrigin) {
+      const policy = getEffectiveSitePolicy(tab.activeOrigin, store.state.settings);
+      if (policy.forgetOnClose) {
+        const origins = trackedOriginsBySiteKey.get(tab.activeSiteKey) || new Set([tab.activeOrigin]);
+        flushTasks.push(forgetSiteStorageNow(tab.activeSiteKey, origins));
+      }
+    }
+  }
   if (tabs.size > 0) captureLastSession();
-  void persistStore().finally(() => app.quit());
+  void Promise.allSettled(flushTasks).finally(() => app.quit());
 });
