@@ -206,8 +206,24 @@ function scheduleShieldsStatsSave() {
   }, 1000);
 }
 
+function isAllowedSessionPermission(webContents, permission) {
+  if (!webContents || webContents.isDestroyed()) return false;
+  return permission === 'fullscreen' && webContents !== browserWindow?.webContents;
+}
+
+function configurePermissionPolicy(targetSession) {
+  targetSession.setPermissionCheckHandler((webContents, permission) => (
+    isAllowedSessionPermission(webContents, permission)
+  ));
+  targetSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    callback(isAllowedSessionPermission(webContents, permission));
+  });
+}
+
 function configureRequestProtection() {
+  configurePermissionPolicy(session.defaultSession);
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+  configurePermissionPolicy(browserSession);
   browserSession.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*'] },
     (details, callback) => {

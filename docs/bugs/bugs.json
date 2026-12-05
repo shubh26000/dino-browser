@@ -12,7 +12,7 @@
     "rootCause": "Neither BROWSER_SESSION_PARTITION nor persist:browser-session registers setPermissionRequestHandler or setPermissionCheckHandler.",
     "fix": "Register explicit deny-by-default setPermissionRequestHandler and setPermissionCheckHandler on the active browser session (allowing only safe fullscreen pointer/display or explicit harmless checks if needed, denying media/geolocation/notifications/clipboard/etc. by default).",
     "regressionTest": "test/e2e/phase3-functional.js (Security/Permissions check)",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-002",
