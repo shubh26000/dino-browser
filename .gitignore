@@ -3,3 +3,4 @@ dist/
 *.log
 docs/bugs/logs/
 docs/privacy/logs/
+docs/perf/raw/

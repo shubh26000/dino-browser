@@ -3,6 +3,7 @@ const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
+const { monitorEventLoopDelay } = require('node:perf_hooks');
 const {
   app,
   BrowserWindow,
@@ -16,6 +17,7 @@ const {
   nativeTheme,
   nativeImage,
   shell,
+  contentTracing,
 } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
@@ -52,6 +54,34 @@ const TOAST_WINDOW_HEIGHT = 132;
 const TOAST_WINDOW_MARGIN = 18;
 const TOAST_DURATION_MS = 4000;
 const SHOW_THEME_GALLERY = process.argv.includes('--theme-gallery') && !app.isPackaged;
+const PERF_PROBE_ARG = !app.isPackaged ? process.argv.find((arg) => arg.startsWith('--perf-probe=')) : null;
+const PERF_PROBE_DIR = PERF_PROBE_ARG ? PERF_PROBE_ARG.slice('--perf-probe='.length) : null;
+const PERF_DISABLE_PIPELINE = !app.isPackaged && process.argv.includes('--perf-disable-pipeline');
+const PERF_NETLOG = Boolean(PERF_PROBE_DIR && process.argv.includes('--perf-netlog'));
+const PERF_TRACE = Boolean(PERF_PROBE_DIR && process.argv.includes('--perf-trace'));
+const perfProbeState = PERF_PROBE_DIR ? {
+  startedAt: Date.now(),
+  eventLoop: (() => {
+    const h = monitorEventLoopDelay({ resolution: 10 });
+    h.enable();
+    return h;
+  })(),
+  ipcCounts: {
+    frameBootstrap: 0,
+    getCosmetics: 0,
+    youtubeStat: 0,
+    sendState: 0,
+    sendLibrary: 0,
+    persistStore: 0,
+  },
+  pipelineTimings: {
+    onBeforeRequest: [],
+    onBeforeSendHeaders: [],
+    onHeadersReceived: [],
+  },
+  tracingActive: false,
+  netLogActive: false,
+} : null;
 const BOOKMARK_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 const INTERNAL_PAGES = new Set(['home', 'history', 'bookmarks', 'settings', 'shields', 'extensions', 'tab-search', 'downloads']);
 let BROWSER_SESSION_PARTITION = 'browser-session';
@@ -669,12 +699,30 @@ function configureRequestProtection() {
     onPipelineError() {
       pipelineErrorCount += 1;
     },
+    onMeasure: perfProbeState ? (stage, resourceType, ms) => {
+      const bucket = perfProbeState.pipelineTimings[stage];
+      if (bucket && bucket.length < 15000) bucket.push({ rt: resourceType || 'other', ms });
+    } : null,
   };
 
-  attachSessionPipeline(session.defaultSession, pipelineDeps);
-  attachSessionPipeline(browserSession, pipelineDeps);
+  if (!PERF_DISABLE_PIPELINE) {
+    attachSessionPipeline(session.defaultSession, pipelineDeps);
+    attachSessionPipeline(browserSession, pipelineDeps);
+  }
   applyDnsSettings();
   configurePrivacyListUpdater();
+  if (perfProbeState && PERF_NETLOG) {
+    fsSync.mkdirSync(PERF_PROBE_DIR, { recursive: true });
+    void browserSession.netLog.startLogging(path.join(PERF_PROBE_DIR, 'netlog.json'), { captureMode: 'includeSensitive' })
+      .then(() => { perfProbeState.netLogActive = true; })
+      .catch(() => {});
+  }
+  if (perfProbeState && PERF_TRACE) {
+    fsSync.mkdirSync(PERF_PROBE_DIR, { recursive: true });
+    void contentTracing.startRecording({
+      included_categories: ['blink', 'v8', 'cc', 'gpu', 'media', 'netlog', 'devtools.timeline', 'toplevel'],
+    }).then(() => { perfProbeState.tracingActive = true; }).catch(() => {});
+  }
 }
 
 function getLibraryState() {
@@ -763,6 +811,7 @@ function parseBookmarkImport(contents, extension) {
 }
 
 function sendLibrary() {
+  if (perfProbeState) perfProbeState.ipcCounts.sendLibrary += 1;
   if (browserWindow && !browserWindow.isDestroyed()) {
     browserWindow.webContents.send('browser:library', getLibraryState());
   }
@@ -775,6 +824,7 @@ function sendError(message) {
 }
 
 async function persistStore({ notifyOnFailure = true } = {}) {
+  if (perfProbeState) perfProbeState.ipcCounts.persistStore += 1;
   try {
     await store.save();
     return true;
@@ -817,6 +867,7 @@ function goForward(contents) {
 }
 
 function sendState() {
+  if (perfProbeState) perfProbeState.ipcCounts.sendState += 1;
   if (!browserWindow || browserWindow.isDestroyed()) {
     return;
   }
@@ -2751,6 +2802,7 @@ ipcMain.handle('browser:import-bookmarks', async (event) => {
   return imported;
 });
 ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
+  if (perfProbeState) perfProbeState.ipcCounts.frameBootstrap += 1;
   const frameUrl = event.senderFrame?.url || rawUrl;
   if (
     !storeReady
@@ -2778,6 +2830,7 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
   };
 });
 ipcMain.on('privacy:youtube-stat', (event, detail) => {
+  if (perfProbeState) perfProbeState.ipcCounts.youtubeStat += 1;
   if (!storeReady || event.sender === browserWindow?.webContents || privateWindowControllers.has(event.sender?.id) || !detail || typeof detail !== 'object') return;
   const { tab } = findWebTabAndSecret(event.sender.id);
   if (!tab) return;
@@ -2799,6 +2852,64 @@ ipcMain.handle('browser:bypass-malware-host', (event) => {
     console.error('Unable to proceed to malware-flagged site:', error);
   });
   return true;
+});
+ipcMain.handle('perf:get-snapshot', async (event) => {
+  assertTrustedUiSender(event);
+  if (!perfProbeState) return null;
+  const summarize = (arr) => {
+    if (!arr.length) return { count: 0, totalMs: 0, p50: 0, p95: 0, p99: 0, max: 0 };
+    const sorted = arr.map((x) => x.ms).sort((a, b) => a - b);
+    const totalMs = sorted.reduce((s, v) => s + v, 0);
+    const pick = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * (sorted.length - 1)))];
+    return {
+      count: sorted.length,
+      totalMs: Number(totalMs.toFixed(3)),
+      p50: Number(pick(0.5).toFixed(4)),
+      p95: Number(pick(0.95).toFixed(4)),
+      p99: Number(pick(0.99).toFixed(4)),
+      max: Number(sorted[sorted.length - 1].toFixed(4)),
+    };
+  };
+  const gpuInfo = await app.getGPUInfo('basic').catch(() => null);
+  const bs = session.fromPartition(BROWSER_SESSION_PARTITION);
+  const cacheSizeBytes = typeof bs.getCacheSize === 'function' ? await bs.getCacheSize().catch(() => null) : null;
+  return {
+    versions: { electron: process.versions.electron, chrome: process.versions.chrome },
+    partition: BROWSER_SESSION_PARTITION,
+    cacheSizeBytes,
+    filterEngineMetrics: privacyFilterEngine?.lastMetrics || null,
+    appMetrics: app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, cpu: m.cpu, memory: m.memory })),
+    gpuFeatureStatus: app.getGPUFeatureStatus(),
+    gpuInfo,
+    ipcCounts: { ...perfProbeState.ipcCounts },
+    eventLoopDelayMs: {
+      min: Number((perfProbeState.eventLoop.min / 1e6).toFixed(2)),
+      mean: Number((perfProbeState.eventLoop.mean / 1e6).toFixed(2)),
+      p95: Number((perfProbeState.eventLoop.percentile(95) / 1e6).toFixed(2)),
+      p99: Number((perfProbeState.eventLoop.percentile(99) / 1e6).toFixed(2)),
+      max: Number((perfProbeState.eventLoop.max / 1e6).toFixed(2)),
+    },
+    pipelineTimings: {
+      onBeforeRequest: summarize(perfProbeState.pipelineTimings.onBeforeRequest),
+      onBeforeSendHeaders: summarize(perfProbeState.pipelineTimings.onBeforeSendHeaders),
+      onHeadersReceived: summarize(perfProbeState.pipelineTimings.onHeadersReceived),
+    },
+  };
+});
+ipcMain.handle('perf:stop-artifacts', async (event) => {
+  assertTrustedUiSender(event);
+  if (!perfProbeState) return null;
+  const out = {};
+  if (perfProbeState.netLogActive) {
+    perfProbeState.netLogActive = false;
+    const bs = session.fromPartition(BROWSER_SESSION_PARTITION);
+    out.netLogPath = await bs.netLog.stopLogging().catch(() => null);
+  }
+  if (perfProbeState.tracingActive) {
+    perfProbeState.tracingActive = false;
+    out.tracePath = await contentTracing.stopRecording(path.join(PERF_PROBE_DIR, 'trace.json')).catch(() => null);
+  }
+  return out;
 });
 ipcMain.handle('privacy:list-site-data', async (event) => {
   assertTrustedUiSender(event);
@@ -2904,6 +3015,7 @@ ipcMain.handle('privacy:set-site-override', async (event, payload) => {
   return store.snapshot().settings.siteOverrides;
 });
 ipcMain.handle('privacy:get-cosmetics', (event, payload) => {
+  if (perfProbeState) perfProbeState.ipcCounts.getCosmetics += 1;
   const frameUrl = event.senderFrame?.url || payload?.url;
   if (
     !storeReady

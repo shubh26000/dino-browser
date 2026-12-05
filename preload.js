@@ -71,6 +71,8 @@ contextBridge.exposeInMainWorld('browser', {
   toggleMaximize: () => ipcRenderer.invoke('browser:toggle-maximize'),
   closeWindow: () => ipcRenderer.invoke('browser:close-window'),
   showToast: (message) => ipcRenderer.invoke('browser:show-toast', message),
+  perfGetSnapshot: () => ipcRenderer.invoke('perf:get-snapshot'),
+  perfStopArtifacts: () => ipcRenderer.invoke('perf:stop-artifacts'),
   onState: (callback) => {
     ipcRenderer.on('browser:state', (_event, state) => callback(state));
   },

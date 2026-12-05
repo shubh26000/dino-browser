@@ -1,0 +1,154 @@
+/* global fetch, performance, location */
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { chromium } = require('playwright');
+const { summarizeNumbers, formatStat } = require('./stats');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const ELECTRON_EXE = path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
+const BRAVE_EXE = path.join(process.env.LOCALAPPDATA || '', 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe');
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function waitForCdp(port, timeoutMs = 12000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/version`);
+      if (res.ok) return await res.json();
+    } catch {
+      // Retry until ready.
+    }
+    await sleep(150);
+  }
+  throw new Error(`CDP timeout on port ${port}`);
+}
+
+async function runInteractiveTrial(browserKind, port) {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), `dino-inter-${browserKind}-`));
+  let proc;
+  let browser;
+  try {
+    const exe = browserKind === 'dino' ? ELECTRON_EXE : BRAVE_EXE;
+    const args = browserKind === 'dino'
+      ? ['.', `--user-data-dir=${userDataDir}`, `--remote-debugging-port=${port}`, '--mute-audio']
+      : [`--user-data-dir=${userDataDir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--window-size=1280,800', '--mute-audio', 'about:blank'];
+    proc = spawn(exe, args, { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    await waitForCdp(port);
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    const ctx = browser.contexts()[0];
+
+    let page;
+    if (browserKind === 'dino') {
+      let uiPage;
+      for (let i = 0; i < 40; i += 1) {
+        uiPage = ctx.pages().find((p) => p.url().includes('index.html'));
+        if (uiPage) break;
+        await sleep(150);
+      }
+      await uiPage.waitForFunction(() => Boolean(window.browser));
+      await uiPage.evaluate(() => window.browser.navigate('https://www.youtube.com/'));
+      for (let i = 0; i < 60; i += 1) {
+        page = ctx.pages().find((p) => p.url().includes('youtube.com'));
+        if (page) break;
+        await sleep(100);
+      }
+    } else {
+      page = ctx.pages()[0];
+      await page.goto('https://www.youtube.com/', { waitUntil: 'domcontentloaded' });
+    }
+
+    await page.waitForFunction(() => document.querySelectorAll('ytd-rich-item-renderer img[src], ytd-video-renderer img[src]').length >= 3, { timeout: 20000 }).catch(() => {});
+    const homeThumbMs = await page.evaluate(() => Math.round(performance.now()));
+
+    // SPA click first watch link from home -> measure until video ready + frame
+    const spaMs = await page.evaluate(() => {
+      const link = document.querySelector('a#thumbnail[href*="/watch"], ytd-rich-item-renderer a[href*="/watch"]');
+      if (!link) return null;
+      window.__spaClickAt = performance.now();
+      link.click();
+      return true;
+    });
+    let spaWatchMs = null;
+    if (spaMs) {
+      await page.waitForFunction(() => location.pathname.includes('/watch'), { timeout: 12000 }).catch(() => {});
+      await page.waitForFunction(() => {
+        const v = document.querySelector('video');
+        return v && v.readyState >= 3 && !document.querySelector('.html5-video-player.ad-showing');
+      }, { timeout: 15000 }).catch(() => {});
+      spaWatchMs = await page.evaluate(() => (window.__spaClickAt ? Math.round(performance.now() - window.__spaClickAt) : null));
+    }
+
+    // Direct watch load if SPA didn't find a home link (some logged-out homes show "Try searching")
+    if (spaWatchMs === null) {
+      await page.goto('https://www.youtube.com/watch?v=M7lc1UVf-VE', { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => {
+        const v = document.querySelector('video');
+        return v && v.readyState >= 3;
+      }, { timeout: 15000 }).catch(() => {});
+    }
+
+    // Seek to 50% latency
+    const seekMs = await page.evaluate(() => new Promise((resolve) => {
+      const v = document.querySelector('video');
+      if (!v || !Number.isFinite(v.duration) || v.duration < 10) return resolve(null);
+      const t0 = performance.now();
+      const onSeeked = () => {
+        v.removeEventListener('seeked', onSeeked);
+        if (typeof v.requestVideoFrameCallback === 'function') {
+          v.requestVideoFrameCallback(() => resolve(Math.round(performance.now() - t0)));
+        } else {
+          resolve(Math.round(performance.now() - t0));
+        }
+      };
+      v.addEventListener('seeked', onSeeked, { once: true });
+      v.currentTime = v.duration * 0.5;
+      setTimeout(() => resolve(null), 10000);
+    }));
+
+    // Search results page
+    const tSearch0 = Date.now();
+    await page.goto('https://www.youtube.com/results?search_query=lofi+beats', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.querySelectorAll('ytd-video-renderer img[src]').length >= 3, { timeout: 15000 }).catch(() => {});
+    const searchThumbMs = Date.now() - tSearch0;
+
+    return { browserKind, homeThumbMs, spaWatchMs, seekMs, searchThumbMs };
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    if (proc) proc.kill();
+    await sleep(500);
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  const runs = Math.max(1, Number(process.argv.find((a) => a.startsWith('--runs='))?.slice(7)) || 3);
+  const rows = [];
+  let port = 19600;
+  for (let i = 0; i < runs; i += 1) {
+    for (const kind of ['brave', 'dino']) {
+      console.log(`[interactive ${i + 1}/${runs}] ${kind}`);
+      const res = await runInteractiveTrial(kind, port++);
+      console.log(' ', JSON.stringify(res));
+      rows.push(res);
+      await sleep(1000);
+    }
+  }
+  for (const kind of ['brave', 'dino']) {
+    const sub = rows.filter((r) => r.browserKind === kind);
+    console.log(
+      `${kind.padEnd(6)} | home=${formatStat(summarizeNumbers(sub.map((r) => r.homeThumbMs)))} | spaWatch=${formatStat(summarizeNumbers(sub.map((r) => r.spaWatchMs)))} | seek=${formatStat(summarizeNumbers(sub.map((r) => r.seekMs)))} | search=${formatStat(summarizeNumbers(sub.map((r) => r.searchThumbMs)))}`,
+    );
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

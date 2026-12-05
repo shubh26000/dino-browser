@@ -1,5 +1,6 @@
 'use strict';
 
+const { performance } = require('node:perf_hooks');
 const { sanitizeUserAgentString, upgradeToHttps } = require('../shields');
 const { getEffectiveSitePolicy, getHostname } = require('./policy-store');
 const { isThirdParty } = require('./filter-engine');
@@ -295,10 +296,12 @@ function attachSessionPipeline(targetSession, deps) {
   attachedSessions.set(targetSession, state);
 
   targetSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+    const t0 = typeof state.deps.onMeasure === 'function' ? performance.now() : 0;
     let responded = false;
     const finish = (response) => {
       if (responded) return;
       responded = true;
+      if (t0) state.deps.onMeasure('onBeforeRequest', details.resourceType, performance.now() - t0);
       callback(response);
     };
     try {
@@ -327,10 +330,12 @@ function attachSessionPipeline(targetSession, deps) {
   });
 
   targetSession.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => {
+    const t0 = typeof state.deps.onMeasure === 'function' ? performance.now() : 0;
     let responded = false;
     const finish = (response) => {
       if (responded) return;
       responded = true;
+      if (t0) state.deps.onMeasure('onBeforeSendHeaders', details.resourceType, performance.now() - t0);
       callback(response);
     };
     try {
@@ -356,10 +361,12 @@ function attachSessionPipeline(targetSession, deps) {
   });
 
   targetSession.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (details, callback) => {
+    const t0 = typeof state.deps.onMeasure === 'function' ? performance.now() : 0;
     let responded = false;
     const finish = (response) => {
       if (responded) return;
       responded = true;
+      if (t0) state.deps.onMeasure('onHeadersReceived', details.resourceType, performance.now() - t0);
       callback(response);
     };
     try {
