@@ -42,7 +42,7 @@
     "rootCause": "browserWindow.on('closed') clears the tabs Map before window-all-closed triggers app.quit(), so app.on('before-quit') reads an empty tabs Map and saves lastSession.tabs = [].",
     "fix": "Snapshot lastSession tabs before tabs.clear() in browserWindow.on('closed') (or in 'close' / helper saveLastSessionFromTabs()) so before-quit persists the captured session.",
     "regressionTest": "test/e2e/phase3-functional.js (Continue where you left off)",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-004",
@@ -57,7 +57,7 @@
     "rootCause": "app.requestSingleInstanceLock() and app.on('second-instance') are not implemented.",
     "fix": "Call app.requestSingleInstanceLock() (skipping only when --theme-gallery or handled cleanly), quit if lock is false, and on second-instance focus browserWindow and open any valid HTTP/HTTPS CLI argument in a new tab.",
     "regressionTest": "test/e2e/phase3-functional.js (Single-instance lock & second launch URL)",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-005",

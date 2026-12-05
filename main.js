@@ -1631,6 +1631,32 @@ ipcMain.handle('browser:close-window', (event) => {
   browserWindow.close();
 });
 
+function extractLaunchUrl(argv = []) {
+  for (const arg of argv.slice(1)) {
+    if (typeof arg === 'string' && !arg.startsWith('-') && isAllowedNavigation(arg)) {
+      return arg;
+    }
+  }
+  return null;
+}
+
+function captureLastSession() {
+  if (!storeReady) return;
+  const webTabs = [...tabs.values()].filter((tab) => (
+    tab.kind === 'web'
+    && !tab.view.webContents.isDestroyed()
+    && isAllowedNavigation(tab.error?.url || tab.view.webContents.getURL())
+  ));
+  const activeIndex = webTabs.findIndex((tab) => tab.id === activeTabId);
+  const sessionStart = Math.max(0, activeIndex - 19);
+  const sessionTabs = webTabs.slice(sessionStart, sessionStart + 20);
+  const sessionActiveIndex = activeIndex < sessionStart ? 0 : activeIndex - sessionStart;
+  store.setLastSession(
+    sessionTabs.map((tab) => tab.error?.url || tab.view.webContents.getURL()),
+    sessionActiveIndex,
+  );
+}
+
 function createWindow() {
   browserWindow = new BrowserWindow({
     width: 1280,
@@ -1699,6 +1725,9 @@ function createWindow() {
       if (tab?.kind === 'web' && tab.view.webContents.canGoForward()) tab.view.webContents.goForward();
     }
   });
+  browserWindow.on('close', () => {
+    captureLastSession();
+  });
   browserWindow.on('closed', () => {
     clearTimeout(toastTimer);
     toastWindow?.close();
@@ -1716,10 +1745,14 @@ function createWindow() {
   browserWindow.webContents.once('did-finish-load', () => {
     if (SHOW_THEME_GALLERY) return;
     sendLibrary();
+    const launchUrl = extractLaunchUrl(process.argv);
     const savedSession = store.state.lastSession;
     if (store.state.settings.startupBehavior === 'continue' && savedSession.tabs.length) {
       const restored = savedSession.tabs.map((tab) => createTab(tab.url));
       activateTab(restored[Math.min(savedSession.activeIndex, restored.length - 1)]);
+      if (launchUrl) createTab(launchUrl);
+    } else if (launchUrl) {
+      createTab(launchUrl);
     } else {
       createInternalTab('home');
     }
@@ -1758,22 +1791,36 @@ async function loadBrowserStore() {
   storeReady = true;
 }
 
-app.whenReady().then(async () => {
-  try {
-    await loadBrowserStore();
-    configureRequestProtection();
-    Menu.setApplicationMenu(null);
-    createWindow();
-    configureAutoUpdater();
-  } catch (error) {
-    console.error('Unable to load browser data:', error);
-    dialog.showErrorBox(
-      'Chromium Browser could not start',
-      'Browser data could not be protected or previous website data could not be cleared. The browser stopped instead of starting with insecure storage.',
-    );
-    app.quit();
-  }
-});
+const hasSingleInstanceLock = SHOW_THEME_GALLERY || app.requestSingleInstanceLock();
+
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    if (!browserWindow || browserWindow.isDestroyed()) return;
+    if (browserWindow.isMinimized()) browserWindow.restore();
+    browserWindow.focus();
+    const launchUrl = extractLaunchUrl(argv);
+    if (launchUrl) createTab(launchUrl);
+  });
+
+  app.whenReady().then(async () => {
+    try {
+      await loadBrowserStore();
+      configureRequestProtection();
+      Menu.setApplicationMenu(null);
+      createWindow();
+      configureAutoUpdater();
+    } catch (error) {
+      console.error('Unable to load browser data:', error);
+      dialog.showErrorBox(
+        'Chromium Browser could not start',
+        'Browser data could not be protected or previous website data could not be cleared. The browser stopped instead of starting with insecure storage.',
+      );
+      app.quit();
+    }
+  });
+}
 nativeTheme.on('updated', () => {
   if (
     browserWindow
@@ -1798,14 +1845,6 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   savingOnQuit = true;
   clearTimeout(shieldsStatsSaveTimer);
-  const webTabs = [...tabs.values()].filter((tab) => tab.kind === 'web' && isAllowedNavigation(tab.error?.url || tab.view.webContents.getURL()));
-  const activeIndex = webTabs.findIndex((tab) => tab.id === activeTabId);
-  const sessionStart = Math.max(0, activeIndex - 19);
-  const sessionTabs = webTabs.slice(sessionStart, sessionStart + 20);
-  const sessionActiveIndex = activeIndex < sessionStart ? 0 : activeIndex - sessionStart;
-  store.setLastSession(
-    sessionTabs.map((tab) => tab.error?.url || tab.view.webContents.getURL()),
-    sessionActiveIndex,
-  );
+  if (tabs.size > 0) captureLastSession();
   void persistStore().finally(() => app.quit());
 });
