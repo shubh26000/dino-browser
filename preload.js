@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('browser', {
   reload: () => ipcRenderer.invoke('browser:reload'),
   stop: () => ipcRenderer.invoke('browser:stop'),
   openHttpFallback: () => ipcRenderer.invoke('browser:open-http-fallback'),
+  bypassMalwareHost: () => ipcRenderer.invoke('browser:bypass-malware-host'),
   openInternal: (page) => ipcRenderer.invoke('browser:open-internal', page),
   toggleBookmark: () => ipcRenderer.invoke('browser:toggle-bookmark'),
   removeBookmark: (id) => ipcRenderer.invoke('browser:remove-bookmark', id),

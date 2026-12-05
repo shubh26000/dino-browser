@@ -1,7 +1,7 @@
 const path = require('node:path');
 const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
-const { randomUUID } = require('node:crypto');
+const { randomBytes, randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const {
   app,
@@ -23,6 +23,9 @@ const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
 const { evaluateRequest, isShieldException, sanitizeUserAgentString } = require('./shields');
 const { PrivacyFilterEngine } = require('./privacy/filter-engine');
 const { ListsManager } = require('./privacy/lists-manager');
+const { MalwareGuard } = require('./privacy/malware-guard');
+const { deriveOriginSeed } = require('./privacy/farbling');
+const { isYouTubeHostOrUrl } = require('./privacy/youtube-shields');
 const { attachSessionPipeline } = require('./privacy/request-pipeline');
 const {
   getEffectiveSitePolicy,
@@ -80,6 +83,9 @@ const configuredDownloadSessions = new WeakSet();
 let downloadBroadcastTimer;
 let privacyFilterEngine = null;
 let privacyListsManager = null;
+let privacyMalwareGuard = null;
+const SESSION_FARBLE_SECRET = randomBytes(32);
+const bypassedMalwareHosts = new Set();
 const registeredPreloadSessions = new WeakSet();
 const pendingForgetTimers = new Map();
 const trackedOriginsBySiteKey = new Map();
@@ -228,6 +234,8 @@ function getTabState(tab) {
     shieldsBlockedCount: tab.blockedRequestCount || 0,
     shieldsBlockedByCategory: { ...(tab.blockedByCategory || {}) },
     shieldsBlockedDomains: [...(tab.blockedDomains || [])].slice(0, 50),
+    youtubeBlockedCount: tab.youtubeBlockedCount || 0,
+    deniedPermissions: [...(tab.deniedPermissions || [])],
     isInsecureFallback: Boolean(tab.insecureFallback),
   };
 }
@@ -257,12 +265,26 @@ function isAllowedSessionPermission(webContents, permission) {
   return permission === 'fullscreen' && webContents !== browserWindow?.webContents;
 }
 
+function recordDeniedPermission(webContents, permission) {
+  if (!webContents || webContents.isDestroyed()) return;
+  const tab = tabsByWebContentsId.get(webContents.id);
+  if (tab && permission !== 'fullscreen') {
+    tab.deniedPermissions ||= new Set();
+    if (!tab.deniedPermissions.has(permission)) {
+      tab.deniedPermissions.add(permission);
+      scheduleShieldsState(tab);
+    }
+  }
+}
+
 function configurePermissionPolicy(targetSession) {
   targetSession.setPermissionCheckHandler((webContents, permission) => (
     isAllowedSessionPermission(webContents, permission)
   ));
   targetSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    callback(isAllowedSessionPermission(webContents, permission));
+    const allowed = isAllowedSessionPermission(webContents, permission);
+    if (!allowed) recordDeniedPermission(webContents, permission);
+    callback(allowed);
   });
 }
 
@@ -545,6 +567,10 @@ function configureRequestProtection() {
   if (!privacyListsManager) {
     privacyListsManager = new ListsManager({ userDataDir: app.getPath('userData') });
   }
+  if (!privacyMalwareGuard) {
+    privacyMalwareGuard = new MalwareGuard({ listsManager: privacyListsManager });
+  }
+  privacyMalwareGuard.reload(store.state.settings);
   if (!privacyFilterEngine) {
     privacyFilterEngine = new PrivacyFilterEngine({
       cacheDir: app.getPath('userData'),
@@ -573,11 +599,36 @@ function configureRequestProtection() {
         allowInsecureHttp,
         seenRedirectUrls: tab?.seenRedirectUrls,
         attemptedSubresourceUpgrades: tab?.attemptedSubresourceUpgrades,
+        malwareGuard: privacyMalwareGuard,
+        bypassedMalwareHosts,
         settings: store.state.settings,
         filterEngine: privacyFilterEngine,
         sanitizedUserAgent: cleanUa,
         primaryLocale: getPrimaryLocale(),
       };
+    },
+    onMalwareBlocked(details, outcome, ctx) {
+      if (details.resourceType !== 'mainFrame' || !ctx.tab) return;
+      const tab = ctx.tab;
+      tab.malwareBlocked = { url: details.url, domain: outcome.domain, at: Date.now() };
+      tab.failedNavigation = true;
+      tab.isLoading = false;
+      tab.loadingPhase = null;
+      tab.error = {
+        type: 'malware',
+        title: 'Dangerous site blocked locally',
+        description: `Blocked locally using Dino Malware Protection (${outcome.domain}). This URL was not sent to any remote Safe Browsing service.`,
+        code: 'ERR_DINO_LOCAL_MALWARE_BLOCK',
+        url: details.url,
+        domain: outcome.domain,
+        canBypassMalware: true,
+      };
+      tab.title = tab.error.title;
+      if (activeTabId === tab.id && browserWindow && !browserWindow.isDestroyed()) {
+        browserWindow.contentView.removeChildView(tab.view);
+        browserWindow.webContents.focus();
+      }
+      sendState();
     },
     onBlocked(_details, outcome, ctx) {
       store.recordBlockedRequest(outcome.category || 'trackers');
@@ -974,6 +1025,9 @@ function createTab(address, existingId) {
       sandbox: true,
       webSecurity: true,
       partition: BROWSER_SESSION_PARTITION,
+      autoplayPolicy: store.state.settings.blockAutoplay === false
+        ? 'no-user-gesture-required'
+        : 'document-user-activation-required',
     },
   });
   const tab = {
@@ -1045,6 +1099,10 @@ function createTab(address, existingId) {
     sendState();
   });
   contents.on('did-start-loading', () => {
+    if (tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 1500) {
+      return;
+    }
+    tab.malwareBlocked = null;
     const wasShowingError = Boolean(tab.error);
     tab.isLoading = true;
     tab.loadingPhase = 'waiting';
@@ -1082,6 +1140,8 @@ function createTab(address, existingId) {
     tab.blockedRequestCount = 0;
     tab.blockedByCategory = {};
     tab.blockedDomains = new Set();
+    tab.youtubeBlockedCount = 0;
+    tab.deniedPermissions = new Set();
     const navigationHost = (() => {
       try { return new URL(navigationUrl).hostname; } catch { return ''; }
     })();
@@ -1113,6 +1173,9 @@ function createTab(address, existingId) {
     sendState();
   });
   contents.on('did-fail-load', (_event, errorCode, errorDescription, failingUrl, isMainFrame) => {
+    if (isMainFrame && errorCode === -20 && tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 2000) {
+      return;
+    }
     if (isMainFrame && errorCode !== -3) {
       tab.failedNavigation = true;
       tab.isLoading = false;
@@ -1541,6 +1604,44 @@ function showShieldsToolbarMenu(position) {
             enabled: siteEnabled,
             click: (item) => setSiteOverrideForHost(site.host, { blockCookieBanners: item.checked }, true),
           },
+          {
+            label: 'Fingerprinting protection',
+            submenu: [
+              {
+                label: 'Standard (partial JS randomization)',
+                type: 'radio',
+                checked: sitePolicy.fingerprintProtection === 'standard',
+                enabled: siteEnabled,
+                click: () => setSiteOverrideForHost(site.host, { fingerprintProtection: 'standard' }, true),
+              },
+              {
+                label: 'Strict (aggressive JS randomization)',
+                type: 'radio',
+                checked: sitePolicy.fingerprintProtection === 'strict',
+                enabled: siteEnabled,
+                click: () => setSiteOverrideForHost(site.host, { fingerprintProtection: 'strict' }, true),
+              },
+              {
+                label: 'Off on this site',
+                type: 'radio',
+                checked: sitePolicy.fingerprintProtection === 'off',
+                click: () => setSiteOverrideForHost(site.host, { fingerprintProtection: 'off' }, true),
+              },
+            ],
+          },
+          {
+            label: 'YouTube ad blocking on this site',
+            type: 'checkbox',
+            checked: sitePolicy.youtubeAdBlocking,
+            enabled: siteEnabled,
+            click: (item) => setSiteOverrideForHost(site.host, { youtubeAdBlocking: item.checked }, true),
+          },
+          {
+            label: 'Local malware protection on this site',
+            type: 'checkbox',
+            checked: sitePolicy.malwareProtection,
+            click: (item) => setSiteOverrideForHost(site.host, { malwareProtection: item.checked }, true),
+          },
         ],
       },
       {
@@ -1628,6 +1729,19 @@ function showShieldsToolbarMenu(position) {
       enabled: false,
     },
   );
+  if ((site?.tab.youtubeBlockedCount || 0) > 0) {
+    template.push({
+      label: `YouTube ad elements cleaned: ${site.tab.youtubeBlockedCount}`,
+      enabled: false,
+    });
+  }
+  const deniedPerms = [...(site?.tab.deniedPermissions || [])];
+  if (deniedPerms.length > 0) {
+    template.push({
+      label: `Blocked permissions: ${deniedPerms.join(', ')}`,
+      enabled: false,
+    });
+  }
   const domains = [...(site?.tab.blockedDomains || [])].slice(0, 8);
   if (domains.length) {
     template.push(
@@ -2118,15 +2232,38 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
     return;
   }
   const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
+  const siteKey = getSiteKey(frameUrl) || getHostname(frameUrl);
   const cosmetics = privacyFilterEngine?.getCosmetics({ url: frameUrl, classes: [], ids: [], policy }) || { styles: '' };
   event.returnValue = {
     alignLocale: policy.alignLocaleHeaders,
     locale: getPrimaryLocale(),
     gpcEnabled: policy.gpcEnabled,
     dntEnabled: policy.dntEnabled,
+    fingerprintProtection: policy.fingerprintProtection,
+    fingerprintSeed: deriveOriginSeed(SESSION_FARBLE_SECRET, siteKey),
+    youtubeAdBlocking: Boolean(policy.youtubeAdBlocking && isYouTubeHostOrUrl(frameUrl)),
     cosmeticFiltering: policy.cosmeticFiltering,
     baseStyles: cosmetics.styles || '',
   };
+});
+ipcMain.on('privacy:youtube-stat', (event, detail) => {
+  if (!storeReady || event.sender === browserWindow?.webContents || !detail || typeof detail !== 'object') return;
+  const tab = tabsByWebContentsId.get(event.sender.id);
+  if (!tab) return;
+  tab.youtubeBlockedCount = (tab.youtubeBlockedCount || 0) + 1;
+  scheduleShieldsState(tab);
+});
+ipcMain.handle('browser:bypass-malware-host', (event) => {
+  const tab = getActiveTab(event);
+  if (tab.kind !== 'web' || !tab.error?.canBypassMalware || !tab.error?.url) return false;
+  const domain = getHostname(tab.error.domain || tab.error.url);
+  if (domain) bypassedMalwareHosts.add(domain);
+  const targetUrl = tab.error.url;
+  tab.malwareBlocked = null;
+  tab.view.webContents.loadURL(targetUrl).catch((error) => {
+    console.error('Unable to proceed to malware-flagged site:', error);
+  });
+  return true;
 });
 ipcMain.handle('privacy:get-lists-status', (event) => {
   assertTrustedUiSender(event);
@@ -2137,6 +2274,7 @@ ipcMain.handle('privacy:update-lists-now', async (event) => {
   if (!privacyListsManager) return null;
   const results = await privacyListsManager.updateEnabledLists(store.state.settings);
   privacyFilterEngine?.updateFromSettings(store.state.settings, { force: true });
+  privacyMalwareGuard?.reload(store.state.settings);
   sendLibrary();
   return { results, status: privacyListsManager.getStatus(store.state.settings) };
 });
@@ -2183,6 +2321,7 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
   assertTrustedUiSender(event);
   store.updateSettings(settings);
   privacyFilterEngine?.updateFromSettings(store.state.settings);
+  privacyMalwareGuard?.reload(store.state.settings);
   applyDnsSettings();
   applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
@@ -2194,6 +2333,7 @@ ipcMain.handle('browser:reset-settings', async (event) => {
   assertTrustedUiSender(event);
   store.resetSettings();
   privacyFilterEngine?.updateFromSettings(store.state.settings);
+  privacyMalwareGuard?.reload(store.state.settings);
   applyDnsSettings();
   applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });

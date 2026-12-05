@@ -9,6 +9,7 @@ const adblocker = require('@ghostery/adblocker');
 const { BUILTIN_RULES, matchesDomain } = require('../shields');
 const { getHostname, getSiteKey } = require('./policy-store');
 const { ListsManager } = require('./lists-manager');
+const { isYouTubeHostOrUrl } = require('./youtube-shields');
 
 const RESOURCE_TYPE_MAP = {
   mainFrame: 'main_frame',
@@ -27,6 +28,7 @@ const RESOURCE_TYPE_MAP = {
 };
 
 const STARTER_RULES_PATH = path.join(__dirname, 'lists', 'starter-rules.txt');
+const YOUTUBE_RULES_PATH = path.join(__dirname, 'lists', 'youtube-rules.txt');
 const TRACKER_DOMAINS = new Set(BUILTIN_RULES.filter((r) => r.category === 'trackers').map((r) => r.domain));
 const AD_DOMAINS = new Set(BUILTIN_RULES.filter((r) => r.category === 'ads').map((r) => r.domain));
 
@@ -116,6 +118,8 @@ class PrivacyFilterEngine {
     this.engine = null;
     this.cookieEngine = null;
     this.cookieGenericCss = '';
+    this.youtubeEngine = null;
+    this.youtubeGenericCss = '';
     this.socialEngines = {};
     this.socialGenericCss = {};
     this.genericCosmeticCss = '';
@@ -157,11 +161,24 @@ class PrivacyFilterEngine {
   }
 
   initAuxiliaryEngines() {
-    if (this.cookieEngine && Object.keys(this.socialEngines).length > 0) return;
+    if (this.cookieEngine && this.youtubeEngine && Object.keys(this.socialEngines).length > 0) return;
     const sections = this.listsManager.getActiveFilterSections({});
     const cookieText = sections.cookies || '';
     this.cookieGenericCss = this.extractGenericCosmeticCss(cookieText);
     this.cookieEngine = adblocker.FiltersEngine.parse(cookieText, {
+      loadNetworkFilters: true,
+      loadCosmeticFilters: true,
+      enableCompression: true,
+    });
+
+    let youtubeText = '';
+    try {
+      youtubeText = fs.readFileSync(YOUTUBE_RULES_PATH, 'utf8');
+    } catch {
+      youtubeText = '';
+    }
+    this.youtubeGenericCss = this.extractGenericCosmeticCss(youtubeText);
+    this.youtubeEngine = adblocker.FiltersEngine.parse(youtubeText, {
       loadNetworkFilters: true,
       loadCosmeticFilters: true,
       enableCompression: true,
@@ -293,6 +310,15 @@ class PrivacyFilterEngine {
     });
     let result = this.engine.match(request);
     let matchedSocialProvider = null;
+    let matchedYouTube = false;
+
+    if ((!result || !result.match) && policy.youtubeAdBlocking && this.youtubeEngine && isYouTubeHostOrUrl(topLevelUrl || url)) {
+      const ytMatch = this.youtubeEngine.match(request);
+      if (ytMatch && ytMatch.match && !ytMatch.exception) {
+        result = ytMatch;
+        matchedYouTube = true;
+      }
+    }
 
     if (!result || !result.match) {
       for (const [provider, socialEngine] of Object.entries(this.socialEngines)) {
@@ -310,8 +336,10 @@ class PrivacyFilterEngine {
       return { blocked: false };
     }
 
-    const category = matchedSocialProvider ? 'trackers' : classifyBlockedDomain(hostname, this.customHosts);
-    if (category === 'ads' && policy.adsBlocking === false) return { blocked: false };
+    const category = matchedYouTube
+      ? 'ads'
+      : (matchedSocialProvider ? 'trackers' : classifyBlockedDomain(hostname, this.customHosts));
+    if (category === 'ads' && policy.adsBlocking === false && !matchedYouTube) return { blocked: false };
     if (category === 'trackers' && policy.trackersBlocking === false && !matchedSocialProvider) return { blocked: false };
 
     return {
@@ -363,6 +391,14 @@ class PrivacyFilterEngine {
       }
       const cookieResult = this.cookieEngine.getCosmeticsFilters(cosmeticQuery);
       if (cookieResult.styles) parts.push(cookieResult.styles);
+    }
+
+    if (policy.youtubeAdBlocking && this.youtubeEngine && isYouTubeHostOrUrl(url)) {
+      if (isInitialBootstrap && this.youtubeGenericCss) {
+        parts.push(this.youtubeGenericCss);
+      }
+      const ytResult = this.youtubeEngine.getCosmeticsFilters(cosmeticQuery);
+      if (ytResult.styles) parts.push(ytResult.styles);
     }
 
     return {

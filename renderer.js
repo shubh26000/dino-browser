@@ -2132,8 +2132,9 @@ function renderSettingsPage() {
   addSetting('DNS provider', 'Used when Secure DNS mode is Automatic or Secure.', dnsProviderSelect);
   toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks GitHub Releases at startup and every 6 hours.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
-  addUnavailableSetting('Site permissions and certificates', 'Camera, microphone, notifications, geolocation, MIDI, and clipboard stay denied by default; per-site grant prompts are not implemented.');
-  addUnavailableSetting('Local malware protection', 'URLhaus local host blocking is planned in the next privacy milestone. Safe Browsing URLs are never sent to Google.');
+  addUnavailableSetting('Site permissions and certificates', 'Camera, microphone, notifications, geolocation, MIDI, and clipboard stay denied quietly by default; denied permissions appear in the Shields menu.');
+  toggleSetting('malwareProtection', 'Local malware protection (offline URLhaus)', library.settings.malwareProtection !== false, 'Checks hostnames locally against bundled CC0 URLhaus starter rules (and optional downloaded feed). Safe Browsing URLs are never sent to Google.');
+  toggleSetting('blockAutoplay', 'Block automatic media playback', library.settings.blockAutoplay !== false, 'Requires a user gesture before audio or video plays automatically (applies to newly opened tabs).');
 
   section('search-engine', 'Search engine', 'Choose the engine used for searches from the address bar and start page.');
   const searchEngine = makeSelect(
@@ -2353,6 +2354,22 @@ function renderShieldsSettingsPage() {
     Boolean(library.settings.blockScripts),
     'Block scripts globally',
     (blockScripts) => run(window.browser.updateSettings({ blockScripts })),
+  ));
+  const fingerprintSelect = makeSelect(
+    [
+      ['standard', 'Standard (partial JS randomization)'],
+      ['strict', 'Strict (aggressive JS randomization)'],
+      ['off', 'Off'],
+    ],
+    library.settings.fingerprintProtection || 'standard',
+    (fingerprintProtection) => run(window.browser.updateSettings({ fingerprintProtection })),
+    'Fingerprinting protection level',
+  );
+  addSetting('Fingerprinting protection (farbling)', 'Deterministic per-site/session randomization for Canvas, WebGL, Audio, and hardware APIs. Partial JS-level protection; not Tor anonymity.', fingerprintSelect);
+  addSetting('YouTube ad blocking', 'Best-effort network, cosmetic, and player JSON/playback ad mitigation on YouTube (ON by default in Standard mode; sites change).', makeToggle(
+    library.settings.youtubeAdBlocking !== false,
+    'Block ads on YouTube',
+    (youtubeAdBlocking) => run(window.browser.updateSettings({ youtubeAdBlocking })),
   ));
 
   internalPage.append(makePageHeading('Social widgets and login embeds', 'Third-party social SDKs and widgets are blocked unless allowed here or per site.'));
@@ -3000,6 +3017,14 @@ function renderErrorPage(error) {
     fallback.textContent = 'Open over HTTP (not secure)';
     fallback.addEventListener('click', () => run(window.browser.openHttpFallback()));
     page.append(fallback);
+  }
+  if (error?.canBypassMalware) {
+    const bypass = document.createElement('button');
+    bypass.className = 'danger-button malware-bypass';
+    bypass.type = 'button';
+    bypass.textContent = 'Proceed anyway (not recommended)';
+    bypass.addEventListener('click', () => run(window.browser.bypassMalwareHost()));
+    page.append(bypass);
   }
   internalPage.append(page);
 }

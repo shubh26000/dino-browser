@@ -1,11 +1,426 @@
-/* global window, document, location, MutationObserver, Navigator */
+/* global window, document, location, MutationObserver, Navigator, HTMLCanvasElement, CanvasRenderingContext2D, WebGLRenderingContext, WebGL2RenderingContext, AudioBuffer, AnalyserNode, Screen, Response, CustomEvent */
 'use strict';
 
-const { contextBridge, ipcRenderer, webFrame } = require('electron');
+function installFarblingInPage(opts) {
+  if (!opts || opts.mode === 'off' || window.__dinoFarblingInstalled) return;
+  window.__dinoFarblingInstalled = true;
+
+  const seed = Number(opts.seed) >>> 0;
+  const strict = opts.mode === 'strict';
+  const magnitude = strict ? 2 : 1;
+
+  function hashByte(index) {
+    let x = (seed ^ (index * 2654435761)) >>> 0;
+    x ^= x >>> 16;
+    x = Math.imul(x, 0x85ebca6b) >>> 0;
+    x ^= x >>> 13;
+    return (x % (magnitude * 2 + 1)) - magnitude;
+  }
+
+  function perturbBuffer(data, stride = 4) {
+    if (!data || !data.length) return data;
+    const step = Math.max(4, Math.floor(data.length / 64));
+    for (let i = 0; i < data.length; i += step) {
+      if (stride === 4 && (i % 4) === 3) continue;
+      const delta = hashByte(i + data.length);
+      const next = data[i] + delta;
+      data[i] = Math.max(0, Math.min(255, next));
+    }
+    return data;
+  }
+
+  try {
+    if (typeof CanvasRenderingContext2D === 'function') {
+      const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+      CanvasRenderingContext2D.prototype.getImageData = function dinoGetImageData(sx, sy, sw, sh, settings) {
+        const imageData = origGetImageData.call(this, sx, sy, sw, sh, settings);
+        if (imageData && imageData.data) {
+          perturbBuffer(imageData.data, 4);
+        }
+        return imageData;
+      };
+
+      if (strict) {
+        const origMeasureText = CanvasRenderingContext2D.prototype.measureText;
+        const widthJitter = ((seed % 7) - 3) * 0.01;
+        CanvasRenderingContext2D.prototype.measureText = function dinoMeasureText(text) {
+          const metrics = origMeasureText.call(this, text);
+          try {
+            const baseWidth = metrics.width;
+            return new Proxy(metrics, {
+              get(target, prop) {
+                if (prop === 'width') return baseWidth + widthJitter;
+                const val = Reflect.get(target, prop, target);
+                return typeof val === 'function' ? val.bind(target) : val;
+              },
+            });
+          } catch {
+            return metrics;
+          }
+        };
+      }
+    }
+
+    if (typeof HTMLCanvasElement === 'function') {
+      const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+      const origToBlob = HTMLCanvasElement.prototype.toBlob;
+
+      const cloneAndFarbleCanvas = (source) => {
+        if (!source || !source.width || !source.height) return source;
+        const clone = document.createElement('canvas');
+        clone.width = source.width;
+        clone.height = source.height;
+        const ctx = clone.getContext('2d');
+        if (!ctx) return source;
+        ctx.drawImage(source, 0, 0);
+        const origGet = CanvasRenderingContext2D.prototype.getImageData;
+        const img = origGet.call(ctx, 0, 0, clone.width, clone.height);
+        perturbBuffer(img.data, 4);
+        ctx.putImageData(img, 0, 0);
+        return clone;
+      };
+
+      HTMLCanvasElement.prototype.toDataURL = function dinoToDataURL(type, quality) {
+        try {
+          if (this.getContext('2d', { willReadFrequently: true })) {
+            const copy = cloneAndFarbleCanvas(this);
+            return origToDataURL.call(copy, type, quality);
+          }
+        } catch {
+          // Fall back if canvas is WebGL/tainted.
+        }
+        return origToDataURL.call(this, type, quality);
+      };
+
+      HTMLCanvasElement.prototype.toBlob = function dinoToBlob(callback, type, quality) {
+        try {
+          if (this.getContext('2d', { willReadFrequently: true })) {
+            const copy = cloneAndFarbleCanvas(this);
+            return origToBlob.call(copy, callback, type, quality);
+          }
+        } catch {
+          // Fall back if canvas is WebGL/tainted.
+        }
+        return origToBlob.call(this, callback, type, quality);
+      };
+    }
+
+    for (const Ctor of [
+      typeof WebGLRenderingContext === 'function' ? WebGLRenderingContext : null,
+      typeof WebGL2RenderingContext === 'function' ? WebGL2RenderingContext : null,
+    ]) {
+      if (!Ctor) continue;
+      const origGetParameter = Ctor.prototype.getParameter;
+      Ctor.prototype.getParameter = function dinoWebGLGetParameter(pname) {
+        if (strict) {
+          if (pname === 0x9245) return 'Google Inc.';
+          if (pname === 0x9246) return 'ANGLE (Generic WebGL Renderer)';
+        }
+        return origGetParameter.call(this, pname);
+      };
+
+      const origReadPixels = Ctor.prototype.readPixels;
+      Ctor.prototype.readPixels = function dinoReadPixels(x, y, width, height, format, type, pixels, dstOffset) {
+        const res = origReadPixels.call(this, x, y, width, height, format, type, pixels, dstOffset);
+        if (pixels && typeof pixels.length === 'number' && pixels.length >= 4 && pixels instanceof Uint8Array) {
+          perturbBuffer(pixels, 4);
+        }
+        return res;
+      };
+    }
+
+    if (typeof AudioBuffer === 'function') {
+      const origGetChannelData = AudioBuffer.prototype.getChannelData;
+      AudioBuffer.prototype.getChannelData = function dinoGetChannelData(channel) {
+        const arr = origGetChannelData.call(this, channel);
+        if (arr && arr.length > 0) {
+          const step = Math.max(1, Math.floor(arr.length / 32));
+          for (let i = 0; i < arr.length; i += step) {
+            arr[i] += hashByte(i + channel) * 1e-7;
+          }
+        }
+        return arr;
+      };
+    }
+
+    if (typeof AnalyserNode === 'function') {
+      const origFloat = AnalyserNode.prototype.getFloatFrequencyData;
+      AnalyserNode.prototype.getFloatFrequencyData = function dinoFloatFreq(array) {
+        origFloat.call(this, array);
+        if (array && array.length > 0) {
+          const step = Math.max(1, Math.floor(array.length / 16));
+          for (let i = 0; i < array.length; i += step) {
+            if (Number.isFinite(array[i])) array[i] += hashByte(i) * 1e-4;
+          }
+        }
+      };
+      const origByte = AnalyserNode.prototype.getByteFrequencyData;
+      AnalyserNode.prototype.getByteFrequencyData = function dinoByteFreq(array) {
+        origByte.call(this, array);
+        if (array && array.length > 0) perturbBuffer(array, 1);
+      };
+    }
+
+    if (typeof Navigator === 'function') {
+      const origHw = Object.getOwnPropertyDescriptor(Navigator.prototype, 'hardwareConcurrency')?.get;
+      Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', {
+        configurable: true,
+        get() {
+          const real = origHw ? Number(origHw.call(this)) : 4;
+          if (strict) return 4;
+          return real <= 4 ? 4 : 8;
+        },
+      });
+      if ('deviceMemory' in Navigator.prototype) {
+        const origMem = Object.getOwnPropertyDescriptor(Navigator.prototype, 'deviceMemory')?.get;
+        Object.defineProperty(Navigator.prototype, 'deviceMemory', {
+          configurable: true,
+          get() {
+            const real = origMem ? Number(origMem.call(this)) : 4;
+            return strict ? 4 : Math.min(8, Math.max(4, real || 4));
+          },
+        });
+      }
+      if (strict) {
+        const emptyList = Object.freeze({
+          length: 0,
+          item: () => null,
+          namedItem: () => null,
+          [Symbol.iterator]: function* emptyIter() {},
+        });
+        Object.defineProperty(Navigator.prototype, 'plugins', {
+          configurable: true,
+          get: () => emptyList,
+        });
+        Object.defineProperty(Navigator.prototype, 'mimeTypes', {
+          configurable: true,
+          get: () => emptyList,
+        });
+      }
+    }
+
+    if (strict && typeof Screen === 'function') {
+      for (const prop of ['width', 'height', 'availWidth', 'availHeight']) {
+        const desc = Object.getOwnPropertyDescriptor(Screen.prototype, prop);
+        if (desc && typeof desc.get === 'function') {
+          const origGet = desc.get;
+          Object.defineProperty(Screen.prototype, prop, {
+            configurable: true,
+            get() {
+              const val = Number(origGet.call(this));
+              return Number.isFinite(val) ? Math.floor(val / 16) * 16 : val;
+            },
+          });
+        }
+      }
+    }
+  } catch {
+    // Non-fatal in locked-down sandboxes.
+  }
+}
+
+function installYouTubeShieldsInPage() {
+  if (window.__dinoYtShieldsInstalled) return;
+  window.__dinoYtShieldsInstalled = true;
+
+  const stats = {
+    prunedObjects: 0,
+    skippedAds: 0,
+    acceleratedAds: 0,
+    hiddenOverlays: 0,
+    lastAdDetectedAt: null,
+  };
+  window.__dinoYtShieldsStats = stats;
+
+  const adKeys = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams'];
+
+  function notifyStat(kind) {
+    stats[kind] = (stats[kind] || 0) + 1;
+    try {
+      window.dispatchEvent(new CustomEvent('dino-yt-shields-stat', { detail: { kind, count: stats[kind] } }));
+    } catch {
+      // Ignore event dispatch failures.
+    }
+  }
+
+  function pruneObject(target, depth = 0) {
+    if (!target || typeof target !== 'object' || depth > 5) return false;
+    let changed = false;
+
+    if (Array.isArray(target)) {
+      for (let i = target.length - 1; i >= 0; i -= 1) {
+        const item = target[i];
+        if (item && typeof item === 'object' && ('adSlotRenderer' in item || 'promotedSparklesWebRenderer' in item || 'displayAdRenderer' in item)) {
+          target.splice(i, 1);
+          changed = true;
+        } else if (pruneObject(item, depth + 1)) {
+          changed = true;
+        }
+      }
+      return changed;
+    }
+
+    for (const key of adKeys) {
+      if (Object.prototype.hasOwnProperty.call(target, key)) {
+        const val = target[key];
+        if ((Array.isArray(val) && val.length > 0) || (!Array.isArray(val) && val)) {
+          changed = true;
+        }
+        if (Array.isArray(val)) target[key] = [];
+        else delete target[key];
+      }
+    }
+
+    for (const nestedKey of ['playerResponse', 'response', 'contents', 'twoColumnWatchNextResults', 'richGridRenderer']) {
+      if (Object.prototype.hasOwnProperty.call(target, nestedKey) && target[nestedKey] && typeof target[nestedKey] === 'object') {
+        if (pruneObject(target[nestedKey], depth + 1)) changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function trapGlobalProperty(propName) {
+    try {
+      let currentVal;
+      const existing = Object.getOwnPropertyDescriptor(window, propName);
+      if (existing && !existing.configurable) return;
+      if (existing && 'value' in existing && existing.value) {
+        currentVal = existing.value;
+        if (pruneObject(currentVal)) notifyStat('prunedObjects');
+      }
+      Object.defineProperty(window, propName, {
+        configurable: true,
+        get() { return currentVal; },
+        set(next) {
+          if (next && typeof next === 'object' && pruneObject(next)) {
+            notifyStat('prunedObjects');
+          }
+          currentVal = next;
+        },
+      });
+    } catch {
+      // Property trap fallback if locked down.
+    }
+  }
+
+  trapGlobalProperty('ytInitialPlayerResponse');
+  trapGlobalProperty('ytInitialData');
+
+  const nativeJsonParse = JSON.parse;
+  JSON.parse = function dinoPatchedJsonParse(text, reviver) {
+    const parsed = nativeJsonParse.call(this, text, reviver);
+    if (
+      parsed
+      && typeof parsed === 'object'
+      && ('adPlacements' in parsed || 'playerAds' in parsed || 'adSlots' in parsed || 'playerResponse' in parsed)
+    ) {
+      if (pruneObject(parsed)) notifyStat('prunedObjects');
+    }
+    return parsed;
+  };
+
+  if (typeof Response === 'function' && Response.prototype && typeof Response.prototype.json === 'function') {
+    const nativeResponseJson = Response.prototype.json;
+    Response.prototype.json = async function dinoPatchedResponseJson() {
+      const data = await nativeResponseJson.call(this);
+      if (
+        data
+        && typeof data === 'object'
+        && ('adPlacements' in data || 'playerAds' in data || 'adSlots' in data || 'playerResponse' in data)
+      ) {
+        if (pruneObject(data)) notifyStat('prunedObjects');
+      }
+      return data;
+    };
+  }
+
+  let savedMutedState = null;
+  let handlingAd = false;
+
+  function checkAndSkipPlayerAds() {
+    const player = document.querySelector('.html5-video-player');
+    const video = player ? player.querySelector('video') : document.querySelector('video.html5-main-video');
+    const adShowing = Boolean(player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')));
+
+    const skipBtn = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button');
+    if (skipBtn && typeof skipBtn.click === 'function') {
+      skipBtn.click();
+      notifyStat('skippedAds');
+    }
+
+    const overlays = document.querySelectorAll('ytd-enforcement-message-view-model, .ytp-ad-overlay-container');
+    for (const overlay of overlays) {
+      if (overlay.style.display !== 'none') {
+        overlay.style.setProperty('display', 'none', 'important');
+        notifyStat('hiddenOverlays');
+      }
+    }
+
+    if (adShowing && video) {
+      stats.lastAdDetectedAt = Date.now();
+      if (!handlingAd) {
+        savedMutedState = video.muted;
+        handlingAd = true;
+      }
+      video.muted = true;
+      if (Number.isFinite(video.duration) && video.duration > 0.2 && video.currentTime < video.duration - 0.1) {
+        video.currentTime = Math.max(0, video.duration - 0.05);
+        notifyStat('acceleratedAds');
+      } else if (video.playbackRate < 16) {
+        try {
+          video.playbackRate = 16;
+          notifyStat('acceleratedAds');
+        } catch {
+          // Ignore unsupported playbackRate.
+        }
+      }
+    } else if (handlingAd && video) {
+      handlingAd = false;
+      if (savedMutedState !== null) {
+        video.muted = savedMutedState;
+        savedMutedState = null;
+      }
+      if (video.playbackRate !== 1) {
+        try {
+          video.playbackRate = 1;
+        } catch {
+          // Ignore.
+        }
+      }
+    }
+  }
+
+  function startObserver() {
+    const root = document.documentElement || document.body;
+    if (!root || typeof MutationObserver !== 'function') return;
+    checkAndSkipPlayerAds();
+    const observer = new MutationObserver(checkAndSkipPlayerAds);
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    window.addEventListener('yt-navigate-finish', () => {
+      if (window.ytInitialPlayerResponse && pruneObject(window.ytInitialPlayerResponse)) notifyStat('prunedObjects');
+      if (window.ytInitialData && pruneObject(window.ytInitialData)) notifyStat('prunedObjects');
+      checkAndSkipPlayerAds();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', startObserver, { once: true });
+  } else {
+    startObserver();
+  }
+}
 
 (function bootstrapPrivacyFrame() {
-  const url = typeof location === 'object' ? location.href : '';
+  if (typeof window !== 'object' || typeof location !== 'object') return;
+  const url = location.href || '';
   if (!/^https?:/i.test(url)) return;
+
+  const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
   let config = null;
   try {
@@ -46,7 +461,7 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
               });
             }
           } catch {
-            // Keep existing prototype intact if frozen by another script.
+            // Keep existing prototype intact.
           }
         },
         args: [{
@@ -58,6 +473,38 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
       });
     } catch {
       // Ignore main-world execution failures in restricted contexts.
+    }
+  }
+
+  if (config.fingerprintProtection && config.fingerprintProtection !== 'off') {
+    try {
+      contextBridge.executeInMainWorld({
+        func: installFarblingInPage,
+        args: [{
+          mode: config.fingerprintProtection,
+          seed: config.fingerprintSeed >>> 0,
+        }],
+      });
+    } catch {
+      // Ignore farbling injection failure in restricted frames.
+    }
+  }
+
+  if (config.youtubeAdBlocking) {
+    try {
+      contextBridge.executeInMainWorld({
+        func: installYouTubeShieldsInPage,
+        args: [],
+      });
+      window.addEventListener('dino-yt-shields-stat', (event) => {
+        try {
+          ipcRenderer.send('privacy:youtube-stat', event?.detail || {});
+        } catch {
+          // Ignore non-critical telemetry relay errors.
+        }
+      });
+    } catch {
+      // Ignore YouTube scriptlet failure in restricted frames.
     }
   }
 
@@ -168,3 +615,10 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
     void applyCosmetics();
   }
 })();
+
+if (typeof module === 'object' && module.exports) {
+  module.exports = {
+    installFarblingInPage,
+    installYouTubeShieldsInPage,
+  };
+}

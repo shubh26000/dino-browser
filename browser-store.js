@@ -7,6 +7,7 @@ const {
   COOKIE_POLICIES,
   DNS_MODES,
   DNS_PROVIDERS,
+  FINGERPRINT_MODES,
   PRIVACY_SCHEMA_VERSION,
   REFERRER_POLICIES,
   SHIELDS_MODES,
@@ -67,6 +68,9 @@ function defaultState() {
       allowTwitterEmbeds: false,
       allowLinkedinEmbeds: false,
       youtubeAdBlocking: true,
+      fingerprintProtection: 'standard',
+      malwareProtection: true,
+      blockAutoplay: true,
       listUpdatesEnabled: false,
       enabledOptionalLists: [],
       customFilterLists: [],
@@ -563,6 +567,8 @@ class BrowserStore {
         next.httpsMode = value;
       } else if (key === 'referrerPolicy' && REFERRER_POLICIES.has(value)) {
         next.referrerPolicy = value;
+      } else if (key === 'fingerprintProtection' && FINGERPRINT_MODES.has(value)) {
+        next.fingerprintProtection = value;
       } else if (key === 'blockCookieBanners' && (value === null || typeof value === 'boolean')) {
         next.blockCookieBanners = value;
       } else if ([
@@ -577,6 +583,8 @@ class BrowserStore {
         'allowTwitterEmbeds',
         'allowLinkedinEmbeds',
         'youtubeAdBlocking',
+        'malwareProtection',
+        'blockAutoplay',
         'listUpdatesEnabled',
       ].includes(key) && typeof value === 'boolean') {
         next[key] = value;
@@ -841,6 +849,11 @@ function parseState(text) {
   const allowTwitterEmbeds = saved.settings.allowTwitterEmbeds ?? false;
   const allowLinkedinEmbeds = saved.settings.allowLinkedinEmbeds ?? false;
   const youtubeAdBlocking = saved.settings.youtubeAdBlocking ?? true;
+  const fingerprintProtection = FINGERPRINT_MODES.has(saved.settings.fingerprintProtection)
+    ? saved.settings.fingerprintProtection
+    : 'standard';
+  const malwareProtection = saved.settings.malwareProtection ?? true;
+  const blockAutoplay = saved.settings.blockAutoplay ?? true;
   const listUpdatesEnabled = saved.settings.listUpdatesEnabled ?? false;
   const enabledOptionalLists = Array.isArray(saved.settings.enabledOptionalLists)
     ? [...new Set(saved.settings.enabledOptionalLists.filter((v) => typeof v === 'string'))]
@@ -902,6 +915,8 @@ function parseState(text) {
     || typeof allowTwitterEmbeds !== 'boolean'
     || typeof allowLinkedinEmbeds !== 'boolean'
     || typeof youtubeAdBlocking !== 'boolean'
+    || typeof malwareProtection !== 'boolean'
+    || typeof blockAutoplay !== 'boolean'
     || typeof listUpdatesEnabled !== 'boolean'
     || !isValidHttpsDnsTemplate(customDnsTemplate)
     || typeof httpsFirst !== 'boolean'
@@ -1010,6 +1025,9 @@ function parseState(text) {
       allowTwitterEmbeds,
       allowLinkedinEmbeds,
       youtubeAdBlocking,
+      fingerprintProtection,
+      malwareProtection,
+      blockAutoplay,
       listUpdatesEnabled,
       enabledOptionalLists,
       customFilterLists,

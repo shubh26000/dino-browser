@@ -106,6 +106,8 @@ function runBeforeRequestSteps(details, context) {
   const {
     settings,
     filterEngine,
+    malwareGuard,
+    bypassedMalwareHosts,
     topLevelUrl,
     allowInsecureHttp,
     seenRedirectUrls,
@@ -113,7 +115,20 @@ function runBeforeRequestSteps(details, context) {
   } = context;
   const policy = getEffectiveSitePolicy(topLevelUrl, settings);
 
-  // 1. Malware / badware placeholder (P2 URLhaus hook)
+  // 1. Offline local malware / phishing host protection (URLhaus bundled + opt-in local cache)
+  if (malwareGuard && policy.malwareProtection !== false) {
+    const malware = malwareGuard.matchUrl(details.url, bypassedMalwareHosts);
+    if (malware.blocked) {
+      return {
+        action: 'block',
+        reason: 'malware',
+        category: 'custom',
+        domain: malware.domain,
+        url: details.url,
+        policy,
+      };
+    }
+  }
   // 2. Main-frame URL cleaning, bounce protection, De-AMP, and HTTPS-first upgrade
   if (details.resourceType === 'mainFrame' && ['http:', 'https:'].includes(protocol)) {
     if (policy.urlCleaning) {
@@ -290,6 +305,9 @@ function attachSessionPipeline(targetSession, deps) {
       const ctx = state.deps.getRequestContext(details);
       const outcome = runBeforeRequestSteps(details, ctx);
       if (outcome.action === 'block') {
+        if (outcome.reason === 'malware') {
+          state.deps.onMalwareBlocked?.(details, outcome, ctx);
+        }
         state.deps.onBlocked?.(details, outcome, ctx);
         finish({ cancel: true });
         return;

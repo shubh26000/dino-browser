@@ -5,6 +5,7 @@ const tldts = require('tldts');
 const PRIVACY_SCHEMA_VERSION = 2;
 const SHIELDS_MODES = new Set(['standard', 'aggressive', 'off']);
 const COOKIE_POLICIES = new Set(['block_third_party', 'block_all', 'allow']);
+const FINGERPRINT_MODES = new Set(['standard', 'strict', 'off']);
 const REFERRER_POLICIES = new Set(['trim_cross_origin', 'strict', 'default']);
 const WEBRTC_POLICIES = new Set([
   'default_public_interface_only',
@@ -93,6 +94,7 @@ function sanitizeSiteOverrides(rawOverrides) {
     const item = {};
     if (SHIELDS_MODES.has(override.mode)) item.mode = override.mode;
     if (COOKIE_POLICIES.has(override.cookiePolicy)) item.cookiePolicy = override.cookiePolicy;
+    if (FINGERPRINT_MODES.has(override.fingerprintProtection)) item.fingerprintProtection = override.fingerprintProtection;
     if (REFERRER_POLICIES.has(override.referrerPolicy)) item.referrerPolicy = override.referrerPolicy;
     for (const flag of [
       'adsBlocking',
@@ -112,6 +114,7 @@ function sanitizeSiteOverrides(rawOverrides) {
       'allowTwitterEmbeds',
       'allowLinkedinEmbeds',
       'youtubeAdBlocking',
+      'malwareProtection',
     ]) {
       if (typeof override[flag] === 'boolean') item[flag] = override[flag];
     }
@@ -168,6 +171,13 @@ function getEffectiveSitePolicy(topLevelUrl, settings = {}) {
     allowTwitterEmbeds: Boolean(override.allowTwitterEmbeds ?? settings.allowTwitterEmbeds),
     allowLinkedinEmbeds: Boolean(override.allowLinkedinEmbeds ?? settings.allowLinkedinEmbeds),
     youtubeAdBlocking: shieldsActive && (override.youtubeAdBlocking ?? settings.youtubeAdBlocking !== false),
+    fingerprintProtection: !shieldsActive
+      ? 'off'
+      : (override.fingerprintProtection
+        || (FINGERPRINT_MODES.has(settings.fingerprintProtection)
+          ? settings.fingerprintProtection
+          : (aggressive ? 'strict' : 'standard'))),
+    malwareProtection: override.malwareProtection ?? settings.malwareProtection !== false,
     webrtcPolicy: override.webrtcPolicy || (WEBRTC_POLICIES.has(settings.webrtcPolicy) ? settings.webrtcPolicy : 'default_public_interface_only'),
     alignLocaleHeaders: settings.alignLocaleHeaders !== false,
   };
@@ -177,6 +187,7 @@ module.exports = {
   COOKIE_POLICIES,
   DNS_MODES,
   DNS_PROVIDERS,
+  FINGERPRINT_MODES,
   PRIVACY_SCHEMA_VERSION,
   REFERRER_POLICIES,
   SHIELDS_MODES,

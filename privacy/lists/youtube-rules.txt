@@ -1,0 +1,31 @@
+! Dino Browser YouTube Ad & Promo Filter Rules (MIT In-house; active on YouTube when youtubeAdBlocking is enabled)
+! Network ad & telemetry endpoints
+||doubleclick.net^
+||googleads.g.doubleclick.net^
+||pagead2.googlesyndication.com^
+||adservice.google.com^
+||youtube.com/pagead/
+||www.youtube.com/pagead/
+||youtube.com/api/stats/ads
+||www.youtube.com/api/stats/ads
+||youtube.com/ptracking
+||www.youtube.com/ptracking
+||youtube.com/get_midroll_
+||www.youtube.com/get_midroll_
+||www.youtube.com/youtubei/v1/player/ad_break
+||youtube.com/youtubei/v1/player/ad_break
+! Cosmetic hiding for banner, companion, feed, and player overlay ads
+##ytd-ad-slot-renderer
+##ytd-banner-promo-renderer
+##ytd-statement-banner-renderer
+##ytd-in-feed-ad-layout-renderer
+##ytd-display-ad-renderer
+##ytd-promoted-sparkles-web-renderer
+##ytd-promoted-video-renderer
+##ytd-companion-slot-renderer
+###player-ads
+###masthead-ad
+##.ytp-ad-module
+##.ytp-ad-overlay-container
+##.ytp-ad-text-overlay
+##ytd-merch-shelf-renderer
