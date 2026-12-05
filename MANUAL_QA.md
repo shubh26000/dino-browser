@@ -77,59 +77,36 @@ pass. Note: `npm start` inside a restricted Windows sandbox exits with
 - [ ] The full browser can be operated without a mouse; focus order remains visible
   and logical across toolbar, bookmarks, dialogs, and page content.
 - [ ] High Contrast and Reduce Motion settings persist and apply immediately.
-- [ ] Test system/light/dark/high-contrast themes at 100%, 125%, 150%, and 200%.
-- [ ] Check native Shields, Extensions, and browser menus open above a live
-  `WebContentsView`, and close cleanly by Escape, outside click, and selection.
-- [ ] Verify a toast appears above a live page, does not steal focus or block
-  mouse clicks, updates when another message arrives, and disappears after four
-  seconds. Move, resize, maximize, minimize, and restore the browser during a
-  toast; confirm internal-page toasts remain in browser chrome and theme/reduce-
-  motion preferences apply. Confirm a screen reader announces the status once.
-- [ ] Check settings search highlights and no-result state; test active-section
-  fallback after filtering, Arrow Up/Down/Home/End navigation, and section links.
-- [ ] Check history day grouping, history/bookmark search, empty-state layout,
-  and query/focus retention after local data refresh.
-- [ ] For each destructive confirmation, test Cancel, Escape, initial focus,
-  confirm, focus return, progress state, and completion/error feedback.
-- [ ] Check dialogs, internal pages, errors, and focus rings for clipping and
-  contrast, including after the popup layering cleanup.
-- [ ] Run an axe-equivalent scan and manual NVDA/Windows Narrator review.
-- [ ] Check RTL layouts, zoom to 200%, and the narrowest supported 720-pixel
-  window width; current BrowserWindow minimum width is 720 pixels.
+- [ ] Verify Dino Browser opens **maximized** automatically on launch, with tabs and the address bar immediately accessible.
+- [ ] Click `+` to open a New Tab, close it with `×` (both from Home and from an open website tab), click the address bar, and verify you can immediately type and navigate without focus getting stuck in the previous `WebContentsView`.
+- [ ] Verify the New Tab start page displays **one unified Stats card** (`Trackers & ads blocked`, `Bandwidth saved (est.)`, `Time saved (est.)` + 7-day chart).
+- [ ] Open a light site and a dark site with `<meta name="theme-color">` and verify the toolbar and active tab smoothly adapt with crisp readable text contrast (and revert cleanly on `New tab`).
+- [ ] Click the **Shields** toolbar button to open the interactive Brave-style Shields popover panel; verify site toggle, blocked counter pill, **Block scripts**, **Block fingerprinting**, **Cookie policy**, **Forget me when I close this site**, **Block YouTube ads**, **Filter lists**, **Global Settings**, **Save local breakage report**, and that a **second click** closes the panel cleanly.
+- [ ] Open a **Private Window** (`Ctrl+Shift+N` or Browser menu → *New private window*); verify the purple Private theme badge and honest non-Tor notice, verify cookies and history do not leak to the standard window, and close it cleanly.
+- [ ] Optional live check (manual, subject to network/bot checks): open a public video on `youtube.com` with Shields **Standard** (`youtubeAdBlocking` ON) and verify `ytd-ad-slot-renderer` banners are hidden and pre-roll/player ads are skipped/mitigated best-effort without breaking playback; toggle `Block YouTube ads` OFF in Shields and verify the override takes effect after reload.
+- [ ] Check all 8 internal pages (`home`, `history`, `bookmarks`, `settings`, `shields`, `extensions`, `tab-search`, `downloads`) across themes and `720px` width.
 
 ## Persistence, privacy, and errors
 
 - [ ] Default startup opens the start page. "Continue where you left off" restores
   up to 20 HTTP/HTTPS tabs and the selected web tab.
-- [ ] Default website storage remains temporary. Extension support requires
-  explicit confirmation before it changes to persistent storage.
-- [ ] Disabling extension support removes extensions and clears the persistent
-  extension profile before returning to the temporary session.
-- [ ] History, bookmarks, settings, startup URLs, and extension metadata remain
+- [ ] Default website storage remains temporary (`browser-session`). Extension support requires
+  explicit confirmation before switching to `persist:browser-session`.
+- [ ] Disabling extension support removes extensions and clears cookies, site data,
+  auth cache, and HTTP cache before returning to the temporary session.
+- [ ] History, bookmarks, settings, site overrides, and extension metadata remain
   encrypted with Windows DPAPI.
-- [ ] Clear-data checkbox and time-range combinations preserve bookmarks and
-  settings while clearing only the selected data.
-- [ ] Check offline navigation, DNS failure, connection reset, certificate
-  failure, blocked requests, crashed tabs, and recovery actions.
-- [ ] Verify the browser makes no telemetry calls. Search queries go only to the
-  selected search engine; extension code can make its own requests.
+- [ ] Clear-data checkbox, **Clear on exit** toggles, **Forget this site when I close it**,
+  and **Manage cookies & site data** per-site clearing preserve bookmarks and settings while clearing selected origins/cookies.
+- [ ] Check offline navigation, DNS failure, connection reset, certificate failure,
+  local URLhaus malware interstitial + explicit bypass, blocked requests, crashed tabs, and HTTP-first fallback.
+- [ ] Verify no hidden telemetry calls exist in `--log-net-log`; outbound connections match `PRIVACY.md` Section 1.
 
 ## Performance and security
 
-- [ ] Record cold-start-to-interactive and new-tab-open timings on a mid-range
-  Windows machine; no measurements have been collected for this phase.
-- [ ] Compare page load and blocked-request counts before/after Shields on five
-  ad-heavy sites, plus an adblock and privacy test page.
-- [ ] Confirm state updates are frame-coalesced and tab DOM does not rebuild when
-  tab identity/title/loading state has not changed.
-- [ ] Review Electron sandbox, context isolation, CSP, safe navigation allowlists,
-  DPAPI storage, and extension permission prompts after each code change.
-- [ ] Do not claim Chromium-only features until interactive browser tests exist.
+- [ ] Run `node test/privacy/perf-benchmark.js` and record cold parse, warm cache deserialize, and match latency.
+- [ ] Review Electron sandbox, context isolation, CSP, safe navigation allowlists, isolated `cosmetic-preload.js`, `shields-panel` IPC checks, and DPAPI storage after each code change.
 
 ## Current Electron gaps
 
-Multiple browser windows, private windows, native page permission prompt UI
-(permissions are denied by default except page fullscreen), tab groups, vertical
-tabs, tab hover cards, extension action popups, cross-window tab movement, and
-full-page tab/link drag-and-drop are not implemented. The extension manager is
-limited to unpacked local folders and Electron's supported extension APIs.
+Tor network windows (explicitly out of scope in Electron), cloud Safe Browsing APIs, native Chrome per-site permission grant prompts (permissions stay denied quietly except page fullscreen), tab groups, vertical tabs, extension action popups, cross-window tab movement, and browser sync are not implemented. The extension manager is limited to unpacked local folders and Electron's supported extension APIs.

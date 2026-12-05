@@ -72,6 +72,9 @@ function defaultState() {
       fingerprintProtection: 'standard',
       malwareProtection: true,
       blockAutoplay: true,
+      clearHistoryOnExit: false,
+      clearCookiesOnExit: false,
+      clearCacheOnExit: false,
       listUpdatesEnabled: false,
       enabledOptionalLists: [],
       customFilterLists: [],
@@ -586,6 +589,9 @@ class BrowserStore {
         'youtubeAdBlocking',
         'malwareProtection',
         'blockAutoplay',
+        'clearHistoryOnExit',
+        'clearCookiesOnExit',
+        'clearCacheOnExit',
         'listUpdatesEnabled',
       ].includes(key) && typeof value === 'boolean') {
         next[key] = value;
@@ -859,6 +865,9 @@ function parseState(text) {
     : 'standard';
   const malwareProtection = saved.settings.malwareProtection ?? true;
   const blockAutoplay = saved.settings.blockAutoplay ?? true;
+  const clearHistoryOnExit = saved.settings.clearHistoryOnExit ?? false;
+  const clearCookiesOnExit = saved.settings.clearCookiesOnExit ?? false;
+  const clearCacheOnExit = saved.settings.clearCacheOnExit ?? false;
   const listUpdatesEnabled = saved.settings.listUpdatesEnabled ?? false;
   const enabledOptionalLists = Array.isArray(saved.settings.enabledOptionalLists)
     ? [...new Set(saved.settings.enabledOptionalLists.filter((v) => typeof v === 'string'))]
@@ -922,6 +931,9 @@ function parseState(text) {
     || typeof youtubeAdBlocking !== 'boolean'
     || typeof malwareProtection !== 'boolean'
     || typeof blockAutoplay !== 'boolean'
+    || typeof clearHistoryOnExit !== 'boolean'
+    || typeof clearCookiesOnExit !== 'boolean'
+    || typeof clearCacheOnExit !== 'boolean'
     || typeof listUpdatesEnabled !== 'boolean'
     || !isValidHttpsDnsTemplate(customDnsTemplate)
     || typeof httpsFirst !== 'boolean'
@@ -1035,6 +1047,9 @@ function parseState(text) {
       fingerprintProtection,
       malwareProtection,
       blockAutoplay,
+      clearHistoryOnExit,
+      clearCookiesOnExit,
+      clearCacheOnExit,
       listUpdatesEnabled,
       enabledOptionalLists,
       customFilterLists,

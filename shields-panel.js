@@ -313,6 +313,22 @@ function renderPanel(data) {
 
   root.append(advBody);
 
+  if (site) {
+    const breakageRow = document.createElement('div');
+    breakageRow.className = 'sp-toggle-row';
+    const reportBtn = document.createElement('button');
+    reportBtn.type = 'button';
+    reportBtn.className = 'sp-details-toggle';
+    reportBtn.dataset.spTest = 'sp-report-breakage';
+    reportBtn.textContent = 'Site broken? Save local report & turn Shields off';
+    reportBtn.addEventListener('click', async () => {
+      await window.shieldsPanel.reportBreakage(site.url, 'layout', 'User toggled Shields off via panel');
+      await window.shieldsPanel.setSiteShields(false);
+    });
+    breakageRow.append(reportBtn);
+    root.append(breakageRow);
+  }
+
   const footer = document.createElement('footer');
   footer.className = 'sp-footer';
   const listsBtn = document.createElement('button');

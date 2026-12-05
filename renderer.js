@@ -82,6 +82,7 @@ newTabButton.title = 'New tab';
 newTabButton.addEventListener('click', () => run(window.browser.newTab()));
 
 let browserState = { tabs: [], recentlyClosedTabs: [], activeTabId: null, internalPage: null };
+let isPrivateWindow = false;
 let renderedTabIds = new Set();
 let renderedTabsSignature = '';
 const loadingTimers = new Map();
@@ -510,6 +511,16 @@ function renderHomePage() {
   root.className = 'start-page';
   internalPage.append(root);
   renderStartPageContent(true);
+  if (isPrivateWindow && !root.querySelector('.private-home-notice')) {
+    const notice = document.createElement('section');
+    notice.className = 'private-home-notice';
+    const title = document.createElement('strong');
+    title.textContent = 'Private Window';
+    const body = document.createElement('p');
+    body.textContent = 'Pages you browse in this window are not saved to History, and cookies/site data stay in memory until this window closes. This is not a Tor window and does not hide your IP address from websites or your ISP.';
+    notice.append(title, body);
+    root.append(notice);
+  }
   renderCustomizeDrawer();
 }
 
@@ -2149,8 +2160,69 @@ function renderSettingsPage() {
     'Secure DNS provider',
   );
   addSetting('DNS provider', 'Used when Secure DNS mode is Automatic or Secure.', dnsProviderSelect);
+function openSiteDataDialog() {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'shortcut-dialog clear-data-dialog';
+  const body = document.createElement('div');
+  const heading = document.createElement('h2');
+  heading.textContent = 'Cookies and site data';
+  const summary = document.createElement('p');
+  summary.textContent = 'Active origins and cookies held in your current browser session.';
+  const list = document.createElement('div');
+  list.className = 'entry-list site-data-list';
+  list.textContent = 'Loading stored site data…';
+  const actions = document.createElement('div');
+  actions.className = 'shortcut-dialog-actions';
+  const close = document.createElement('button');
+  close.className = 'primary-button';
+  close.type = 'button';
+  close.textContent = 'Done';
+  close.addEventListener('click', () => dialog.close());
+  actions.append(close);
+  body.append(heading, summary, list, actions);
+  dialog.append(body);
+  document.body.append(dialog);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+
+  const loadRows = () => {
+    void window.browser.listSiteData().then((entries) => {
+      list.replaceChildren();
+      if (!entries || !entries.length) {
+        list.append(makeEmptyState('No cookies or tracked site origins stored in this session.'));
+        return;
+      }
+      for (const entry of entries) {
+        const row = document.createElement('article');
+        row.className = 'entry-row shields-exception-row';
+        const info = document.createElement('span');
+        info.textContent = `${entry.siteKey} · ${entry.cookieCount} cookie(s)`;
+        const clr = document.createElement('button');
+        clr.type = 'button';
+        clr.className = 'secondary-button';
+        clr.textContent = 'Clear';
+        clr.addEventListener('click', () => {
+          void window.browser.clearSiteData(entry.siteKey).then(() => {
+            showToast(`Cleared cookies and storage for ${entry.siteKey}`);
+            loadRows();
+          });
+        });
+        row.append(info, clr);
+        list.append(row);
+      }
+    }).catch(() => {
+      list.textContent = 'Unable to inspect site data.';
+    });
+  };
+  loadRows();
+  dialog.showModal();
+}
+
   toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks GitHub Releases at startup and every 6 hours.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
+  buttonSetting('Manage cookies and site data', 'Inspect stored cookies by site and clear individual domains.', 'Manage site data…', () => openSiteDataDialog());
+  toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Clears local visit history automatically when Dino Browser closes.');
+  toggleSetting('clearCookiesOnExit', 'Clear cookies and site data on exit', Boolean(library.settings.clearCookiesOnExit), 'Clears session cookies and site storage on exit (useful when extensions enable persistence).');
+  toggleSetting('clearCacheOnExit', 'Clear cached files on exit', Boolean(library.settings.clearCacheOnExit), 'Removes HTTP cache files when Dino Browser closes.');
   addUnavailableSetting('Site permissions and certificates', 'Camera, microphone, notifications, geolocation, MIDI, and clipboard stay denied quietly by default; denied permissions appear in the Shields menu.');
   toggleSetting('malwareProtection', 'Local malware protection (offline URLhaus)', library.settings.malwareProtection !== false, 'Checks hostnames locally against bundled CC0 URLhaus starter rules (and optional downloaded feed). Safe Browsing URLs are never sent to Google.');
   toggleSetting('blockAutoplay', 'Block automatic media playback', library.settings.blockAutoplay !== false, 'Requires a user gesture before audio or video plays automatically (applies to newly opened tabs).');
@@ -2163,7 +2235,7 @@ function renderSettingsPage() {
   );
   searchEngine.dataset.settingKey = 'searchEngine';
   addSetting('Default search engine', 'Used when you enter words instead of a website address.', searchEngine);
-  addUnavailableSetting('Search suggestions and private search', 'Suggestions are not fetched; private windows and separate private search settings are not implemented.');
+  addUnavailableSetting('Search suggestions and Tor windows', 'Search suggestions are not fetched. Private Windows (Ctrl+Shift+N) keep history and cookies temporary in memory, while Tor network routing is out of scope for Electron.');
 
   section('extensions', 'Extensions', 'Manage experimental local unpacked extensions.');
   buttonSetting('Extensions manager', 'Load unpacked folders and review extension permissions. Electron supports only a subset of Chrome extension APIs.', 'Manage extensions', () => run(window.browser.openInternal('extensions')));
@@ -2602,6 +2674,50 @@ function renderShieldsSettingsPage() {
       }).then(() => showToast('Shields settings reset.'))),
     });
   });
+  internalPage.append(makePageHeading('Local breakage reports', 'Saved locally when you report a broken site from Shields. Never sent anywhere over the network.'));
+  const breakageList = document.createElement('section');
+  breakageList.className = 'entry-list';
+  const breakageActions = document.createElement('div');
+  breakageActions.className = 'download-folder-controls';
+  const copyBreakage = document.createElement('button');
+  copyBreakage.className = 'secondary-button';
+  copyBreakage.type = 'button';
+  copyBreakage.textContent = 'Copy reports JSON';
+  const clearBreakage = document.createElement('button');
+  clearBreakage.className = 'secondary-button';
+  clearBreakage.type = 'button';
+  clearBreakage.textContent = 'Clear reports';
+  const renderBreakageList = (reports) => {
+    breakageList.replaceChildren();
+    if (!reports || !reports.length) {
+      breakageList.append(makeEmptyState('No local breakage reports saved.'));
+      return;
+    }
+    for (const rep of reports) {
+      const row = document.createElement('article');
+      row.className = 'entry-row shields-exception-row';
+      const label = document.createElement('span');
+      label.textContent = `${rep.host} · ${rep.category} (${rep.mode}) · ${new Date(rep.createdAt).toLocaleString()}`;
+      row.append(label);
+      breakageList.append(row);
+    }
+  };
+  copyBreakage.addEventListener('click', () => {
+    void window.browser.getBreakageReports().then((reports) => (
+      navigator.clipboard.writeText(JSON.stringify(reports || [], null, 2))
+        .then(() => showToast('Copied local breakage reports JSON.'))
+    ));
+  });
+  clearBreakage.addEventListener('click', () => {
+    void window.browser.clearBreakageReports().then((reports) => {
+      renderBreakageList(reports);
+      showToast('Local breakage reports cleared.');
+    });
+  });
+  breakageActions.append(copyBreakage, clearBreakage);
+  internalPage.append(breakageList, breakageActions);
+  void window.browser.getBreakageReports().then(renderBreakageList).catch(() => renderBreakageList([]));
+
   internalPage.append(reset);
 }
 
@@ -3395,6 +3511,17 @@ window.browser.onDownloads((payload) => {
   syncDownloadFolderSetting();
   if (browserState.internalPage === 'downloads') renderInternalPage('downloads', true);
 });
+window.browser.isPrivateWindow().then((priv) => {
+  isPrivateWindow = Boolean(priv);
+  document.body.classList.toggle('theme-private', isPrivateWindow);
+  if (isPrivateWindow && !document.querySelector('#private-badge')) {
+    const badge = document.createElement('span');
+    badge.id = 'private-badge';
+    badge.className = 'private-badge';
+    badge.textContent = 'Private';
+    document.querySelector('.toolbar')?.insertBefore(badge, document.querySelector('#bookmark'));
+  }
+}).catch(() => {});
 window.browser.getLibrary().then(setLibrary).catch((error) => {
   showToast(error.message || 'Browser data could not be loaded.');
 });

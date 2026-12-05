@@ -1563,6 +1563,42 @@ body.high-contrast .tab.active {
   margin-bottom: 3px;
 }
 
+.private-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #c4a7ff 22%, transparent);
+  color: #e4d4ff;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.private-home-notice {
+  max-width: 680px;
+  margin: 18px auto 0;
+  padding: 14px 18px;
+  border: 1px solid rgb(196 167 255 / 28%);
+  border-radius: var(--radius-lg);
+  background: rgb(25 20 42 / 72%);
+  color: #eee9ff;
+  backdrop-filter: blur(14px);
+}
+
+.private-home-notice strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.private-home-notice p {
+  margin: 0;
+  color: #cfc6eb;
+  font-size: 12.5px;
+}
+
 .density-compact .tab.active {
   height: 33px;
   margin-bottom: 0;

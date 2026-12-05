@@ -1,0 +1,68 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const { BreakageReporter, MAX_BREAKAGE_REPORTS } = require('../../privacy/breakage-reporter');
+const { BrowserStore } = require('../../browser-store');
+
+test('P3 BreakageReporter records host-only local reports, caps at 200, persists atomically, and clears', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p3-breakage-'));
+  const reporter = new BreakageReporter({ userDataDir: dir });
+
+  await reporter.addReport({
+    urlOrHost: 'https://shop.example/checkout?token=secret123',
+    category: 'login',
+    note: 'SSO popup disappeared',
+    policy: { mode: 'aggressive', blockScripts: true, fingerprintProtection: 'strict' },
+  });
+
+  const saved = reporter.list();
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].host, 'shop.example');
+  assert.equal(JSON.stringify(saved[0]).includes('secret123'), false, 'Sensitive URL path/query must never be stored');
+  assert.equal(saved[0].category, 'login');
+  assert.equal(saved[0].blockScripts, true);
+
+  // Reload from disk cleanly
+  const reloaded = new BreakageReporter({ userDataDir: dir });
+  assert.equal(reloaded.list().length, 1);
+
+  for (let i = 0; i < MAX_BREAKAGE_REPORTS + 5; i += 1) {
+    await reloaded.addReport({ urlOrHost: `https://site${i}.example/`, category: 'layout' });
+  }
+  assert.equal(reloaded.list().length, MAX_BREAKAGE_REPORTS);
+
+  await reloaded.clear();
+  assert.equal(reloaded.list().length, 0);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('P3 BrowserStore persists clearOnExit toggles and adaptiveTheme safely', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p3-store-'));
+  const enc = {
+    isEncryptionAvailable: () => true,
+    encryptString: (x) => Buffer.from(x),
+    decryptString: (x) => x.toString('utf8'),
+  };
+  const store = new BrowserStore(path.join(dir, 'data.enc'), enc);
+  await store.load();
+  store.updateSettings({
+    clearHistoryOnExit: true,
+    clearCookiesOnExit: true,
+    clearCacheOnExit: true,
+    adaptiveTheme: false,
+  });
+  await store.save();
+
+  const reloaded = new BrowserStore(path.join(dir, 'data.enc'), enc);
+  await reloaded.load();
+  assert.equal(reloaded.state.settings.clearHistoryOnExit, true);
+  assert.equal(reloaded.state.settings.clearCookiesOnExit, true);
+  assert.equal(reloaded.state.settings.clearCacheOnExit, true);
+  assert.equal(reloaded.state.settings.adaptiveTheme, false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

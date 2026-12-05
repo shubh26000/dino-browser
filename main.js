@@ -24,6 +24,8 @@ const { evaluateRequest, isShieldException, sanitizeUserAgentString } = require(
 const { PrivacyFilterEngine } = require('./privacy/filter-engine');
 const { ListsManager } = require('./privacy/lists-manager');
 const { MalwareGuard } = require('./privacy/malware-guard');
+const { BreakageReporter } = require('./privacy/breakage-reporter');
+const { createPrivateWindowController } = require('./privacy/private-window');
 const { deriveOriginSeed } = require('./privacy/farbling');
 const { isYouTubeHostOrUrl } = require('./privacy/youtube-shields');
 const { attachSessionPipeline } = require('./privacy/request-pipeline');
@@ -87,6 +89,8 @@ let downloadBroadcastTimer;
 let privacyFilterEngine = null;
 let privacyListsManager = null;
 let privacyMalwareGuard = null;
+let privacyBreakageReporter = null;
+const privateWindowControllers = new Map();
 const SESSION_FARBLE_SECRET = randomBytes(32);
 const bypassedMalwareHosts = new Set();
 const registeredPreloadSessions = new WeakSet();
@@ -570,6 +574,9 @@ function configureRequestProtection() {
   registerPrivacyPreload(browserSession);
   if (!privacyListsManager) {
     privacyListsManager = new ListsManager({ userDataDir: app.getPath('userData') });
+  }
+  if (!privacyBreakageReporter) {
+    privacyBreakageReporter = new BreakageReporter({ userDataDir: app.getPath('userData') });
   }
   if (!privacyMalwareGuard) {
     privacyMalwareGuard = new MalwareGuard({ listsManager: privacyListsManager });
@@ -1714,11 +1721,19 @@ function showBrowserToolbarMenu(position) {
     ['Downloads', 'downloads', 'Ctrl+J'],
     ['Settings', 'settings', 'Ctrl+,'],
   ];
-  const template = pages.map(([label, page, accelerator]) => ({
-    label,
-    accelerator,
-    click: () => createInternalTab(page),
-  }));
+  const template = [
+    {
+      label: 'New private window',
+      accelerator: 'Ctrl+Shift+N',
+      click: () => openPrivateWindow(),
+    },
+    { type: 'separator' },
+    ...pages.map(([label, page, accelerator]) => ({
+      label,
+      accelerator,
+      click: () => createInternalTab(page),
+    })),
+  ];
   return showToolbarMenu(template, 'browser', position, 240);
 }
 
@@ -1792,9 +1807,65 @@ async function toggleActiveBookmark() {
   return isBookmarked;
 }
 
-function handleShortcut(event, input, sourceContents) {
+function openPrivateWindow() {
+  if (!storeReady) return null;
+  return createPrivateWindowController({
+    app,
+    store,
+    UI_URL,
+    preloadPath: path.join(__dirname, 'preload.js'),
+    iconPath: path.join(__dirname, 'assets', 'browser-icon.ico'),
+    filterEngine: privacyFilterEngine,
+    malwareGuard: privacyMalwareGuard,
+    privacyListsManager,
+    getPrimaryLocale,
+    registerPrivacyPreload,
+    configurePermissionPolicy,
+    handleShortcut,
+    showBrowserMenu: showBrowserToolbarMenu,
+    showShieldsMenu: showShieldsToolbarMenu,
+    showPageContextMenu,
+    getToolbarHeight: (_win, fsVis, fbOpen) => {
+      if (_win && !_win.isDestroyed() && _win.isFullScreen() && !fsVis && !fbOpen) return 2;
+      const compact = store?.state.settings.density === 'compact';
+      const hasBookmarks = (store?.state.bookmarks?.length || 0) > 0;
+      const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false && hasBookmarks;
+      return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (fbOpen ? 42 : 0);
+    },
+    getWindowBackgroundColor,
+    onPipelineError: () => { pipelineErrorCount += 1; },
+    privateWindowControllers,
+  });
+}
+
+function handleShortcut(event, input, sourceContents, controller = null) {
   const shortcut = resolveBrowserShortcut(input);
   if (!shortcut) return;
+  if (controller) {
+    event.preventDefault();
+    const tab = controller.getActiveTab();
+    const wc = tab?.kind === 'web' ? tab.view.webContents : null;
+    switch (shortcut.action) {
+      case 'focusAddress':
+        if (controller.win.isFullScreen()) controller.setFullscreenChromeVisible(true);
+        controller.win.webContents.focus();
+        controller.win.webContents.send('browser:focus-address');
+        break;
+      case 'newTab': controller.createTab(); break;
+      case 'closeTab': controller.closeTab(controller.activeTabId); break;
+      case 'nextTab': controller.switchTabByOffset(1); break;
+      case 'previousTab': controller.switchTabByOffset(-1); break;
+      case 'reload': if (wc) wc.reload(); break;
+      case 'hardReload': if (wc) wc.reloadIgnoringCache(); break;
+      case 'back': if (wc) goBack(wc); break;
+      case 'forward': if (wc) goForward(wc); break;
+      case 'privateWindow': openPrivateWindow(); break;
+      case 'fullscreen': controller.win.setFullScreen(!controller.win.isFullScreen()); controller.sendState(); break;
+      case 'devTools': if (wc) wc.openDevTools({ mode: 'detach' }); break;
+      default: break;
+    }
+    return;
+  }
   const activeTab = tabs.get(activeTabId);
   if (
     shortcut.action === 'stop'
@@ -1906,14 +1977,19 @@ function handleShortcut(event, input, sourceContents) {
         contents.stop();
       }
       break;
-    case 'newWindow': sendError('Multiple browser windows are not supported yet.'); break;
-    case 'privateWindow': sendError('Private windows are not supported yet.'); break;
+    case 'newWindow': sendError('Multiple standard windows are not supported yet.'); break;
+    case 'privateWindow': openPrivateWindow(); break;
     default: break;
   }
 }
 
 function getActiveTab(event) {
-  assertTrustedUiSender(event);
+  const priv = assertTrustedUiSender(event);
+  if (priv) {
+    const tab = priv.getActiveTab();
+    if (!tab) throw new Error('There is no active private tab.');
+    return tab;
+  }
   const tab = tabs.get(activeTabId);
   if (!tab) {
     throw new Error('There is no active browser tab.');
@@ -1922,6 +1998,10 @@ function getActiveTab(event) {
 }
 
 function assertTrustedUiSender(event) {
+  const priv = privateWindowControllers.get(event.sender?.id);
+  if (priv && !priv.win.isDestroyed() && event.senderFrame === priv.win.webContents.mainFrame && isTrustedUiUrl(event.senderFrame.url, UI_URL)) {
+    return priv;
+  }
   if (
     !browserWindow
     || browserWindow.isDestroyed()
@@ -1932,17 +2012,38 @@ function assertTrustedUiSender(event) {
   ) {
     throw new Error('Browser action came from an untrusted sender.');
   }
+  return null;
+}
+
+function findWebTabAndSecret(webContentsId) {
+  const primaryTab = tabsByWebContentsId.get(webContentsId);
+  if (primaryTab) {
+    return { tab: primaryTab, farbleSecret: SESSION_FARBLE_SECRET };
+  }
+  for (const ctrl of privateWindowControllers.values()) {
+    const privTab = ctrl.tabsByWebContentsId.get(webContentsId);
+    if (privTab) {
+      return { tab: privTab, farbleSecret: ctrl.farbleSecret };
+    }
+  }
+  return { tab: null, farbleSecret: SESSION_FARBLE_SECRET };
 }
 
 ipcMain.handle('browser:navigate', (event, address) => {
   if (typeof address !== 'string') {
     throw new TypeError('Address must be a string.');
   }
-  assertTrustedUiSender(event);
+  const priv = assertTrustedUiSender(event);
+  if (priv) return priv.navigateActiveTab(address);
   return navigateActiveTab(address);
 });
 ipcMain.handle('browser:new-tab', (event, address) => {
-  assertTrustedUiSender(event);
+  const priv = assertTrustedUiSender(event);
+  if (priv) {
+    if (address === undefined || address === '') return priv.createTab();
+    if (typeof address === 'string') return priv.createTab(address);
+    throw new TypeError('New tab address must be text.');
+  }
   if (address === undefined || address === '') return createTab();
   if (typeof address === 'string') return createTab(address);
   throw new TypeError('New tab address must be text.');
@@ -1972,13 +2073,20 @@ ipcMain.handle('browser:show-extensions-menu', (event, position) => {
   return showExtensionsToolbarMenu(position);
 });
 ipcMain.on('browser:focus-chrome', (event) => {
-  assertTrustedUiSender(event);
-  if (browserWindow && !browserWindow.isDestroyed() && !browserWindow.webContents.isDestroyed()) {
-    browserWindow.webContents.focus();
+  const priv = assertTrustedUiSender(event);
+  const targetWin = priv ? priv.win : browserWindow;
+  if (targetWin && !targetWin.isDestroyed() && !targetWin.webContents.isDestroyed()) {
+    targetWin.webContents.focus();
   }
 });
 ipcMain.handle('browser:focus-page', (event) => {
-  assertTrustedUiSender(event);
+  const priv = assertTrustedUiSender(event);
+  if (priv) {
+    const pTab = priv.getActiveTab();
+    if (pTab?.kind === 'web' && !pTab.error) pTab.view.webContents.focus();
+    else priv.win.webContents.send('browser:focus-internal-page');
+    return;
+  }
   if (browserWindow.isFullScreen() && !findBarOpen) setFullscreenChromeVisible(false);
   const tab = tabs.get(activeTabId);
   if (tab?.kind === 'web' && !tab.error) tab.view.webContents.focus();
@@ -2018,12 +2126,14 @@ ipcMain.handle('browser:stop-find', (event) => {
   contents.stopFindInPage('clearSelection');
 });
 ipcMain.handle('browser:switch-tab', (event, id) => {
-  assertTrustedUiSender(event);
-  activateTab(id);
+  const priv = assertTrustedUiSender(event);
+  if (priv) return priv.activateTab(id);
+  return activateTab(id);
 });
 ipcMain.handle('browser:close-tab', (event, id) => {
-  assertTrustedUiSender(event);
-  closeTab(id);
+  const priv = assertTrustedUiSender(event);
+  if (priv) return priv.closeTab(id);
+  return closeTab(id);
 });
 ipcMain.handle('browser:restore-closed-tab', (event) => {
   assertTrustedUiSender(event);
@@ -2071,8 +2181,18 @@ ipcMain.handle('browser:open-http-fallback', (event) => {
   });
 });
 ipcMain.handle('browser:open-internal', (event, page) => {
+  const priv = assertTrustedUiSender(event);
+  if (priv) return priv.createInternalTab(page);
+  return createInternalTab(page);
+});
+ipcMain.handle('browser:is-private-window', (event) => {
+  const priv = assertTrustedUiSender(event);
+  return Boolean(priv?.isPrivate);
+});
+ipcMain.handle('browser:new-private-window', (event) => {
   assertTrustedUiSender(event);
-  createInternalTab(page);
+  openPrivateWindow();
+  return true;
 });
 ipcMain.handle('browser:toggle-bookmark', (event) => {
   assertTrustedUiSender(event);
@@ -2232,11 +2352,13 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
   if (
     !storeReady
     || event.sender === browserWindow?.webContents
+    || privateWindowControllers.has(event.sender?.id)
     || !isAllowedNavigation(frameUrl)
   ) {
     event.returnValue = null;
     return;
   }
+  const { farbleSecret } = findWebTabAndSecret(event.sender.id);
   const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
   const siteKey = getSiteKey(frameUrl) || getHostname(frameUrl);
   const cosmetics = privacyFilterEngine?.getCosmetics({ url: frameUrl, classes: [], ids: [], policy }) || { styles: '' };
@@ -2246,30 +2368,104 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
     gpcEnabled: policy.gpcEnabled,
     dntEnabled: policy.dntEnabled,
     fingerprintProtection: policy.fingerprintProtection,
-    fingerprintSeed: deriveOriginSeed(SESSION_FARBLE_SECRET, siteKey),
+    fingerprintSeed: deriveOriginSeed(farbleSecret, siteKey),
     youtubeAdBlocking: Boolean(policy.youtubeAdBlocking && isYouTubeHostOrUrl(frameUrl)),
     cosmeticFiltering: policy.cosmeticFiltering,
     baseStyles: cosmetics.styles || '',
   };
 });
 ipcMain.on('privacy:youtube-stat', (event, detail) => {
-  if (!storeReady || event.sender === browserWindow?.webContents || !detail || typeof detail !== 'object') return;
-  const tab = tabsByWebContentsId.get(event.sender.id);
+  if (!storeReady || event.sender === browserWindow?.webContents || privateWindowControllers.has(event.sender?.id) || !detail || typeof detail !== 'object') return;
+  const { tab } = findWebTabAndSecret(event.sender.id);
   if (!tab) return;
   tab.youtubeBlockedCount = (tab.youtubeBlockedCount || 0) + 1;
   scheduleShieldsState(tab);
 });
 ipcMain.handle('browser:bypass-malware-host', (event) => {
+  const priv = assertTrustedUiSender(event);
   const tab = getActiveTab(event);
   if (tab.kind !== 'web' || !tab.error?.canBypassMalware || !tab.error?.url) return false;
   const domain = getHostname(tab.error.domain || tab.error.url);
-  if (domain) bypassedMalwareHosts.add(domain);
+  if (domain) {
+    if (priv) priv.bypassedMalwareHosts.add(domain);
+    else bypassedMalwareHosts.add(domain);
+  }
   const targetUrl = tab.error.url;
   tab.malwareBlocked = null;
   tab.view.webContents.loadURL(targetUrl).catch((error) => {
     console.error('Unable to proceed to malware-flagged site:', error);
   });
   return true;
+});
+ipcMain.handle('privacy:list-site-data', async (event) => {
+  assertTrustedUiSender(event);
+  const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+  const cookies = await browserSession.cookies.get({});
+  const bySite = new Map();
+  for (const cookie of cookies) {
+    const cleanHost = String(cookie.domain || '').replace(/^\./, '').toLowerCase();
+    const siteKey = getSiteKey(cleanHost) || cleanHost;
+    if (!siteKey) continue;
+    let entry = bySite.get(siteKey);
+    if (!entry) {
+      entry = { siteKey, cookieCount: 0, origins: new Set() };
+      bySite.set(siteKey, entry);
+    }
+    entry.cookieCount += 1;
+    entry.origins.add(`${cookie.secure ? 'https' : 'http'}://${cleanHost}`);
+  }
+  for (const [siteKey, origins] of trackedOriginsBySiteKey.entries()) {
+    let entry = bySite.get(siteKey);
+    if (!entry) {
+      entry = { siteKey, cookieCount: 0, origins: new Set() };
+      bySite.set(siteKey, entry);
+    }
+    for (const o of origins) entry.origins.add(o);
+  }
+  return [...bySite.values()]
+    .map((entry) => ({ siteKey: entry.siteKey, cookieCount: entry.cookieCount, origins: [...entry.origins] }))
+    .sort((a, b) => b.cookieCount - a.cookieCount || a.siteKey.localeCompare(b.siteKey));
+});
+ipcMain.handle('privacy:clear-site-data', async (event, siteKey) => {
+  assertTrustedUiSender(event);
+  const cleanKey = getHostname(siteKey);
+  if (!cleanKey) throw new TypeError('Invalid site domain.');
+  const origins = new Set(trackedOriginsBySiteKey.get(cleanKey) || []);
+  origins.add(`https://${cleanKey}`);
+  origins.add(`http://${cleanKey}`);
+  await forgetSiteStorageNow(cleanKey, origins);
+  trackedOriginsBySiteKey.delete(cleanKey);
+  return true;
+});
+ipcMain.handle('privacy:report-breakage', async (event, payload) => {
+  if (!privacyBreakageReporter) return null;
+  let senderAllowed = false;
+  try {
+    assertTrustedUiSender(event);
+    senderAllowed = true;
+  } catch {
+    if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && event.sender === shieldsPanelWindow.webContents) {
+      senderAllowed = true;
+    }
+  }
+  if (!senderAllowed) throw new Error('Unauthorized breakage report.');
+  const rawUrl = typeof payload?.urlOrHost === 'string' ? payload.urlOrHost : '';
+  const policy = getEffectiveSitePolicy(rawUrl, store.state.settings);
+  return privacyBreakageReporter.addReport({
+    urlOrHost: rawUrl,
+    category: payload?.category,
+    note: payload?.note,
+    policy,
+  });
+});
+ipcMain.handle('privacy:get-breakage-reports', (event) => {
+  assertTrustedUiSender(event);
+  return privacyBreakageReporter?.list() || [];
+});
+ipcMain.handle('privacy:clear-breakage-reports', async (event) => {
+  assertTrustedUiSender(event);
+  if (privacyBreakageReporter) await privacyBreakageReporter.clear();
+  return [];
 });
 ipcMain.handle('privacy:get-lists-status', (event) => {
   assertTrustedUiSender(event);
@@ -2507,17 +2703,18 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
   return true;
 });
 ipcMain.handle('browser:minimize', (event) => {
-  assertTrustedUiSender(event);
-  browserWindow.minimize();
+  const priv = assertTrustedUiSender(event);
+  (priv ? priv.win : browserWindow).minimize();
 });
 ipcMain.handle('browser:toggle-maximize', (event) => {
-  assertTrustedUiSender(event);
-  if (browserWindow.isMaximized()) browserWindow.unmaximize();
-  else browserWindow.maximize();
+  const priv = assertTrustedUiSender(event);
+  const target = priv ? priv.win : browserWindow;
+  if (target.isMaximized()) target.unmaximize();
+  else target.maximize();
 });
 ipcMain.handle('browser:close-window', (event) => {
-  assertTrustedUiSender(event);
-  browserWindow.close();
+  const priv = assertTrustedUiSender(event);
+  (priv ? priv.win : browserWindow).close();
 });
 
 function extractLaunchUrl(argv = []) {
@@ -2780,5 +2977,17 @@ app.on('before-quit', (event) => {
     }
   }
   if (tabs.size > 0) captureLastSession();
+  const s = store.state.settings;
+  if (s.clearHistoryOnExit) {
+    store.clearHistory();
+    flushTasks.unshift(persistStore());
+  }
+  const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+  if (s.clearCookiesOnExit) {
+    flushTasks.push(browserSession.clearStorageData().catch(() => {}));
+  }
+  if (s.clearCacheOnExit) {
+    flushTasks.push(browserSession.clearCache().catch(() => {}));
+  }
   void Promise.allSettled(flushTasks).finally(() => app.quit());
 });

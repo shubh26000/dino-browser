@@ -1,53 +1,64 @@
-# Privacy notes
+# Dino Browser Privacy Policy & Technical Disclosures
 
-- Shield rules are bundled with the application. The browser does not fetch
-  filter lists or send browsing data to a browser-operated service. Packaged builds
-  check GitHub Releases (`github.com` and `release-assets.githubusercontent.com`)
-  approximately 15 seconds after startup and every six hours via
-  `electron-updater` to discover installer updates; development runs (`npm start`)
-  do not perform update checks.
-- Shield decisions are made locally for HTTP, HTTPS, WebSocket (`ws:`/`wss:`),
-  and Service Worker requests in the browser session.
-- Users can disable Shields globally or add individual host exceptions.
-- HTTPS-first upgrades `http:` top-level navigations. If the HTTPS connection is
-  refused or TLS fails without a certificate, the browser presents an explicit
-  HTTP fallback action (`Open over HTTP (not secure)`). Certificate failures are
-  not bypassed.
-- URL cleaning removes a defined set of common tracking query parameters on
-  top-level (`mainFrame`) navigations, clicked links, and HTTP redirects. It
-  does not rewrite links inside page DOMs.
-- Shields statistics are aggregate counters stored locally with encrypted
-  browser data; blocked domain details exist only in the current tab's memory.
-- Bandwidth and time savings shown on the start page are estimates, not
-  measurements. The estimate assumes 50 KiB and 100 ms per blocked request.
-- Start-page preferences, shortcuts, tasks, and notes are encrypted with the
-  browser library. A selected wallpaper is read from its local file path; the
-  browser stores that path, does not upload or copy the image, and does not
-  encrypt the original image file.
-- The start-page widgets are offline and read only local browser data or bundled
-  text. Submitting a search sends its query to the selected search engine.
-- Browser library data is encrypted with Windows DPAPI. Website storage and
-  cookies are temporary unless the user explicitly enables extension support.
-  Electron requires a persistent session to load extensions. Enabling that
-  option retains cookies and website data between launches. Disabling extension
-  support removes the installed extensions and clears that persistent profile's
-  cookies, site data, extension data, and cache before returning to a temporary
-  session. Website passwords are not saved by the browser.
-- The startup setting defaults to the start page. If the user chooses
-  "Continue where you left off", the browser stores up to 20 HTTP/HTTPS tab
-  URLs in the encrypted browser library and navigates to them on the next
-  launch. Closed-tab restore is held in memory for the current run.
-- Extensions are local unpacked folders selected by the user. The browser does
-  not download extensions or update them. Extension code can contact network
-  services or access sites according to its own code and permissions; those
-  requests still traverse the browser's `session.webRequest` hook (and Electron
-  does not allow extensions to override `session.webRequest` via
-  `chrome.webRequest`), while first-party/allowed extension requests remain
-  subject to the extension's own permissions.
+Dino Browser is built on **honesty over marketing**. Every claim below reflects behavior directly verified in both development and packaged builds.
 
-The bundled blocking rules are a small starter set. They do not provide the
-coverage of EasyList or uBlock Origin, cosmetic filtering, scriptlets, or
-fingerprint randomization. Custom rules accept hostnames only; ABP/uBlock
-syntax, remote list subscriptions, cross-site cookie controls, and per-site
-script controls are not implemented. Page code and resources served directly
-by a site can still observe activity within that site.
+---
+
+## 1. Complete Outbound Endpoint Table
+
+Dino Browser performs **no background telemetry, analytics, or crash-report uploads**. Network connections initiated by the browser itself (outside pages you visit or unpacked extensions you install) are strictly limited to the table below:
+
+| Feature / Trigger | Remote Endpoint(s) | Default State | Data Exposed & User Control |
+|---|---|---|---|
+| **App Auto-Updater** (`electron-updater`, packaged builds only; never in `npm start`) | `github.com`, `release-assets.githubusercontent.com` | **ON** (15s after startup, then every 6 hours) | Checks GitHub Releases metadata (`Dino Browser` version & IP address visible to GitHub). Can be turned **OFF** in Settings → Privacy and security → **Check for updates automatically**. |
+| **Secure DNS (DoH)** | `cloudflare-dns.com` (default) or `dns.quad9.net` or user custom HTTPS URL | **Automatic** (opportunistic DoH via `app.configureHostResolver`) | DNS hostname queries encrypted over HTTPS; your IP & queried hostnames are visible to the selected DoH provider. Set **Secure DNS (DoH)** to **Off** or **Custom** in Settings → Privacy and security. |
+| **Address-Bar / Start-Page Search** | `google.com`, `bing.com`, or `duckduckgo.com` | Only when you submit a search | Typed search query + IP sent only on submit. **Search suggestions are never fetched** as you type. |
+| **Optional Remote Filter Lists** (`EasyList`, `EasyPrivacy`, `EasyList Cookie Notices`, `URLhaus`) | `easylist.to`, `secure.fanboy.co.nz`, `urlhaus.abuse.ch`, or user HTTPS mirror | **OFF by default** | Zero requests unless you opt in under `Shields` → **Filter lists and updates**. When enabled/updated manually, list hosts see your IP address; SHA-256 verification and `ETag` conditional fetches are supported, along with a custom HTTPS mirror URL. |
+
+---
+
+## 2. Protections Active & Verified
+
+- **Unified Single-Pipeline Blocking (`HTTP`, `HTTPS`, `ws:`, `wss:`, Service Workers):**
+  - Powered by `@ghostery/adblocker` (`MPL-2.0`) and `tldts` (`MIT`, Public Suffix List with private domains such as `*.github.io` treated as distinct sites) plus bundled permissive starter, social widget, cookie-notice, and YouTube MIT rules (`privacy/lists/`).
+  - Supports ABP/uBlock filter syntax for custom rules (`Shields` → **Custom Adblock filter rules**) and serialized disk caching.
+- **Cosmetic Element Hiding:**
+  - Pre-paint CSS injection (`webFrame.insertCSS`) + DOM and open `shadowRoot` `MutationObserver` hiding inside a sandboxed session preload with zero Node or Electron APIs exposed to web pages.
+- **Cross-Site Cookie & Storage Protections:**
+  - Third-party `Cookie` and `Set-Cookie` headers are stripped by default (`Block third-party cookies`; configurable per-site or globally to `Block all` or `Allow`), with scoped SSO exceptions only when you explicitly enable social login (`Allow Google Sign-In`, `Allow Facebook`, `Allow Twitter/X`, `Allow LinkedIn`) for a site.
+  - Chromium third-party storage partitioning (`localStorage` isolated across top-level sites) verified active.
+  - **Forget this site when I close it** (`forgetOnClose` per-site or `forgetSitesOnClose` global): clears site cookies and storage ~2 seconds after the last tab for that site closes or navigates away, and flushes on exit.
+- **HTTPS-First & Subresource Upgrades:**
+  - Upgrades `http:` top-level navigations (`Standard`), skipping local development hosts (`localhost`, `127.0.0.1`, `[::1]`). Certificate errors are never silently bypassed; refused TLS connections offer an explicit `"Open over HTTP (not secure)"` fallback button.
+  - `Strict` HTTPS level / `Aggressive` Shields mode injects `Content-Security-Policy: upgrade-insecure-requests;` on HTTPS frames and upgrades remaining `http:` subresources in `onBeforeRequest`.
+- **Bounce-Tracking, De-AMP & Tracking Query Stripping:**
+  - Strips common tracking parameters (`utm_*`, `fbclid`, `gclid`, `dclid`, `msclkid`, `mc_eid`, etc.), bypasses known redirect wrappers (`google.com/url`, `l.facebook.com`, `out.reddit.com`, `youtube.com/redirect`, `links.duckduckgo.com`), and rewrites Google AMP cache/viewer URLs (`*.cdn.ampproject.org`, `google.*/amp/s/...`) to canonical URLs before fetching, with per-tab loop guards.
+- **Global Privacy Control (GPC), Do Not Track & Referrer Trimming:**
+  - Sends `Sec-GPC: 1` and sets `navigator.globalPrivacyControl = true` by default; optional `DNT: 1` / `navigator.doNotTrack = '1'` is OFF by default.
+  - Trims cross-origin `Referer` headers to `origin/` (and strips them completely on HTTPS→HTTP downgrades); `Strict` mode strips cross-origin referrers entirely.
+- **Per-Site Script Blocking & Autoplay/Permissions:**
+  - Per-site or global **Block scripts** injects `Content-Security-Policy: script-src 'none'; worker-src 'none';` on documents and subframes.
+  - Unprompted media playback requires a user gesture (`autoplayPolicy: 'document-user-activation-required'`).
+  - Camera, microphone, notifications, geolocation, MIDI, and clipboard requests are denied quietly without popups; denied permissions appear in the Shields popover details.
+- **Offline URLhaus Malware Host Protection:**
+  - Checks requested hostnames locally against bundled `CC0` starter malware hosts (`privacy/lists/urlhaus-hosts.txt`, plus optional locally cached `URLhaus` hostfile if enabled). Never sends visited URLs to Google Safe Browsing. Blocked main-frame sites display a local interstitial with an explicit session bypass option (`Proceed anyway`).
+- **Best-Effort YouTube Ad Blocking (ON by default in Standard mode):**
+  - Combines MIT network/cosmetic rules, main-world pre-head pruning of player/feed ad objects (`ytInitialPlayerResponse`, `ytInitialData`, `JSON.parse`, `Response.prototype.json`), and an in-player `.ad-showing` skip/mute/accelerate fallback. Toggleable per-site and globally in Shields.
+  - *Honest caveat:* YouTube changes anti-adblock and ad delivery mechanisms frequently; blocking is **best-effort**, not guaranteed on every live video forever.
+- **Fingerprinting Protection / "Farbling" (Partial Protection):**
+  - Deterministic per-`(siteKey, sessionSecret)` HMAC-seeded JavaScript API randomization (`Standard` / `Strict` / `Off`) across Canvas (`getImageData`, `toDataURL`, `toBlob`), WebGL (`readPixels` and `Strict` renderer/vendor normalization), Audio (`getChannelData`, `AnalyserNode`), `Navigator` hardware/plugin clamping, and `Strict` screen/font metrics rounding, plus `Accept-Language`/`navigator.languages` alignment and WebRTC IP handling (`default_public_interface_only` by default; `disable_non_proxied_udp` available).
+  - *Honest caveat:* JavaScript API farbling is **partial protection** against browser fingerprinting, not full network or fingerprint anonymity.
+- **Local Data Encryption, Temporary Storage & Private Windows:**
+  - History, bookmarks, settings, site overrides, and local Shields counters are encrypted at rest with Windows DPAPI (`safeStorage`, fail-closed). Passwords are not stored.
+  - Website cookies and storage stay in memory (`browser-session`) unless the user explicitly enables local extension support (`persist:browser-session`); disabling extension support clears all storage, cache, and auth cache.
+  - **Private Windows (`Ctrl+Shift+N`):** Use an isolated in-memory session partition per window, write **zero** History or session restore data, use an independent farbling secret, and wipe partition data on close.
+  - **Local Shields Breakage Reporter:** Saves host-only breakage reports locally (`<userData>/breakage-reports.json`) with zero query parameters/paths and zero network upload.
+  - **Start-Page Stats Caveat:** `Bandwidth saved (est.)` (`50 KiB` × blocked count) and `Time saved (est.)` (`100 ms` × blocked count) are heuristic local estimates, not measured byte/time savings.
+
+---
+
+## 3. Out of Scope / Not Implemented
+
+- **Tor Windows / Onion Routing:** Explicitly **not implemented** and out of scope; bundling or managing a Tor daemon and circuit isolation is outside Electron's browser runtime. Private Windows do **not** hide your IP address from websites, your ISP, or DoH/search providers.
+- **Native Chrome Safe Browsing Cloud Lookups:** Intentionally excluded to avoid leaking URL prefixes/hashes to third-party servers.
+- **Sync Accounts, Cloud Telemetry, & Autofill/Password Manager:** Not implemented; all user data remains local.

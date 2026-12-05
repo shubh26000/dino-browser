@@ -2,7 +2,7 @@ name: CI (Windows)
 
 on:
   push:
-    branches: [main, 'bugs/**']
+    branches: [main, 'bugs/**', 'privacy/**']
   pull_request:
     branches: [main]
 
@@ -39,3 +39,9 @@ jobs:
           node test/e2e/phase3-functional.js
           node test/e2e/phase4-security.js
           node test/e2e/phase6-a11y-compat.js
+          node test/privacy/p0-e2e.js
+          node test/privacy/p1-e2e.js
+          node test/privacy/p2-e2e.js
+          node test/privacy/p3-e2e.js
+          node test/privacy/ui-ux-e2e.js
+          node test/privacy/perf-benchmark.js

@@ -67,5 +67,26 @@
   - `npm test`: `55/55` pass (`0` fail, `0` skipped); `npm run lint`: `0` errors; `npm run check:theme-contrast`: `61/61` pass.
   - `node test/privacy/p2-e2e.js` (dev): exited `0` (`PASS P2 E2E`).
 
+## Part 3 P3, UI/UX Upgrades & Part 4 Summary
+
+- **User-Requested UI/UX & Bug Fixes Implemented (`3042271`):**
+  - **Address bar focus fix:** Added `browser:focus-chrome` IPC + `pointerdown`/`focus` routing and `-webkit-app-region: no-drag` on `#address`/`.address-wrap` + `activateTab` focus restoration so opening `+` (New Tab) and closing it back to either Home or a `WebContentsView` web tab always keeps `#address` responsive and focusable.
+  - **Maximized Startup:** `createWindow()` and Private Windows call `.maximize()` automatically on launch (`phase6-a11y-compat.js` calls `.unmaximize()` before its `720x480` check).
+  - **Unified Start Page Stats Card:** Combined `Trackers & ads blocked`, `Bandwidth saved (est.)`, `Time saved (est.)`, and the 7-day chart into one frosted `.privacy-stats-card`.
+  - **Interactive Brave-Style Shields Popover (`shields-panel.html`, `shields-panel.css`, `shields-panel-preload.js`, `shields-panel.js`):** Sandboxed borderless overlay `BrowserWindow` positioned below `#shields-button` with site hero toggle, counter pill, expandable domain details, **Advanced options** (Standard/Aggressive/Off, Block scripts, Fingerprinting, Cookie policy, Forget me when I close this site, YouTube ad blocking), **Local breakage report** trigger, `Filter lists` & `Global Settings` footer actions, and 2nd-click/Escape/blur close.
+  - **Site-Reactive Immersive Chrome:** Listens to `did-change-theme-color` and safe post-load color sampling to blend toolbar & active tab smoothly into the active website with WCAG luminance-computed foreground contrast (`Settings -> Appearance -> Adaptive website colors`).
+- **Part 3 P3 Implemented:**
+  - **Private Windows (`privacy/private-window.js`):** Isolated ephemeral `private-window-<uuid>` partition, separate per-window farbling secret, `theme-private` badge + honest non-Tor notice, zero History/session writes, and clean `privWinWcId` destruction guard (`win.on('closed')` crash fix).
+  - **Clear-on-Exit, Site Storage Viewer & Local Breakage Reporter (`privacy/breakage-reporter.js`):** Configurable `clearHistoryOnExit`/`clearCookiesOnExit`/`clearCacheOnExit` hooks on `before-quit`, interactive per-domain **Manage cookies and site data** dialog (`privacy:list-site-data`, `privacy:clear-site-data`), and host-only local breakage report log (`<userData>/breakage-reports.json`).
+  - **CI & Benchmark/Mutation/Compat (`docs/privacy/COMPATIBILITY.md`, `test/privacy/mutation-check.test.js`, `test/privacy/perf-benchmark.js`, `.github/workflows/ci.yml`).**
+- **Part 4 Honest Documentation:**
+  - Rewrote `PRIVACY.md` strictly around observed dev & packaged behavior, complete outbound endpoint table, and explicit caveats (`farbling` is partial JS protection, YouTube blocking is best-effort, start-page bandwidth/time are estimates, Tor windows are out of scope).
+  - Created `docs/privacy/ARCHITECTURE.md`, `docs/privacy/TESTING.md`, and updated `MANUAL_QA.md`.
+- **Final Verification (after final code/doc/build edits):**
+  - `npm test`: `62/62` pass (`0` fail, `0` skipped); `npx eslint . --quiet`: `0` errors; `npm run check:theme-contrast`: `61/61` pass.
+  - `node test/privacy/perf-benchmark.js`: cold parse `0.85 ms`, warm cache load `1.46 ms`, avg match `16.12 µs` across 2000 lookups, `58.3 MB` RSS.
+  - `npm run build:win -- --publish never`: exited `0` (`dist\win-unpacked\Dino Browser.exe` + `dist\Dino-Browser-Setup-1.0.6.exe`).
+  - Packaged E2E: `p0-e2e.js --packaged`, `p1-e2e.js --packaged`, `p2-e2e.js --packaged`, `p3-e2e.js --packaged`, `ui-ux-e2e.js --packaged`, `phase3-functional.js --packaged` (`21/21`), `phase4-security.js`, and `phase6-a11y-compat.js` (`0` axe violations across 8 surfaces) all exited `0`.
+
 ## Next Step
-- Address latest owner UI/UX & bug requests: Brave-style intuitive interactive Shields popover panel, fix address-bar unresponsive bug after opening and closing `+` new tab, launch maximized/full-screen workspace cleanly, combine start-page stats (`Blocked`, `Bandwidth saved (est.)`, `Time saved (est.)`) under one clean frosted card, and add site-reactive immersive browser chrome theme colors — then complete Part 3 P3 (Private windows, clear-on-exit & storage viewer, local breakage reporter, `COMPATIBILITY.md`, CI/perf/mutation checks) and Part 4 docs.
+- Await owner review before pushing branch `privacy/audit-and-features` or running the built installer `dist\Dino-Browser-Setup-1.0.6.exe`.
