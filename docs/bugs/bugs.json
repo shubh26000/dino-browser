@@ -27,7 +27,7 @@
     "rootCause": "inspectUnpackedExtension only reads manifest.permissions and manifest.host_permissions and ignores manifest.content_scripts[].matches, optional_permissions, and optional_host_permissions.",
     "fix": "Collect and deduplicate content_scripts[].matches (validating string entries) into hostPermissions and optional_permissions/optional_host_permissions into permissions/hostPermissions.",
     "regressionTest": "extension-manager.test.js + test/fuzz/property.test.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-003",
@@ -267,7 +267,7 @@
     "rootCause": "JSON.parse receives leading U+FEFF character.",
     "fix": "Strip leading U+FEFF before calling JSON.parse.",
     "regressionTest": "extension-manager.test.js + test/fuzz/property.test.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-019",

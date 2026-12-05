@@ -18,7 +18,8 @@ async function inspectUnpackedExtension(directory) {
   }
   let manifest;
   try {
-    manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+    const rawManifest = (await fs.readFile(manifestPath, 'utf8')).replace(/^\uFEFF/, '');
+    manifest = JSON.parse(rawManifest);
   } catch (error) {
     throw new TypeError('The selected extension has an invalid manifest.json.', { cause: error });
   }
@@ -35,12 +36,26 @@ async function inspectUnpackedExtension(directory) {
   ) {
     throw new TypeError('The extension manifest needs a name, version, and Manifest V2 or V3.');
   }
-  const permissions = manifest.permissions ?? [];
-  const hostPermissions = manifest.host_permissions ?? [];
+  const basePermissions = manifest.permissions ?? [];
+  const optionalPermissions = manifest.optional_permissions ?? [];
+  const baseHostPermissions = manifest.host_permissions ?? [];
+  const optionalHostPermissions = manifest.optional_host_permissions ?? [];
+  const contentScripts = manifest.content_scripts ?? [];
   if (
-    !Array.isArray(permissions)
-    || !Array.isArray(hostPermissions)
-    || permissions.length > PERMISSION_LIMIT
+    !Array.isArray(basePermissions)
+    || !Array.isArray(optionalPermissions)
+    || !Array.isArray(baseHostPermissions)
+    || !Array.isArray(optionalHostPermissions)
+    || !Array.isArray(contentScripts)
+    || contentScripts.some((entry) => !entry || typeof entry !== 'object' || Array.isArray(entry) || (entry.matches !== undefined && !Array.isArray(entry.matches)))
+  ) {
+    throw new TypeError('The extension manifest has an invalid permissions list.');
+  }
+  const contentScriptMatches = contentScripts.flatMap((entry) => entry.matches ?? []);
+  const permissions = [...new Set([...basePermissions, ...optionalPermissions])];
+  const hostPermissions = [...new Set([...baseHostPermissions, ...optionalHostPermissions, ...contentScriptMatches])];
+  if (
+    permissions.length > PERMISSION_LIMIT
     || hostPermissions.length > PERMISSION_LIMIT
     || [...permissions, ...hostPermissions].some((permission) => typeof permission !== 'string' || permission.length > 300)
   ) {
@@ -51,8 +66,8 @@ async function inspectUnpackedExtension(directory) {
     name: manifest.name.trim(),
     version: manifest.version,
     manifestVersion: manifest.manifest_version,
-    permissions: [...new Set(permissions)],
-    hostPermissions: [...new Set(hostPermissions)],
+    permissions,
+    hostPermissions,
   };
 }
 

@@ -31,3 +31,23 @@ test('rejects an invalid unpacked extension manifest', async (context) => {
   await assert.rejects(inspectUnpackedExtension(directory), /name, version, and Manifest V2 or V3/);
   await assert.rejects(inspectUnpackedExtension('relative/path'), /unpacked extension folder/);
 });
+
+test('surfaces content_scripts matches, optional permissions, and accepts UTF-8 BOM manifests', async (context) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chromium-browser-extension-cs-'));
+  context.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await fs.writeFile(
+    path.join(directory, 'manifest.json'),
+    '\uFEFF' + JSON.stringify({
+      manifest_version: 3,
+      name: 'Content Script Helper',
+      version: '1.0.0',
+      optional_permissions: ['bookmarks'],
+      content_scripts: [{ matches: ['<all_urls>', 'https://example.com/*'], js: ['cs.js'] }],
+    }),
+    'utf8',
+  );
+
+  const extension = await inspectUnpackedExtension(directory);
+  assert.deepEqual(extension.permissions, ['bookmarks']);
+  assert.deepEqual(extension.hostPermissions, ['<all_urls>', 'https://example.com/*']);
+});
