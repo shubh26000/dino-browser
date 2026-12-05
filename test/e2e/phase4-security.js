@@ -43,7 +43,7 @@ async function runPhase4() {
     await ui.evaluate(() => window.browser.toggleBookmark());
     await sleep(200);
     const uiInjectionCheck = await ui.evaluate(() => {
-      const hasInjectedImg = document.querySelectorAll('#tabs img, #bookmarks-bar img, #internal-page img[src="x"]').length > 0;
+      const hasInjectedImg = document.querySelectorAll('#tabs img:not(.tab-favicon), #bookmarks-bar img:not(.bookmark-icon), #internal-page img[src="x"]').length > 0;
       const hasInjectedOnclick = document.querySelectorAll('[onclick]').length > 0;
       return { hasInjectedImg, hasInjectedOnclick, tabText: document.querySelector('.tab.active .tab-title-text')?.textContent?.slice(0, 60) };
     });

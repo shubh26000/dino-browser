@@ -14,6 +14,7 @@ const {
   safeStorage,
   session,
   nativeTheme,
+  nativeImage,
   shell,
 } = require('electron');
 const { autoUpdater } = require('electron-updater');
@@ -66,6 +67,11 @@ let toastWindow;
 let shieldsPanelWindow;
 let shieldsPanelReady = false;
 let shieldsPanelLastPosition = null;
+let toolbarPanelWindow;
+let toolbarPanelReady = false;
+let toolbarPanelMode = null;
+let toolbarPanelLastPosition = null;
+let toolbarPanelBookmarkState = null;
 let toastTimer;
 let toastOverlayReady = false;
 let toastOverlaySentSequence = 0;
@@ -184,7 +190,7 @@ function getToolbarHeight() {
     return 2;
   }
   const compact = store?.state.settings.density === 'compact';
-  const hasBookmarks = (store?.state.bookmarks?.length || 0) > 0;
+  const hasBookmarks = (store?.state.bookmarks || []).some((entry) => (entry.folder || 'bar') === 'bar');
   const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false && hasBookmarks;
   return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (findBarOpen ? 42 : 0);
 }
@@ -244,6 +250,7 @@ function getTabState(tab) {
     youtubeBlockedCount: tab.youtubeBlockedCount || 0,
     deniedPermissions: [...(tab.deniedPermissions || [])],
     themeColor: tab.themeColor || null,
+    favicon: tab.favicon || null,
     isInsecureFallback: Boolean(tab.insecureFallback),
   };
 }
@@ -1116,6 +1123,9 @@ ipcMain.on('toast:ready', (event) => {
   if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
     syncShieldsPanelData();
   }
+  if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible()) {
+    syncToolbarPanelData();
+  }
 });
 
 ipcMain.on('toast:painted', (event, sequence) => {
@@ -1210,6 +1220,7 @@ function createTab(address, existingId) {
     activeOrigin: null,
     themeColor: null,
     metaThemeColor: null,
+    favicon: null,
   };
   tabs.set(id, tab);
   recordTabSiteOrigin(tab, address);
@@ -1252,6 +1263,9 @@ function createTab(address, existingId) {
     tab.metaThemeColor = typeof color === 'string' && color.trim() ? color.trim() : null;
     tab.themeColor = tab.metaThemeColor;
     sendState();
+  });
+  contents.on('page-favicon-updated', (_event, favicons) => {
+    void updateTabFaviconFromPage(tab, favicons);
   });
   contents.on('context-menu', (_event, params) => showPageContextMenu(contents, params));
   contents.on('found-in-page', (_event, result) => {
@@ -1333,6 +1347,7 @@ function createTab(address, existingId) {
     tab.deniedPermissions = new Set();
     tab.themeColor = null;
     tab.metaThemeColor = null;
+    tab.favicon = null;
     const navigationHost = (() => {
       try { return new URL(navigationUrl).hostname; } catch { return ''; }
     })();
@@ -1712,29 +1727,358 @@ function setSiteOverrideForHost(host, patch, reload = true) {
   return merged;
 }
 
-function showBrowserToolbarMenu(position) {
-  const pages = [
-    ['History', 'history', 'Ctrl+H'],
-    ['Bookmarks', 'bookmarks', 'Ctrl+Shift+O'],
-    ['Shields', 'shields'],
-    ['Extensions', 'extensions'],
-    ['Downloads', 'downloads', 'Ctrl+J'],
-    ['Settings', 'settings', 'Ctrl+,'],
-  ];
-  const template = [
-    {
-      label: 'New private window',
-      accelerator: 'Ctrl+Shift+N',
-      click: () => openPrivateWindow(),
+function hideToolbarPanel() {
+  if (!toolbarPanelWindow || toolbarPanelWindow.isDestroyed() || !toolbarPanelWindow.isVisible()) return;
+  const closingMode = toolbarPanelMode;
+  toolbarPanelWindow.hide();
+  if (closingMode) {
+    lastClosedToolbarMenu = { kind: closingMode, at: Date.now() };
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.webContents.send('browser:toolbar-menu-closed', closingMode);
+    }
+  }
+}
+
+function getToolbarPanelBounds(mode) {
+  if (mode === 'bookmark') return { width: 364, height: 226 };
+  if (mode === 'extensions') return { width: 356, height: 320 };
+  return { width: 306, height: 500 };
+}
+
+function positionToolbarPanel(position, requestedHeight = null) {
+  if (!browserWindow || browserWindow.isDestroyed() || !toolbarPanelWindow || toolbarPanelWindow.isDestroyed()) return;
+  const contentBounds = browserWindow.getContentBounds();
+  const base = getToolbarPanelBounds(toolbarPanelMode);
+  const panelWidth = base.width;
+  const maxHeight = Math.max(180, contentBounds.height - 64);
+  const panelHeight = Math.min(maxHeight, Math.max(160, requestedHeight || toolbarPanelWindow.getBounds().height || base.height));
+  const pos = position || toolbarPanelLastPosition;
+  const relX = pos && Number.isFinite(pos.x) ? pos.x : (contentBounds.width - panelWidth - 16);
+  const relY = pos && Number.isFinite(pos.y) ? pos.y : getToolbarHeight();
+  const x = Math.round(contentBounds.x + Math.max(8, Math.min(contentBounds.width - panelWidth - 8, relX)));
+  const y = Math.round(contentBounds.y + Math.max(36, Math.min(contentBounds.height - panelHeight - 8, relY)));
+  toolbarPanelWindow.setBounds({ x, y, width: panelWidth, height: panelHeight });
+}
+
+function getToolbarPanelPayload() {
+  if (!storeReady || !store || !toolbarPanelMode) return null;
+  const theme = store.state.settings.theme;
+  if (toolbarPanelMode === 'bookmark') {
+    const bookmark = store.state.bookmarks.find((entry) => entry.id === toolbarPanelBookmarkState?.bookmarkId) || null;
+    if (!bookmark) return null;
+    return {
+      mode: 'bookmark',
+      theme,
+      created: Boolean(toolbarPanelBookmarkState?.created),
+      bookmark,
+    };
+  }
+  if (toolbarPanelMode === 'extensions') {
+    return {
+      mode: 'extensions',
+      theme,
+      extensionSupportEnabled: Boolean(store.state.settings.extensionSupportEnabled),
+      restartRequired: Boolean(extensionSupportRestartRequired),
+      extensions: (store.state.extensions || []).map((ext) => ({
+        key: ext.key,
+        name: ext.name,
+        version: ext.version,
+        enabled: Boolean(ext.enabled),
+        hostPermissions: [...(ext.hostPermissions || [])],
+        hasError: extensionRuntimeErrors.has(ext.key),
+      })),
+    };
+  }
+  const activeTab = tabs.get(activeTabId);
+  const canZoom = activeTab?.kind === 'web' && !activeTab.error && !activeTab.view.webContents.isDestroyed();
+  const zoomPercent = canZoom ? Math.round(activeTab.view.webContents.getZoomFactor() * 100) : 100;
+  return {
+    mode: 'browser',
+    theme,
+    canZoom,
+    zoomPercent,
+    showBookmarksBar: store.state.settings.showBookmarksBar !== false,
+  };
+}
+
+function syncToolbarPanelData() {
+  if (!toolbarPanelWindow || toolbarPanelWindow.isDestroyed() || !toolbarPanelReady) return;
+  const payload = getToolbarPanelPayload();
+  if (payload) {
+    toolbarPanelWindow.webContents.send('toolbar-panel:data', payload);
+  }
+}
+
+function createToolbarPanelWindow() {
+  if (!browserWindow || browserWindow.isDestroyed() || toolbarPanelWindow) return;
+  const base = getToolbarPanelBounds(toolbarPanelMode);
+  toolbarPanelWindow = new BrowserWindow({
+    parent: browserWindow,
+    width: base.width,
+    height: base.height,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'toolbar-panel-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
     },
-    { type: 'separator' },
-    ...pages.map(([label, page, accelerator]) => ({
-      label,
-      accelerator,
-      click: () => createInternalTab(page),
-    })),
-  ];
-  return showToolbarMenu(template, 'browser', position, 240);
+  });
+  toolbarPanelWindow.setMenuBarVisibility(false);
+  toolbarPanelWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  toolbarPanelWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  toolbarPanelWindow.on('blur', () => {
+    hideToolbarPanel();
+  });
+  toolbarPanelWindow.on('closed', () => {
+    toolbarPanelWindow = undefined;
+    toolbarPanelReady = false;
+  });
+  positionToolbarPanel(toolbarPanelLastPosition, base.height);
+  void toolbarPanelWindow.loadFile(path.join(__dirname, 'toolbar-panel.html')).catch((error) => {
+    console.error('Could not load toolbar panel:', error);
+    toolbarPanelWindow?.close();
+  });
+}
+
+function assertTrustedToolbarPanelSender(event) {
+  if (!toolbarPanelWindow || toolbarPanelWindow.isDestroyed() || event.sender !== toolbarPanelWindow.webContents) {
+    throw new Error('Unauthorized toolbar panel request.');
+  }
+}
+
+async function toggleExtensionByKey(key, enabled) {
+  if (typeof key !== 'string' || typeof enabled !== 'boolean') throw new TypeError('Extension update is invalid.');
+  if (extensionSupportRestartRequired) throw new Error('Restart the browser before changing extensions.');
+  const extension = store.state.extensions.find((entry) => entry.key === key);
+  if (!extension) throw new Error('That extension is no longer installed.');
+  if (extension.enabled === enabled) return true;
+  if (enabled) {
+    try {
+      const loaded = await session.fromPartition(BROWSER_SESSION_PARTITION).extensions.loadExtension(extension.path, { allowFileAccess: false });
+      store.updateExtension(key, { enabled: true, electronId: loaded.id });
+      extensionRuntimeErrors.delete(key);
+    } catch (error) {
+      extensionRuntimeErrors.set(key, 'Could not load this extension. Check that its folder still exists and is compatible.');
+      throw new Error('Electron could not load this extension. It may use APIs this browser does not support.', { cause: error });
+    }
+  } else {
+    if (extension.electronId) session.fromPartition(BROWSER_SESSION_PARTITION).extensions.removeExtension(extension.electronId);
+    store.updateExtension(key, { enabled: false, electronId: null });
+    extensionRuntimeErrors.delete(key);
+  }
+  await persistAndSendLibrary({ errorMessage: 'The extension state could not be saved.' });
+  return true;
+}
+
+function removeExtensionByKey(key) {
+  if (typeof key !== 'string') throw new TypeError('Extension key is invalid.');
+  if (extensionSupportRestartRequired) throw new Error('Restart the browser before changing extensions.');
+  const extension = store.state.extensions.find((entry) => entry.key === key);
+  if (!extension) return false;
+  if (extension.electronId) session.fromPartition(BROWSER_SESSION_PARTITION).extensions.removeExtension(extension.electronId);
+  extensionRuntimeErrors.delete(key);
+  store.removeExtension(key);
+  return persistAndSendLibrary();
+}
+
+ipcMain.on('toolbar-panel:ready', (event) => {
+  if (!toolbarPanelWindow || event.sender !== toolbarPanelWindow.webContents) return;
+  toolbarPanelReady = true;
+  syncToolbarPanelData();
+});
+ipcMain.on('toolbar-panel:close', (event) => {
+  assertTrustedToolbarPanelSender(event);
+  hideToolbarPanel();
+});
+ipcMain.on('toolbar-panel:resize-height', (event, height) => {
+  assertTrustedToolbarPanelSender(event);
+  if (Number.isFinite(height)) positionToolbarPanel(toolbarPanelLastPosition, Math.round(height));
+});
+ipcMain.handle('toolbar-panel:save-bookmark', async (event, payload) => {
+  assertTrustedToolbarPanelSender(event);
+  if (payload && typeof payload.id === 'string') {
+    store.updateBookmark(payload.id, { title: payload.title, folder: payload.folder });
+    await persistAndSendLibrary({ errorMessage: 'The bookmark could not be updated.' });
+    updateViewBounds();
+  }
+  return true;
+});
+ipcMain.handle('toolbar-panel:remove-bookmark', async (event, id) => {
+  assertTrustedToolbarPanelSender(event);
+  if (typeof id === 'string') {
+    store.removeBookmark(id);
+    await persistAndSendLibrary({ errorMessage: 'The bookmark could not be removed.' });
+    updateViewBounds();
+  }
+  return true;
+});
+ipcMain.handle('toolbar-panel:set-extension-enabled', async (event, payload) => {
+  assertTrustedToolbarPanelSender(event);
+  await toggleExtensionByKey(payload?.key, Boolean(payload?.enabled));
+  syncToolbarPanelData();
+  return getToolbarPanelPayload();
+});
+ipcMain.handle('toolbar-panel:remove-extension', async (event, key) => {
+  assertTrustedToolbarPanelSender(event);
+  await removeExtensionByKey(key);
+  syncToolbarPanelData();
+  return getToolbarPanelPayload();
+});
+ipcMain.handle('toolbar-panel:set-extension-support', async (event, enabled) => {
+  assertTrustedToolbarPanelSender(event);
+  if (Boolean(enabled) && !store.state.settings.extensionSupportEnabled) {
+    store.updateSettings({ extensionSupportEnabled: true });
+    extensionSupportRestartRequired = true;
+    await persistAndSendLibrary({ errorMessage: 'Extension settings could not be saved.' });
+  }
+  syncToolbarPanelData();
+  return getToolbarPanelPayload();
+});
+ipcMain.handle('toolbar-panel:install-extension', async (event) => {
+  assertTrustedToolbarPanelSender(event);
+  hideToolbarPanel();
+  const result = await dialog.showOpenDialog(browserWindow, {
+    title: 'Choose an unpacked extension folder',
+    properties: ['openDirectory'],
+  });
+  if (result.canceled || result.filePaths.length !== 1) return false;
+  try {
+    const inspected = await inspectUnpackedExtension(result.filePaths[0]);
+    if (store.state.extensions.some((ext) => ext.path.toLowerCase() === inspected.path.toLowerCase())) {
+      sendError('That extension folder is already installed.');
+      return false;
+    }
+    const permSummary = inspected.hostPermissions?.length
+      ? `Site access: ${inspected.hostPermissions.slice(0, 5).join(', ')}`
+      : 'No broad website host permissions declared.';
+    const confirm = await dialog.showMessageBox(browserWindow, {
+      type: 'question',
+      buttons: ['Install extension', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      title: `Install ${inspected.name}`,
+      message: `Install "${inspected.name}" v${inspected.version || '1.0'}?`,
+      detail: `${permSummary}\n\nExtensions run in an isolated browser profile.`,
+    });
+    if (confirm.response !== 0) return false;
+    let electronId = null;
+    if (store.state.settings.extensionSupportEnabled && !extensionSupportRestartRequired) {
+      const loaded = await session.fromPartition(BROWSER_SESSION_PARTITION).extensions.loadExtension(inspected.path, { allowFileAccess: false });
+      electronId = loaded.id;
+    }
+    store.addExtension({ ...inspected, electronId });
+    if (!store.state.settings.extensionSupportEnabled) {
+      store.updateSettings({ extensionSupportEnabled: true });
+      extensionSupportRestartRequired = true;
+    }
+    await persistAndSendLibrary({ errorMessage: 'The extension could not be saved.' });
+    return true;
+  } catch (error) {
+    sendError(error?.message || 'Could not install extension.');
+    return false;
+  }
+});
+ipcMain.handle('toolbar-panel:restart', (event) => {
+  assertTrustedToolbarPanelSender(event);
+  app.relaunch();
+  app.exit(0);
+});
+ipcMain.handle('toolbar-panel:action', async (event, { name, payload } = {}) => {
+  assertTrustedToolbarPanelSender(event);
+  const activeTab = tabs.get(activeTabId);
+  const contents = activeTab?.kind === 'web' && !activeTab.error ? activeTab.view.webContents : null;
+  if (name === 'zoomIn') {
+    if (contents) contents.setZoomLevel(Math.min(8, contents.getZoomLevel() + 1));
+    syncToolbarPanelData();
+    return getToolbarPanelPayload();
+  }
+  if (name === 'zoomOut') {
+    if (contents) contents.setZoomLevel(Math.max(-7, contents.getZoomLevel() - 1));
+    syncToolbarPanelData();
+    return getToolbarPanelPayload();
+  }
+  if (name === 'zoomReset') {
+    if (contents) contents.setZoomLevel(0);
+    syncToolbarPanelData();
+    return getToolbarPanelPayload();
+  }
+  if (name === 'toggleBookmarksBar') {
+    store.updateSettings({ showBookmarksBar: !store.state.settings.showBookmarksBar });
+    await persistAndSendLibrary({ errorMessage: 'The bookmarks bar setting could not be saved.' });
+    updateViewBounds();
+    syncToolbarPanelData();
+    return getToolbarPanelPayload();
+  }
+  hideToolbarPanel();
+  if (name === 'newTab') createTab();
+  else if (name === 'newPrivateWindow') openPrivateWindow();
+  else if (name === 'toggleFullscreen') {
+    browserWindow.setFullScreen(!browserWindow.isFullScreen());
+    sendState();
+  } else if (name === 'openInternal' && INTERNAL_PAGES.has(payload)) {
+    createInternalTab(payload);
+  } else if (name === 'findInPage') {
+    if (browserWindow.isFullScreen()) setFullscreenChromeVisible(true);
+    browserWindow.webContents.send('browser:show-find');
+  } else if (name === 'clearBrowsingData') {
+    browserWindow.webContents.send('browser:clear-data');
+  }
+  return true;
+});
+
+function openCustomToolbarPanel(mode, position) {
+  if (activeToolbarMenu) {
+    const prev = activeToolbarMenu;
+    activeToolbarMenu = null;
+    prev.menu.closePopup(browserWindow);
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.webContents.send('browser:toolbar-menu-closed', prev.kind);
+    }
+  }
+  if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
+    hideShieldsPanel();
+  }
+  const now = Date.now();
+  const suppressReopen = position?.suppressReopen === true;
+  if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible() && toolbarPanelMode === mode) {
+    hideToolbarPanel();
+    lastClosedToolbarMenu = { kind: null, at: 0 };
+    return { open: false };
+  }
+  if (suppressReopen || (lastClosedToolbarMenu.kind === mode && (now - lastClosedToolbarMenu.at) < 600)) {
+    lastClosedToolbarMenu = { kind: null, at: 0 };
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.webContents.send('browser:toolbar-menu-closed', mode);
+    }
+    return { open: false };
+  }
+  if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible() && toolbarPanelMode && toolbarPanelMode !== mode) {
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.webContents.send('browser:toolbar-menu-closed', toolbarPanelMode);
+    }
+  }
+  toolbarPanelMode = mode;
+  toolbarPanelLastPosition = position || toolbarPanelLastPosition;
+  if (!toolbarPanelWindow || toolbarPanelWindow.isDestroyed()) {
+    createToolbarPanelWindow();
+  }
+  positionToolbarPanel(toolbarPanelLastPosition, getToolbarPanelBounds(mode).height);
+  syncToolbarPanelData();
+  toolbarPanelWindow.show();
+  toolbarPanelWindow.focus();
+  return { open: true };
+}
+
+function showBrowserToolbarMenu(position) {
+  return openCustomToolbarPanel('browser', position);
 }
 
 function showShieldsToolbarMenu(position) {
@@ -1746,10 +2090,14 @@ function showShieldsToolbarMenu(position) {
       browserWindow.webContents.send('browser:toolbar-menu-closed', prev.kind);
     }
   }
+  if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible()) {
+    hideToolbarPanel();
+  }
   const now = Date.now();
   const suppressReopen = position?.suppressReopen === true;
   if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
     hideShieldsPanel();
+    lastClosedToolbarMenu = { kind: null, at: 0 };
     return { open: false };
   }
   if (suppressReopen || (lastClosedToolbarMenu.kind === 'shields' && (now - lastClosedToolbarMenu.at) < 600)) {
@@ -1770,30 +2118,40 @@ function showShieldsToolbarMenu(position) {
   return { open: true };
 }
 
-
 function showExtensionsToolbarMenu(position) {
-  const installed = (store.state.extensions || []).filter((extension) => extension.enabled);
-  const template = [{ label: 'Extensions', enabled: false }];
-  if (installed.length) {
-    template.push(
-      { type: 'separator' },
-      ...installed.map((extension) => ({
-        label: extension.name + (
-          extensionSupportRestartRequired || extensionRuntimeErrors.has(extension.key)
-            ? ' · Needs attention'
-            : ' · Enabled'
-        ),
-        enabled: false,
-      })),
-    );
-  } else {
-    template.push({ label: 'No enabled extensions', enabled: false });
+  return openCustomToolbarPanel('extensions', position);
+}
+
+async function showBookmarkToolbarMenu(position) {
+  const tab = tabs.get(activeTabId);
+  if (tab?.kind !== 'web' || tab.error) {
+    throw new Error('Only web pages can be bookmarked.');
   }
-  template.push(
-    { type: 'separator' },
-    { label: 'Manage extensions', click: () => createInternalTab('extensions') },
-  );
-  return showToolbarMenu(template, 'extensions', position, 320);
+  const wasOpen = toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible() && toolbarPanelMode === 'bookmark';
+  if (wasOpen || position?.suppressReopen) {
+    return openCustomToolbarPanel('bookmark', position);
+  }
+  const url = tab.view.webContents.getURL();
+  const existing = store.state.bookmarks.find((entry) => entry.url === url);
+  let targetBookmark = existing;
+  let created = false;
+  if (!existing) {
+    const result = store.upsertBookmark(url, {
+      title: tab.title || url,
+      folder: 'bar',
+      favicon: tab.favicon,
+    });
+    targetBookmark = result.bookmark;
+    created = result.created;
+    await persistAndSendLibrary({ errorMessage: 'The bookmark could not be saved.' });
+    updateViewBounds();
+  } else if (tab.favicon && existing.favicon !== tab.favicon) {
+    store.updateBookmarkFavicon(url, tab.favicon);
+    targetBookmark = store.state.bookmarks.find((entry) => entry.id === existing.id) || existing;
+    await persistAndSendLibrary();
+  }
+  toolbarPanelBookmarkState = { bookmarkId: targetBookmark.id, created };
+  return openCustomToolbarPanel('bookmark', position);
 }
 
 async function toggleActiveBookmark() {
@@ -1802,9 +2160,65 @@ async function toggleActiveBookmark() {
     throw new Error('Only web pages can be bookmarked.');
   }
   const contents = tab.view.webContents;
-  const isBookmarked = store.toggleBookmark(contents.getURL(), tab.title);
+  const isBookmarked = store.toggleBookmark(contents.getURL(), tab.title, { favicon: tab.favicon });
   await persistAndSendLibrary({ errorMessage: 'The bookmark could not be saved.' });
+  updateViewBounds();
   return isBookmarked;
+}
+
+async function updateTabFaviconFromPage(tab, favicons) {
+  if (!tab || tab.kind !== 'web' || tab.view.webContents.isDestroyed()) return;
+  if (!Array.isArray(favicons) || !favicons.length) return;
+  const contents = tab.view.webContents;
+  const pageUrl = contents.getURL();
+  const candidate = favicons.find((item) => typeof item === 'string' && /^(?:https?:|data:image\/)/i.test(item.trim()));
+  if (!candidate) return;
+  const cleanCandidate = candidate.trim();
+  let dataUrl = null;
+  if (cleanCandidate.startsWith('data:image/')) {
+    if (cleanCandidate.length <= 65536 && /^data:image\/(?:png|jpeg|jpg|webp|gif|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(cleanCandidate)) {
+      dataUrl = cleanCandidate;
+    }
+  } else {
+    try {
+      let timeoutId;
+      const response = await Promise.race([
+        contents.session.fetch(cleanCandidate, { credentials: 'omit' }),
+        new Promise((_, reject) => {
+          timeoutId = setTimeout(() => reject(new Error('Favicon fetch timeout')), 4000);
+        }),
+      ]);
+      clearTimeout(timeoutId);
+      if (!response.ok) return;
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length === 0 || bytes.length > 131072) return;
+      const decoded = nativeImage.createFromBuffer(bytes);
+      if (!decoded.isEmpty()) {
+        const resized = decoded.resize({ width: 32, height: 32 }).toDataURL();
+        if (resized.length <= 65536) dataUrl = resized;
+      } else if (contentType.includes('image/svg+xml') && bytes.length <= 32768) {
+        const text = bytes.toString('utf8');
+        if (/<svg[\s>]/i.test(text) && !/<script[\s>]/i.test(text)) {
+          dataUrl = `data:image/svg+xml;base64,${bytes.toString('base64')}`;
+        }
+      } else if (bytes.length <= 49152) {
+        const mimeMatch = contentType.match(/^image\/(?:png|jpeg|jpg|webp|gif|x-icon|vnd\.microsoft\.icon)/i);
+        if (mimeMatch) {
+          dataUrl = `data:${mimeMatch[0].toLowerCase()};base64,${bytes.toString('base64')}`;
+        }
+      }
+    } catch {
+      return;
+    }
+  }
+  if (!dataUrl || contents.isDestroyed() || contents.getURL() !== pageUrl) return;
+  if (tab.favicon === dataUrl) return;
+  tab.favicon = dataUrl;
+  sendState();
+  if (store?.updateBookmarkFavicon(pageUrl, dataUrl)) {
+    void persistAndSendLibrary();
+  }
 }
 
 function openPrivateWindow() {
@@ -1828,7 +2242,7 @@ function openPrivateWindow() {
     getToolbarHeight: (_win, fsVis, fbOpen) => {
       if (_win && !_win.isDestroyed() && _win.isFullScreen() && !fsVis && !fbOpen) return 2;
       const compact = store?.state.settings.density === 'compact';
-      const hasBookmarks = (store?.state.bookmarks?.length || 0) > 0;
+      const hasBookmarks = (store?.state.bookmarks || []).some((entry) => (entry.folder || 'bar') === 'bar');
       const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false && hasBookmarks;
       return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (fbOpen ? 42 : 0);
     },
@@ -2060,6 +2474,10 @@ ipcMain.handle('browser:show-bookmark-menu', (event, id) => {
   assertTrustedUiSender(event);
   showBookmarkContextMenu(id);
 });
+ipcMain.handle('browser:show-bookmark-panel', (event, position) => {
+  assertTrustedUiSender(event);
+  return showBookmarkToolbarMenu(position);
+});
 ipcMain.handle('browser:show-browser-menu', (event, position) => {
   assertTrustedUiSender(event);
   return showBrowserToolbarMenu(position);
@@ -2198,11 +2616,23 @@ ipcMain.handle('browser:toggle-bookmark', (event) => {
   assertTrustedUiSender(event);
   return toggleActiveBookmark();
 });
+ipcMain.handle('browser:update-bookmark', async (event, payload) => {
+  assertTrustedUiSender(event);
+  if (!payload || typeof payload.id !== 'string' || !payload.patch || typeof payload.patch !== 'object') {
+    throw new TypeError('Bookmark update is invalid.');
+  }
+  const updated = store.updateBookmark(payload.id, payload.patch);
+  if (!updated) return null;
+  await persistAndSendLibrary({ errorMessage: 'The bookmark could not be updated.' });
+  updateViewBounds();
+  return updated;
+});
 ipcMain.handle('browser:remove-bookmark', async (event, id) => {
   assertTrustedUiSender(event);
   if (typeof id !== 'string') throw new TypeError('Bookmark id must be a string.');
   store.removeBookmark(id);
   await persistAndSendLibrary({ errorMessage: 'The bookmark could not be removed.' });
+  updateViewBounds();
 });
 ipcMain.handle('browser:get-library', (event) => {
   assertTrustedUiSender(event);
@@ -2269,40 +2699,13 @@ ipcMain.handle('browser:install-extension', async (event, ticket) => {
   await persistAndSendLibrary({ errorMessage: 'The extension could not be saved.' });
   return { restartRequired: extensionSupportRestartRequired };
 });
-ipcMain.handle('browser:set-extension-enabled', async (event, key, enabled) => {
+ipcMain.handle('browser:set-extension-enabled', (event, key, enabled) => {
   assertTrustedUiSender(event);
-  if (typeof key !== 'string' || typeof enabled !== 'boolean') throw new TypeError('Extension update is invalid.');
-  if (extensionSupportRestartRequired) throw new Error('Restart the browser before changing extensions.');
-  const extension = store.state.extensions.find((entry) => entry.key === key);
-  if (!extension) throw new Error('That extension is no longer installed.');
-  if (extension.enabled === enabled) return true;
-  if (enabled) {
-    try {
-      const loaded = await session.fromPartition(BROWSER_SESSION_PARTITION).extensions.loadExtension(extension.path, { allowFileAccess: false });
-      store.updateExtension(key, { enabled: true, electronId: loaded.id });
-      extensionRuntimeErrors.delete(key);
-    } catch (error) {
-      extensionRuntimeErrors.set(key, 'Could not load this extension. Check that its folder still exists and is compatible.');
-      throw new Error('Electron could not load this extension. It may use APIs this browser does not support.', { cause: error });
-    }
-  } else {
-    if (extension.electronId) session.fromPartition(BROWSER_SESSION_PARTITION).extensions.removeExtension(extension.electronId);
-    store.updateExtension(key, { enabled: false, electronId: null });
-    extensionRuntimeErrors.delete(key);
-  }
-  await persistAndSendLibrary({ errorMessage: 'The extension state could not be saved.' });
-  return true;
+  return toggleExtensionByKey(key, enabled);
 });
 ipcMain.handle('browser:remove-extension', (event, key) => {
   assertTrustedUiSender(event);
-  if (typeof key !== 'string') throw new TypeError('Extension key is invalid.');
-  if (extensionSupportRestartRequired) throw new Error('Restart the browser before changing extensions.');
-  const extension = store.state.extensions.find((entry) => entry.key === key);
-  if (!extension) return false;
-  if (extension.electronId) session.fromPartition(BROWSER_SESSION_PARTITION).extensions.removeExtension(extension.electronId);
-  extensionRuntimeErrors.delete(key);
-  store.removeExtension(key);
-  return persistAndSendLibrary();
+  return removeExtensionByKey(key);
 });
 ipcMain.handle('browser:disable-extension-support', async (event) => {
   assertTrustedUiSender(event);
@@ -2836,6 +3239,8 @@ function createWindow() {
     toastWindow = undefined;
     shieldsPanelWindow?.close();
     shieldsPanelWindow = undefined;
+    toolbarPanelWindow?.close();
+    toolbarPanelWindow = undefined;
     const openTabs = [...tabs.values()];
     browserWindow = undefined;
     tabs.clear();

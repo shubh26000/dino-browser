@@ -25,7 +25,21 @@ const SEARCH_ENGINES = new Set(['google', 'bing', 'duckduckgo']);
 const THEMES = new Set(['system', 'light', 'dark', 'daylight', 'night', 'aurora', 'ember', 'green', 'high-contrast']);
 const START_PAGE_WALLPAPERS = new Set(['aurora', 'sunset', 'forest', 'ocean', 'dune', 'time', 'custom']);
 const START_PAGE_WIDGETS = new Set(['quote', 'bookmarks', 'recent', 'todo', 'notes']);
+const BOOKMARK_FOLDERS = new Set(['bar', 'other', 'reading', 'quick']);
+const BOOKMARK_FAVICON_MAX_LEN = 65536;
+const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/=]+$/i;
 const DOWNLOAD_STATES = new Set(['progressing', 'completed', 'cancelled', 'interrupted']);
+
+function sanitizeBookmarkFolder(value) {
+  return typeof value === 'string' && BOOKMARK_FOLDERS.has(value) ? value : 'bar';
+}
+
+function sanitizeBookmarkFavicon(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.length > BOOKMARK_FAVICON_MAX_LEN) {
+    return null;
+  }
+  return SAFE_DATA_IMAGE_RE.test(value) ? value : null;
+}
 
 function defaultState() {
   return {
@@ -142,7 +156,11 @@ function validateEntries(entries, label) {
         || !Number.isInteger(entry.visits)
         || entry.visits < 1
       ))
-      || (label === 'bookmarks' && !Number.isFinite(entry.createdAt))
+      || (label === 'bookmarks' && (
+        !Number.isFinite(entry.createdAt)
+        || (entry.folder !== undefined && typeof entry.folder !== 'string')
+        || (entry.favicon !== undefined && entry.favicon !== null && (typeof entry.favicon !== 'string' || entry.favicon.length > BOOKMARK_FAVICON_MAX_LEN))
+      ))
     ) {
       throw new TypeError(`Saved ${label} contains an invalid entry.`);
     }
@@ -460,7 +478,7 @@ class BrowserStore {
     return true;
   }
 
-  toggleBookmark(url, title) {
+  toggleBookmark(url, title, options = {}) {
     if (!isAllowedNavigation(url) || url.length > 4096) {
       throw new TypeError('Only HTTP and HTTPS pages can be bookmarked.');
     }
@@ -478,9 +496,74 @@ class BrowserStore {
       id: randomUUID(),
       title: safeTitle || url,
       url,
+      folder: sanitizeBookmarkFolder(options?.folder),
+      favicon: sanitizeBookmarkFavicon(options?.favicon),
       createdAt: Date.now(),
     });
     return true;
+  }
+
+  upsertBookmark(url, { title, folder, favicon } = {}) {
+    if (!isAllowedNavigation(url) || url.length > 4096) {
+      throw new TypeError('Only HTTP and HTTPS pages can be bookmarked.');
+    }
+    const existing = this.state.bookmarks.find((entry) => entry.url === url);
+    if (existing) {
+      if (typeof title === 'string') {
+        existing.title = title.trim().slice(0, 500) || existing.title || url;
+      }
+      if (folder !== undefined) {
+        existing.folder = sanitizeBookmarkFolder(folder);
+      }
+      const nextFavicon = sanitizeBookmarkFavicon(favicon);
+      if (nextFavicon) {
+        existing.favicon = nextFavicon;
+      }
+      return { bookmark: { ...existing }, created: false };
+    }
+    if (this.state.bookmarks.length >= BOOKMARK_LIMIT) {
+      throw new Error(`The bookmark limit of ${BOOKMARK_LIMIT} has been reached.`);
+    }
+    const safeTitle = typeof title === 'string' ? title.trim().slice(0, 500) : '';
+    const entry = {
+      id: randomUUID(),
+      title: safeTitle || url,
+      url,
+      folder: sanitizeBookmarkFolder(folder),
+      favicon: sanitizeBookmarkFavicon(favicon),
+      createdAt: Date.now(),
+    };
+    this.state.bookmarks.unshift(entry);
+    return { bookmark: { ...entry }, created: true };
+  }
+
+  updateBookmark(id, { title, folder, favicon } = {}) {
+    const entry = this.state.bookmarks.find((item) => item.id === id);
+    if (!entry) return null;
+    if (typeof title === 'string') {
+      entry.title = title.trim().slice(0, 500) || entry.url;
+    }
+    if (folder !== undefined) {
+      entry.folder = sanitizeBookmarkFolder(folder);
+    }
+    const nextFavicon = sanitizeBookmarkFavicon(favicon);
+    if (nextFavicon) {
+      entry.favicon = nextFavicon;
+    }
+    return { ...entry };
+  }
+
+  updateBookmarkFavicon(url, favicon) {
+    const safeFavicon = sanitizeBookmarkFavicon(favicon);
+    if (!safeFavicon) return false;
+    let changed = false;
+    for (const entry of this.state.bookmarks) {
+      if (entry.url === url && entry.favicon !== safeFavicon) {
+        entry.favicon = safeFavicon;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   removeBookmark(id) {
@@ -756,7 +839,7 @@ class BrowserStore {
     return this.state.extensions.length !== previousLength;
   }
 
-  addBookmark(url, title) {
+  addBookmark(url, title, options = {}) {
     if (!isAllowedNavigation(url) || url.length > 4096) return false;
     if (this.state.bookmarks.some((entry) => entry.url === url)) return false;
     if (this.state.bookmarks.length >= BOOKMARK_LIMIT) throw new Error(`The bookmark limit of ${BOOKMARK_LIMIT} has been reached.`);
@@ -764,6 +847,8 @@ class BrowserStore {
       id: randomUUID(),
       title: typeof title === 'string' ? title.slice(0, 500) || url : url,
       url,
+      folder: sanitizeBookmarkFolder(options?.folder),
+      favicon: sanitizeBookmarkFavicon(options?.favicon),
       createdAt: Date.now(),
     });
     return true;
@@ -1004,7 +1089,11 @@ function parseState(text) {
 
   return {
     history: saved.history.slice(0, HISTORY_LIMIT),
-    bookmarks: saved.bookmarks.slice(0, BOOKMARK_LIMIT),
+    bookmarks: saved.bookmarks.slice(0, BOOKMARK_LIMIT).map((entry) => ({
+      ...entry,
+      folder: sanitizeBookmarkFolder(entry.folder),
+      favicon: sanitizeBookmarkFavicon(entry.favicon),
+    })),
     downloads,
     settings: {
       searchEngine: saved.settings.searchEngine,

@@ -472,3 +472,38 @@ test('migrates legacy browser-data.enc together with Local State and repairs mis
   assert.equal(migrateLegacyProfileData(targetDir, legacyDir), false);
   assert.equal(await fs.readFile(path.join(targetDir, 'Local State'), 'utf8'), '{"os_crypt":{"encrypted_key":"CURRENT_KEY"}}');
 });
+
+test('persists bookmark folders and safe data-URI favicons while rejecting unsafe icons', async (context) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-bm-folders-'));
+  context.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, 'browser-data.enc');
+  const store = new BrowserStore(filePath, makeEncryption());
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const res = store.upsertBookmark('https://example.org/docs', {
+    title: 'Docs',
+    folder: 'reading',
+    favicon: tinyPng,
+  });
+  assert.equal(res.created, true);
+  assert.equal(res.bookmark.folder, 'reading');
+  assert.equal(res.bookmark.favicon, tinyPng);
+
+  store.upsertBookmark('https://example.org/bad', {
+    title: 'Bad',
+    folder: 'invalid-folder',
+    favicon: 'https://evil.example/tracker.png',
+  });
+  const bad = store.state.bookmarks.find((b) => b.url === 'https://example.org/bad');
+  assert.equal(bad.folder, 'bar');
+  assert.equal(bad.favicon, null);
+
+  store.updateBookmark(res.bookmark.id, { title: 'Updated Docs', folder: 'other' });
+  await store.save();
+
+  const reloaded = new BrowserStore(filePath, makeEncryption());
+  const snapshot = await reloaded.load();
+  const docs = snapshot.bookmarks.find((b) => b.url === 'https://example.org/docs');
+  assert.equal(docs.title, 'Updated Docs');
+  assert.equal(docs.folder, 'other');
+  assert.equal(docs.favicon, tinyPng);
+});

@@ -251,7 +251,7 @@ function cycleChromeFocus(reverse = false) {
 function renderTabs() {
   const signature = JSON.stringify({
     activeTabId: browserState.activeTabId,
-    tabs: browserState.tabs.map((tab) => [tab.id, tab.title, tab.url, tab.isLoading, tab.loadingPhase, tab.isBookmarked, Boolean(tab.error)]),
+    tabs: browserState.tabs.map((tab) => [tab.id, tab.title, tab.url, tab.favicon || '', tab.isLoading, tab.loadingPhase, tab.isBookmarked, Boolean(tab.error)]),
   });
   if (signature === renderedTabsSignature) return;
   renderedTabsSignature = signature;
@@ -304,7 +304,16 @@ function renderTabs() {
     const titleText = document.createElement('span');
     titleText.className = 'tab-title-text';
     titleText.textContent = tab.isLoading ? 'Loading…' : tab.title;
-    title.append(loadingIcon, titleText);
+    if (!tab.isLoading && tab.favicon) {
+      const faviconImg = document.createElement('img');
+      faviconImg.className = 'tab-favicon';
+      faviconImg.src = tab.favicon;
+      faviconImg.alt = '';
+      faviconImg.setAttribute('aria-hidden', 'true');
+      title.append(loadingIcon, faviconImg, titleText);
+    } else {
+      title.append(loadingIcon, titleText);
+    }
     title.title = tab.title;
     title.setAttribute('aria-label', tab.isLoading ? 'Loading page' : tab.title);
     title.setAttribute('aria-current', tab.id === browserState.activeTabId ? 'page' : 'false');
@@ -461,16 +470,35 @@ function hideTabHoverCard() {
   }, 80);
 }
 
+function makeBookmarkIconNode(bookmark, fallbackClass = 'bookmark-icon-fallback', imgClass = 'bookmark-icon') {
+  if (bookmark?.favicon) {
+    const img = document.createElement('img');
+    img.className = imgClass;
+    img.src = bookmark.favicon;
+    img.alt = '';
+    img.setAttribute('aria-hidden', 'true');
+    return img;
+  }
+  const fallback = makeIcon('globe');
+  fallback.classList.add(fallbackClass);
+  return fallback;
+}
+
 function renderBookmarksBar() {
   bookmarksBar.replaceChildren();
-  const hasBookmarks = Array.isArray(library.bookmarks) && library.bookmarks.length > 0;
-  bookmarksBar.hidden = library.settings.showBookmarksBar === false || !hasBookmarks;
+  const barBookmarks = Array.isArray(library.bookmarks)
+    ? library.bookmarks.filter((entry) => (entry.folder || 'bar') === 'bar')
+    : [];
+  bookmarksBar.hidden = library.settings.showBookmarksBar === false || !barBookmarks.length;
   document.body.classList.toggle('bookmarks-hidden', bookmarksBar.hidden);
-  for (const bookmark of library.bookmarks) {
+  for (const bookmark of barBookmarks) {
     const button = document.createElement('button');
     button.className = 'bookmark-link';
     button.type = 'button';
-    button.textContent = bookmark.title || bookmark.url;
+    const label = document.createElement('span');
+    label.className = 'bookmark-label';
+    label.textContent = bookmark.title || bookmark.url;
+    button.append(makeBookmarkIconNode(bookmark), label);
     button.title = bookmark.url;
     button.dataset.bookmarkId = bookmark.id;
     button.addEventListener('click', () => run(window.browser.navigate(bookmark.url)));
@@ -1587,9 +1615,21 @@ function renderHistoryPage(previousQuery = '', restoreSearchFocus = false) {
 }
 
 function renderBookmarksPage(previousQuery = '', restoreSearchFocus = false) {
+  const folderOptions = [
+    ['all', 'All bookmarks'],
+    ['bar', 'Bookmarks bar'],
+    ['other', 'Other bookmarks'],
+    ['reading', 'Reading list'],
+    ['quick', 'Quick access'],
+  ];
+  const folderLabelMap = Object.fromEntries(folderOptions);
+  let activeFolder = 'all';
+
   internalPage.append(
-    makePageHeading('Bookmarks', 'Saved pages, ready when you are.'),
+    makePageHeading('Bookmarks', 'Saved pages organized by folder, ready when you are.'),
   );
+  const folderTabs = document.createElement('div');
+  folderTabs.className = 'bookmark-folder-tabs';
   const search = document.createElement('input');
   search.className = 'page-search';
   search.type = 'search';
@@ -1600,36 +1640,67 @@ function renderBookmarksPage(previousQuery = '', restoreSearchFocus = false) {
   list.className = 'entry-list';
   const renderEntries = () => {
     list.replaceChildren();
+    for (const pill of folderTabs.querySelectorAll('.bookmark-folder-pill')) {
+      pill.setAttribute('aria-pressed', String(pill.dataset.folder === activeFolder));
+    }
     const query = search.value.trim().toLowerCase();
-    const entries = library.bookmarks.filter((bookmark) => `${bookmark.title} ${bookmark.url}`.toLowerCase().includes(query));
+    const entries = library.bookmarks.filter((bookmark) => {
+      const folder = bookmark.folder || 'bar';
+      if (activeFolder !== 'all' && folder !== activeFolder) return false;
+      return `${bookmark.title} ${bookmark.url}`.toLowerCase().includes(query);
+    });
     if (!entries.length) {
-      list.append(makeEmptyState(query ? 'No matching bookmarks.' : 'No bookmarks yet. Select the star beside the address bar to save a page.'));
+      list.append(makeEmptyState(query ? 'No matching bookmarks.' : 'No bookmarks in this folder yet. Select the star beside the address bar to save a page.'));
       return;
     }
     for (const bookmark of entries) {
       const row = document.createElement('article');
       row.className = 'entry-row bookmark-row';
       const open = document.createElement('button');
-      open.className = 'entry-open';
+      open.className = 'entry-open bookmark-row-main';
       open.type = 'button';
-      open.textContent = bookmark.title;
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = bookmark.title;
+      open.append(makeBookmarkIconNode(bookmark, 'bookmark-row-icon', 'bookmark-row-icon'), titleSpan);
       open.addEventListener('click', () => run(window.browser.navigate(bookmark.url)));
       const details = document.createElement('p');
       details.className = 'entry-details';
       details.textContent = bookmark.url;
+      const folderSelect = makeSelect(
+        folderOptions.slice(1),
+        bookmark.folder || 'bar',
+        (nextFolder) => window.browser.updateBookmark(bookmark.id, { folder: nextFolder }),
+        `Folder for ${bookmark.title}`,
+      );
+      const badge = document.createElement('span');
+      badge.className = 'bookmark-folder-badge';
+      badge.textContent = folderLabelMap[bookmark.folder || 'bar'] || 'Bookmarks bar';
       const remove = document.createElement('button');
       remove.className = 'secondary-button remove-bookmark';
       remove.type = 'button';
       remove.textContent = 'Remove';
       remove.setAttribute('aria-label', `Remove bookmark ${bookmark.title}`);
       remove.addEventListener('click', () => run(window.browser.removeBookmark(bookmark.id)));
-      row.append(open, details, remove);
+      row.append(open, details, badge, folderSelect, remove);
       list.append(row);
     }
   };
+  for (const [value, label] of folderOptions) {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'bookmark-folder-pill';
+    pill.dataset.folder = value;
+    pill.setAttribute('aria-pressed', String(value === activeFolder));
+    pill.textContent = label;
+    pill.addEventListener('click', () => {
+      activeFolder = value;
+      renderEntries();
+    });
+    folderTabs.append(pill);
+  }
   search.addEventListener('input', renderEntries);
   renderEntries();
-  internalPage.append(search, list);
+  internalPage.append(folderTabs, search, list);
   if (restoreSearchFocus) search.focus();
 }
 
@@ -3352,27 +3423,47 @@ function applySiteReactiveTheme(activeTab) {
   const rgb = enabled ? parseColorRgb(activeTab.themeColor) : null;
   if (!rgb) {
     document.body.classList.remove('site-reactive');
-    for (const prop of ['--site-bg', '--site-fg', '--site-fg-muted', '--site-input', '--site-border', '--site-tab-active']) {
+    for (const prop of [
+      '--site-bg',
+      '--site-fg',
+      '--site-fg-muted',
+      '--site-input',
+      '--site-border',
+      '--site-tab-active',
+      '--site-strip-bg',
+      '--site-strip-fg',
+      '--site-strip-fg-muted',
+      '--site-strip-hover',
+    ]) {
       document.body.style.removeProperty(prop);
     }
     return;
   }
-  const [r, g, b] = rgb;
-  const luminance = [r, g, b]
+  const relativeLuminance = (channels) => channels
     .map((v) => {
       const c = v / 255;
       return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
     })
     .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-  const darkSite = luminance < 0.32;
+  const [r, g, b] = rgb;
+  const darkSite = relativeLuminance(rgb) < 0.32;
   const baseRgb = `rgb(${r} ${g} ${b})`;
+  const stripChannels = darkSite
+    ? [Math.max(0, r - 8), Math.max(0, g - 8), Math.max(0, b - 8)]
+    : [Math.max(0, r - 20), Math.max(0, g - 17), Math.max(0, b - 14)];
+  const darkStrip = relativeLuminance(stripChannels) < 0.32;
+  const stripRgb = `rgb(${stripChannels[0]} ${stripChannels[1]} ${stripChannels[2]})`;
   document.body.classList.add('site-reactive');
   document.body.style.setProperty('--site-bg', baseRgb);
   document.body.style.setProperty('--site-tab-active', baseRgb);
   document.body.style.setProperty('--site-fg', darkSite ? '#f3f6fc' : '#121622');
-  document.body.style.setProperty('--site-fg-muted', darkSite ? 'rgb(243 246 252 / 76%)' : 'rgb(18 22 34 / 72%)');
-  document.body.style.setProperty('--site-input', darkSite ? 'rgb(255 255 255 / 12%)' : 'rgb(0 0 0 / 7%)');
-  document.body.style.setProperty('--site-border', darkSite ? 'rgb(255 255 255 / 14%)' : 'rgb(0 0 0 / 11%)');
+  document.body.style.setProperty('--site-fg-muted', darkSite ? 'rgb(243 246 252 / 76%)' : 'rgb(18 22 34 / 74%)');
+  document.body.style.setProperty('--site-input', darkSite ? 'rgb(255 255 255 / 12%)' : 'rgb(0 0 0 / 8%)');
+  document.body.style.setProperty('--site-border', darkSite ? 'rgb(255 255 255 / 14%)' : 'rgb(0 0 0 / 12%)');
+  document.body.style.setProperty('--site-strip-bg', stripRgb);
+  document.body.style.setProperty('--site-strip-fg', darkStrip ? '#f3f6fc' : '#121622');
+  document.body.style.setProperty('--site-strip-fg-muted', darkStrip ? 'rgb(243 246 252 / 78%)' : 'rgb(18 22 34 / 76%)');
+  document.body.style.setProperty('--site-strip-hover', darkStrip ? 'rgb(255 255 255 / 12%)' : 'rgb(0 0 0 / 8%)');
 }
 
 async function updateWallpaperAccent() {
@@ -3605,16 +3696,16 @@ findQuery.addEventListener('keydown', (event) => {
     closeFindBar();
   }
 });
-for (const button of [shieldsButton, extensionsButton, menuButton]) {
+for (const button of [bookmarkButton, shieldsButton, extensionsButton, menuButton]) {
   button.addEventListener('pointerdown', () => {
     closingToolbarMenuButton = button.getAttribute('aria-expanded') === 'true' ? button : null;
   });
 }
 shieldsButton.addEventListener('click', () => {
-  openToolbarMenu(shieldsButton, 360, window.browser.showShieldsMenu);
+  openToolbarMenu(shieldsButton, 372, window.browser.showShieldsMenu);
 });
 extensionsButton.addEventListener('click', () => {
-  openToolbarMenu(extensionsButton, 320, window.browser.showExtensionsMenu);
+  openToolbarMenu(extensionsButton, 356, window.browser.showExtensionsMenu);
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'F6') {
@@ -3648,12 +3739,15 @@ document.querySelector('#reload').addEventListener('click', () => {
   const activeTab = browserState.tabs.find((tab) => tab.id === browserState.activeTabId);
   run(activeTab?.isLoading ? window.browser.stop() : window.browser.reload());
 });
-bookmarkButton.addEventListener('click', () => run(window.browser.toggleBookmark()));
+bookmarkButton.addEventListener('click', () => {
+  openToolbarMenu(bookmarkButton, 364, window.browser.showBookmarkPanel);
+});
 menuButton.addEventListener('click', () => {
-  openToolbarMenu(menuButton, 240, window.browser.showBrowserMenu);
+  openToolbarMenu(menuButton, 306, window.browser.showBrowserMenu);
 });
 window.browser.onToolbarMenuClosed((kind) => {
   const button = {
+    bookmark: bookmarkButton,
     browser: menuButton,
     shields: shieldsButton,
     extensions: extensionsButton,

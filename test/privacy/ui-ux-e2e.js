@@ -43,10 +43,21 @@ async function runUiUxE2E() {
       </head><body><h1>Dark Site</h1><script>window.__inlineActive = true;</script></body></html>`);
       return;
     }
+    if (pathname === '/favicon.png') {
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      );
+      res.writeHead(200, { 'Content-Type': 'image/png' });
+      res.end(png);
+      return;
+    }
     if (pathname === '/light') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(`<!doctype html><html><head>
-        <meta name="theme-color" content="#f3f5f8">
+        <title>Light Search</title>
+        <meta name="theme-color" content="#ffffff">
+        <link rel="icon" type="image/png" href="/favicon.png">
       </head><body><h1>Light Site</h1></body></html>`);
       return;
     }
@@ -188,14 +199,115 @@ foreach ($p in $pts) {
     await waitForPage(app, ['lightsite.example', '/light']);
     await sleep(300);
 
-    const lightThemeState = await ui.evaluate(() => ({
-      reactive: document.body.classList.contains('site-reactive'),
-      bg: document.body.style.getPropertyValue('--site-bg'),
-      fg: document.body.style.getPropertyValue('--site-fg'),
-    }));
+    const lightThemeState = await ui.evaluate(() => {
+      const activeTitle = document.querySelector('.tab.active .tab-title');
+      const inactiveTitle = document.querySelector('.tab:not(.active) .tab-title');
+      return {
+        reactive: document.body.classList.contains('site-reactive'),
+        bg: document.body.style.getPropertyValue('--site-bg'),
+        fg: document.body.style.getPropertyValue('--site-fg'),
+        activeTitleColor: activeTitle ? window.getComputedStyle(activeTitle).color : null,
+        inactiveTitleColor: inactiveTitle ? window.getComputedStyle(inactiveTitle).color : null,
+        hasTabFavicon: Boolean(document.querySelector('.tab.active img.tab-favicon')),
+      };
+    });
     assert.equal(lightThemeState.reactive, true);
-    assert.equal(lightThemeState.bg, 'rgb(243 245 248)');
+    assert.equal(lightThemeState.bg, 'rgb(255 255 255)');
     assert.equal(lightThemeState.fg, '#121622');
+    assert.equal(lightThemeState.activeTitleColor, 'rgb(18, 22, 34)', 'Active tab text must turn dark on white site-reactive tabs');
+    assert.equal(lightThemeState.hasTabFavicon, true, 'Active tab must render fetched site favicon');
+
+    // 4b. Chrome-style Bookmark Popover ("Bookmark added" -> Name, Folder type, Done, favicon on bar, Edit/Other bookmarks, Remove)
+    await ui.click('#bookmark');
+    await sleep(450);
+    assert.equal(await ui.getAttribute('#bookmark', 'aria-expanded'), 'true');
+    assert.equal(await ui.getAttribute('#bookmark', 'aria-pressed'), 'true');
+
+    const bmPanelDump = await app.evaluate(async ({ webContents }) => {
+      const tp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('toolbar-panel.html'));
+      if (!tp) return null;
+      return tp.executeJavaScript(`({
+        title: document.querySelector('.tp-title')?.textContent,
+        nameValue: document.querySelector('#tp-bm-name')?.value,
+        folders: [...document.querySelectorAll('#tp-bm-folder option')].map((o) => o.value),
+        hasPreviewImg: Boolean(document.querySelector('.tp-bm-preview img')),
+      })`);
+    });
+    assert.equal(bmPanelDump?.title, 'Bookmark added');
+    assert.equal(bmPanelDump?.nameValue, 'Light Search');
+    assert.deepEqual(bmPanelDump?.folders, ['bar', 'other', 'reading', 'quick']);
+    assert.equal(bmPanelDump?.hasPreviewImg, true, 'Bookmark popover must display website favicon preview');
+
+    await app.evaluate(async ({ webContents }) => {
+      const tp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('toolbar-panel.html'));
+      await tp.executeJavaScript("document.querySelector('[data-tp-test=\"bm-done\"]').click()");
+    });
+    await sleep(300);
+    assert.equal(await ui.getAttribute('#bookmark', 'aria-expanded'), 'false');
+
+    const barStateAfterBookmark = await ui.evaluate(() => {
+      const link = document.querySelector('#bookmarks-bar .bookmark-link');
+      const img = link?.querySelector('img.bookmark-icon');
+      return {
+        hidden: document.querySelector('#bookmarks-bar').hidden,
+        label: link?.querySelector('.bookmark-label')?.textContent,
+        hasIcon: Boolean(img && img.src.startsWith('data:image/')),
+      };
+    });
+    assert.equal(barStateAfterBookmark.hidden, false);
+    assert.equal(barStateAfterBookmark.label, 'Light Search');
+    assert.equal(barStateAfterBookmark.hasIcon, true, 'Bookmarks bar item must show website favicon');
+
+    // Reopen bookmark popover -> switch folder to "Other bookmarks" -> bookmarks bar hides cleanly
+    await ui.click('#bookmark');
+    await sleep(400);
+    await app.evaluate(async ({ webContents }) => {
+      const tp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('toolbar-panel.html'));
+      await tp.executeJavaScript(`(() => {
+        document.querySelector('#tp-bm-folder').value = 'other';
+        document.querySelector('[data-tp-test="bm-done"]').click();
+      })()`);
+    });
+    await sleep(300);
+    assert.equal(await ui.evaluate(() => document.querySelector('#bookmarks-bar').hidden), true, 'Bookmarks in Other bookmarks must stay off the bar');
+
+    // Reopen bookmark popover -> Remove deletes bookmark cleanly
+    await ui.click('#bookmark');
+    await sleep(400);
+    await app.evaluate(async ({ webContents }) => {
+      const tp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('toolbar-panel.html'));
+      await tp.executeJavaScript("document.querySelector('[data-tp-test=\"bm-remove\"]').click()");
+    });
+    await sleep(300);
+    assert.equal(await ui.getAttribute('#bookmark', 'aria-pressed'), 'false');
+
+    // 4c. Custom Extensions Popover & 3-Dot Browser Menu Popover (same intuitive floating panel UX + 2nd-click close)
+    await ui.click('#extensions-button');
+    await sleep(400);
+    assert.equal(await ui.getAttribute('#extensions-button', 'aria-expanded'), 'true');
+    const extDump = await app.evaluate(async ({ webContents }) => {
+      const tp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('toolbar-panel.html'));
+      return tp?.executeJavaScript("({ title: document.querySelector('.tp-title')?.textContent, hasManage: Boolean(document.querySelector('[data-tp-test=\"ext-manage\"]')) })");
+    });
+    assert.equal(extDump?.title, 'Extensions');
+    assert.equal(extDump?.hasManage, true);
+    await ui.click('#extensions-button');
+    await sleep(300);
+    assert.equal(await ui.getAttribute('#extensions-button', 'aria-expanded'), 'false', 'Second click must close Extensions popover');
+
+    await ui.click('#browser-menu-button');
+    await sleep(400);
+    assert.equal(await ui.getAttribute('#browser-menu-button', 'aria-expanded'), 'true');
+    const menuDump = await app.evaluate(async ({ webContents }) => {
+      const tp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('toolbar-panel.html'));
+      return tp?.executeJavaScript("({ hasZoom: Boolean(document.querySelector('.tp-zoom-row')), hasSettings: Boolean(document.querySelector('[data-tp-test=\"menu-settings\"]')), hasShields: Boolean(document.querySelector('[data-tp-test=\"menu-shields\"]')) })");
+    });
+    assert.equal(menuDump?.hasZoom, true);
+    assert.equal(menuDump?.hasSettings, true);
+    assert.equal(menuDump?.hasShields, true);
+    await ui.click('#browser-menu-button');
+    await sleep(300);
+    assert.equal(await ui.getAttribute('#browser-menu-button', 'aria-expanded'), 'false', 'Second click must close Browser menu popover');
 
     // 5. Brave-style Interactive Shields Popover Panel (open, inspect, toggle, 2nd-click close)
     await ui.evaluate((u) => window.browser.navigate(u), `https://darksite.example:${httpsPort}/dark`);
