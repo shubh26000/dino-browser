@@ -121,6 +121,20 @@ function killProcessTree(proc) {
   }
 }
 
+function waitForProcessExit(proc, timeoutMs = 3500) {
+  if (!proc || proc.exitCode !== null || proc.killed) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      killProcessTree(proc);
+      resolve();
+    }, timeoutMs);
+    proc.once('exit', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 function safeRmDir(dirPath) {
   try {
     fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -187,9 +201,9 @@ async function launchBrowserInstance(cfg, { userDataDir, port, probeDir, capture
           probeSnapshot = await uiPage.evaluate(() => window.browser.perfGetSnapshot()).catch(() => null);
           await uiPage.evaluate(() => window.browser.perfStopArtifacts()).catch(() => {});
         }
+        await uiPage.evaluate(() => window.browser.closeWindow()).catch(() => {});
         await browser.close().catch(() => {});
-        killProcessTree(proc);
-        await sleep(300);
+        await waitForProcessExit(proc, 4000);
         return probeSnapshot;
       },
     };
@@ -223,9 +237,14 @@ async function launchBrowserInstance(cfg, { userDataDir, port, probeDir, capture
       return page;
     },
     async close() {
+      try {
+        const browserCdp = await browser.newBrowserCDPSession();
+        await browserCdp.send('Browser.close').catch(() => {});
+      } catch {
+        // Ignore if CDP already closed.
+      }
       await browser.close().catch(() => {});
-      killProcessTree(proc);
-      await sleep(300);
+      await waitForProcessExit(proc, 4000);
       return null;
     },
   };
