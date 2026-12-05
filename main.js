@@ -146,7 +146,8 @@ function getToolbarHeight() {
     return 2;
   }
   const compact = store?.state.settings.density === 'compact';
-  const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false;
+  const hasBookmarks = (store?.state.bookmarks?.length || 0) > 0;
+  const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false && hasBookmarks;
   return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (findBarOpen ? 42 : 0);
 }
 
@@ -511,6 +512,7 @@ async function persistAndSendLibrary({ errorMessage } = {}) {
   const saved = await persistStore({ notifyOnFailure: !errorMessage });
   sendLibrary();
   sendState();
+  updateViewBounds();
   if (!saved && errorMessage) throw new Error(errorMessage);
   return saved;
 }
@@ -1369,7 +1371,8 @@ function handleShortcut(event, input, sourceContents) {
       if (browserWindow.isFullScreen()) setFullscreenChromeVisible(true);
       if (sourceContents && sourceContents !== browserWindow.webContents) {
         browserWindow.webContents.focus();
-        browserWindow.webContents.send(shortcut.reverse && store.state.settings.showBookmarksBar
+        const showBookmarks = store.state.settings.showBookmarksBar !== false && (store.state.bookmarks?.length || 0) > 0;
+        browserWindow.webContents.send(shortcut.reverse && showBookmarks
           ? 'browser:focus-bookmarks'
           : 'browser:focus-address');
       } else {

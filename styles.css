@@ -67,7 +67,7 @@ button {
   overflow: hidden;
   padding: 5px 9px 0;
   border-bottom: 1px solid var(--border);
-  background: var(--chrome);
+  background: var(--bg-toolbar);
   isolation: isolate;
   user-select: none;
   -webkit-app-region: drag;
@@ -110,7 +110,9 @@ button {
   height: 42px;
   align-items: center;
   gap: 8px;
-  padding: 3px 5px;
+  margin: 0 -9px;
+  padding: 3px 14px;
+  background: var(--bg-toolbar);
   color: var(--text-primary);
   font-size: 12px;
   -webkit-app-region: no-drag;
@@ -245,16 +247,21 @@ body.high-contrast {
 
 .tab-strip {
   display: flex;
-  height: var(--tab-strip-height);
-  align-items: flex-start;
+  height: calc(var(--tab-strip-height) + 5px);
+  align-items: flex-end;
   gap: 7px;
+  margin: -5px -9px 0;
+  padding: 5px 9px 0;
+  background: color-mix(in srgb, var(--bg-window) 82%, transparent);
 }
 
 .tabs {
   display: flex;
   min-width: 0;
+  height: 100%;
+  align-items: flex-end;
   flex: 1;
-  gap: 5px;
+  gap: 4px;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-app-region: no-drag;
@@ -269,14 +276,14 @@ body.high-contrast {
   display: flex;
   min-width: 96px;
   max-width: 220px;
-  height: 34px;
+  height: 32px;
+  margin-bottom: 4px;
   align-items: center;
   flex: 0 1 190px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 9px 9px 0 0;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
-  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+  transition: background-color var(--motion-fast) ease, height var(--motion-fast) ease;
 }
 
 .tab.dragging {
@@ -328,21 +335,23 @@ body.high-contrast {
 }
 
 .tab.active {
-  border-color: var(--border);
-  background: var(--bg-tab-active);
-  box-shadow: var(--shadow-1);
+  height: 36px;
+  margin-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: var(--bg-toolbar);
+  box-shadow: none;
 }
 
-.tab.active::after {
-  position: absolute;
-  right: 12px;
-  bottom: 0;
-  left: 12px;
-  height: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--gradient-accent);
-  content: "";
-  pointer-events: none;
+body.high-contrast .tab-strip {
+  border-bottom: 1px solid var(--border);
+}
+
+body.high-contrast .tab.active {
+  height: 37px;
+  margin-bottom: -1px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  font-weight: 600;
 }
 
 .tab:not(.active):hover {
@@ -493,6 +502,7 @@ body.high-contrast {
 .new-tab {
   width: 30px;
   height: 30px;
+  margin-bottom: 4px;
   flex: 0 0 auto;
   border-radius: 50%;
   background: transparent;
@@ -520,6 +530,7 @@ body.high-contrast {
 .window-controls {
   display: flex;
   height: 30px;
+  align-self: flex-start;
   margin: -5px -9px 0 2px;
   -webkit-app-region: no-drag;
 }
@@ -556,6 +567,9 @@ body.high-contrast {
   height: var(--toolbar-height);
   align-items: center;
   gap: 5px;
+  margin: 0 -9px;
+  padding: 0 9px;
+  background: var(--bg-toolbar);
   -webkit-app-region: no-drag;
 }
 
@@ -691,6 +705,9 @@ body.high-contrast {
   height: var(--bookmarks-height);
   align-items: center;
   gap: 4px;
+  margin: 0 -9px;
+  padding: 0 9px;
+  background: var(--bg-toolbar);
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-app-region: no-drag;
@@ -716,12 +733,6 @@ body.high-contrast {
 
 .bookmark-link:hover {
   background: var(--hover);
-}
-
-.bookmarks-hint {
-  padding-left: 8px;
-  color: var(--muted);
-  font-size: 11px;
 }
 
 .internal-page {
@@ -1484,12 +1495,33 @@ body.high-contrast {
   padding-top: 3px;
 }
 
+.density-compact .tab-strip {
+  height: calc(var(--tab-strip-height) + 3px);
+  margin-top: -3px;
+  padding-top: 3px;
+}
+
 .density-compact .window-controls {
   margin-top: -3px;
 }
 
 .density-compact .tab {
-  height: 30px;
+  height: 28px;
+  margin-bottom: 3px;
+}
+
+.density-compact .tab.active {
+  height: 33px;
+  margin-bottom: 0;
+}
+
+.density-compact .new-tab {
+  margin-bottom: 2px;
+}
+
+body.high-contrast.density-compact .tab.active {
+  height: 34px;
+  margin-bottom: -1px;
 }
 
 .density-compact .toolbar {
@@ -1498,10 +1530,6 @@ body.high-contrast {
 
 .density-compact .bookmarks-bar {
   gap: 2px;
-}
-
-.theme-dark .tab.active {
-  border-bottom-color: var(--surface);
 }
 
 .theme-dark .address-wrap,

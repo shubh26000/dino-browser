@@ -458,7 +458,8 @@ function hideTabHoverCard() {
 
 function renderBookmarksBar() {
   bookmarksBar.replaceChildren();
-  bookmarksBar.hidden = library.settings.showBookmarksBar === false;
+  const hasBookmarks = Array.isArray(library.bookmarks) && library.bookmarks.length > 0;
+  bookmarksBar.hidden = library.settings.showBookmarksBar === false || !hasBookmarks;
   document.body.classList.toggle('bookmarks-hidden', bookmarksBar.hidden);
   for (const bookmark of library.bookmarks) {
     const button = document.createElement('button');
@@ -473,12 +474,6 @@ function renderBookmarksBar() {
       run(window.browser.showBookmarkContextMenu(bookmark.id));
     });
     bookmarksBar.append(button);
-  }
-  if (!library.bookmarks.length) {
-    const hint = document.createElement('span');
-    hint.className = 'bookmarks-hint';
-    hint.textContent = 'Your bookmarks will appear here';
-    bookmarksBar.append(hint);
   }
 }
 

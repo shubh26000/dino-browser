@@ -317,6 +317,39 @@ async function runPhase3() {
       'Verified toggle open -> close -> open & cross-menu switch',
     );
 
+    // 2l-c. Active tab blends flush with toolbar & empty bookmarks bar stays hidden until bookmark exists
+    const initialChromeUi = await ui.evaluate(() => {
+      const tab = document.querySelector('.tab.active');
+      const toolbar = document.querySelector('.toolbar');
+      const bar = document.querySelector('#bookmarks-bar');
+      return {
+        tabBottom: Math.round(tab.getBoundingClientRect().bottom),
+        toolbarTop: Math.round(toolbar.getBoundingClientRect().top),
+        tabBg: window.getComputedStyle(tab).backgroundColor,
+        toolbarBg: window.getComputedStyle(toolbar).backgroundColor,
+        barHiddenWhenEmpty: bar.hidden,
+        barText: bar.textContent,
+      };
+    });
+    await ui.evaluate(() => window.browser.toggleBookmark());
+    await waitFor(() => ui.evaluate(() => !document.querySelector('#bookmarks-bar').hidden), 3000, 'bookmarks bar shows after bookmark');
+    const barButtonsAfterBookmark = await ui.evaluate(() => document.querySelectorAll('#bookmarks-bar .bookmark-link').length);
+    await ui.evaluate(() => window.browser.toggleBookmark());
+    await waitFor(() => ui.evaluate(() => document.querySelector('#bookmarks-bar').hidden), 3000, 'bookmarks bar hides when empty');
+    const chromeSeamless = (
+      Math.abs(initialChromeUi.tabBottom - initialChromeUi.toolbarTop) <= 1
+      && initialChromeUi.tabBg === initialChromeUi.toolbarBg
+      && initialChromeUi.barHiddenWhenEmpty === true
+      && !initialChromeUi.barText.includes('Your bookmarks will appear here')
+      && barButtonsAfterBookmark >= 1
+    );
+    record(
+      'UI/Chrome',
+      'Active tab blends into toolbar and empty bookmarks bar auto-hides',
+      chromeSeamless ? 'PASS' : 'FAIL',
+      JSON.stringify({ ...initialChromeUi, barButtonsAfterBookmark }),
+    );
+
     // 2m. Temporary cookie session check + disk plaintext check
     await app.evalInWebView('/normal', `document.cookie = "dino_temp=secret123; path=/";`);
     const cookieNow = await app.evalInWebView('/normal', `document.cookie`);
