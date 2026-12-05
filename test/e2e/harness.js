@@ -1,0 +1,105 @@
+const fs = require('node:fs');
+const fsPromises = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron } = require('playwright');
+
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const LOG_DIR = path.join(REPO_ROOT, 'docs', 'bugs', 'logs');
+const SCREENSHOT_DIR = path.join(LOG_DIR, 'screenshots');
+
+async function launchBrowser({
+  packaged = false,
+  userDataDir = null,
+  extraArgs = [],
+  logName = 'e2e',
+} = {}) {
+  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  const tempRoot = userDataDir ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'dino-rig-'));
+  const profileDir = userDataDir || path.join(tempRoot, 'profile');
+  fs.mkdirSync(profileDir, { recursive: true });
+
+  const executablePath = packaged
+    ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Chromium Browser.exe')
+    : path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
+  const args = packaged
+    ? [`--user-data-dir=${profileDir}`, '--enable-logging', '--trace-warnings', ...extraArgs]
+    : ['.', `--user-data-dir=${profileDir}`, '--enable-logging', '--trace-warnings', ...extraArgs];
+
+  const logs = { mainStdout: [], mainStderr: [], rendererConsole: [], rendererErrors: [] };
+  const electronApp = await _electron.launch({
+    executablePath,
+    cwd: REPO_ROOT,
+    args,
+    env: { ...process.env, ELECTRON_ENABLE_LOGGING: '1' },
+    timeout: 20000,
+  });
+
+  const proc = electronApp.process();
+  proc?.stdout?.on('data', (d) => logs.mainStdout.push(d.toString()));
+  proc?.stderr?.on('data', (d) => logs.mainStderr.push(d.toString()));
+
+  const uiPage = await electronApp.firstWindow();
+  uiPage.on('console', (msg) => logs.rendererConsole.push(`[${msg.type()}] ${msg.text()}`));
+  uiPage.on('pageerror', (err) => logs.rendererErrors.push(err.message));
+
+  await uiPage.waitForFunction(() => Boolean(window.browser), { timeout: 10000 });
+
+  return {
+    electronApp,
+    uiPage,
+    profileDir,
+    logs,
+    async screenshot(name) {
+      const target = path.join(SCREENSHOT_DIR, `${name.replace(/[^a-z0-9-_]/gi, '_')}.png`);
+      await uiPage.screenshot({ path: target }).catch(() => {});
+      return target;
+    },
+    async sampleMetrics() {
+      return electronApp.evaluate(({ app }) => ({
+        metrics: app.getAppMetrics().map((m) => ({
+          pid: m.pid,
+          type: m.type,
+          memory: m.memory,
+        })),
+        mainMemory: process.memoryUsage(),
+      }));
+    },
+    async getWebViewUrls() {
+      return electronApp.evaluate(({ BrowserWindow, webContents }) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        if (!win) return [];
+        return webContents.getAllWebContents()
+          .filter((wc) => wc !== win.webContents && !wc.isDestroyed())
+          .map((wc) => ({ id: wc.id, url: wc.getURL(), title: wc.getTitle() }));
+      });
+    },
+    async evalInWebView(urlSubstring, fnStr) {
+      return electronApp.evaluate(async ({ webContents }, { needle, code }) => {
+        const target = webContents.getAllWebContents().find((wc) => !wc.isDestroyed() && wc.getURL().includes(needle));
+        if (!target) throw new Error(`No WebContents matching ${needle}`);
+        return target.executeJavaScript(code);
+      }, { needle: urlSubstring, code: fnStr });
+    },
+    async close({ keepProfile = false } = {}) {
+      await electronApp.close().catch(() => {});
+      await new Promise((r) => setTimeout(r, 300));
+      const logText = [
+        '=== MAIN STDOUT ===',
+        logs.mainStdout.join(''),
+        '=== MAIN STDERR ===',
+        logs.mainStderr.join(''),
+        '=== RENDERER CONSOLE ===',
+        logs.rendererConsole.join('\n'),
+        '=== RENDERER ERRORS ===',
+        logs.rendererErrors.join('\n'),
+      ].join('\n');
+      await fsPromises.writeFile(path.join(LOG_DIR, `${logName}.log`), logText, 'utf8').catch(() => {});
+      if (tempRoot && !keepProfile) {
+        await fsPromises.rm(tempRoot, { recursive: true, force: true }).catch(() => {});
+      }
+    },
+  };
+}
+
+module.exports = { launchBrowser };
