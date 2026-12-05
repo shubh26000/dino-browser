@@ -1,4 +1,5 @@
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { isAllowedNavigation } = require('./navigation');
@@ -865,4 +866,41 @@ function parseState(text) {
   };
 }
 
-module.exports = { BrowserStore };
+function migrateLegacyProfileData(userDataPath, legacyDir) {
+  if (!userDataPath || !legacyDir) return false;
+  if (path.resolve(legacyDir) === path.resolve(userDataPath)) return false;
+
+  const legacyEnc = path.join(legacyDir, 'browser-data.enc');
+  const legacyLocalState = path.join(legacyDir, 'Local State');
+  if (!fsSync.existsSync(legacyEnc)) return false;
+
+  const targetEnc = path.join(userDataPath, 'browser-data.enc');
+  const targetJson = path.join(userDataPath, 'browser-data.json');
+  const targetLocalState = path.join(userDataPath, 'Local State');
+
+  if (!fsSync.existsSync(targetEnc) && !fsSync.existsSync(targetJson)) {
+    fsSync.mkdirSync(userDataPath, { recursive: true });
+    fsSync.copyFileSync(legacyEnc, targetEnc);
+    if (fsSync.existsSync(legacyLocalState)) {
+      fsSync.copyFileSync(legacyLocalState, targetLocalState);
+    }
+    return true;
+  }
+
+  if (fsSync.existsSync(targetEnc) && fsSync.existsSync(legacyLocalState)) {
+    const legacyEncBytes = fsSync.readFileSync(legacyEnc);
+    const targetEncBytes = fsSync.readFileSync(targetEnc);
+    if (legacyEncBytes.equals(targetEncBytes)) {
+      const legacyStateBytes = fsSync.readFileSync(legacyLocalState);
+      const targetStateExists = fsSync.existsSync(targetLocalState);
+      if (!targetStateExists || !fsSync.readFileSync(targetLocalState).equals(legacyStateBytes)) {
+        fsSync.copyFileSync(legacyLocalState, targetLocalState);
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+module.exports = { BrowserStore, migrateLegacyProfileData };

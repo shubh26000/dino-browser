@@ -17,7 +17,7 @@ const {
   shell,
 } = require('electron');
 const { autoUpdater } = require('electron-updater');
-const { BrowserStore } = require('./browser-store');
+const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
 const { evaluateRequest, isShieldException } = require('./shields');
@@ -2068,23 +2068,16 @@ function createWindow() {
   });
 }
 
-async function migrateLegacyProfileIfNeeded(userDataPath) {
+function migrateLegacyProfileIfNeeded() {
   const hasCustomProfile = process.argv.some((arg) => arg === '--user-data-dir' || arg.startsWith('--user-data-dir='));
   if (hasCustomProfile) return;
+  const userDataPath = app.getPath('userData');
   const legacyDir = path.join(app.getPath('appData'), 'chromium-desktop-browser');
-  if (path.resolve(legacyDir) === path.resolve(userDataPath)) return;
-  const targetEnc = path.join(userDataPath, 'browser-data.enc');
-  const targetJson = path.join(userDataPath, 'browser-data.json');
-  const legacyEnc = path.join(legacyDir, 'browser-data.enc');
-  if (!fsSync.existsSync(targetEnc) && !fsSync.existsSync(targetJson) && fsSync.existsSync(legacyEnc)) {
-    await fs.mkdir(userDataPath, { recursive: true });
-    await fs.copyFile(legacyEnc, targetEnc);
-  }
+  migrateLegacyProfileData(userDataPath, legacyDir);
 }
 
 async function loadBrowserStore() {
   const userDataPath = app.getPath('userData');
-  await migrateLegacyProfileIfNeeded(userDataPath);
   const filePath = path.join(userDataPath, 'browser-data.enc');
   const legacyFilePath = path.join(userDataPath, 'browser-data.json');
   store = new BrowserStore(filePath, safeStorage, legacyFilePath);
@@ -2127,6 +2120,8 @@ if (!hasSingleInstanceLock) {
     const launchUrl = extractLaunchUrl(argv);
     if (launchUrl) createTab(launchUrl);
   });
+
+  migrateLegacyProfileIfNeeded();
 
   app.whenReady().then(async () => {
     try {

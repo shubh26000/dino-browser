@@ -3,7 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { BrowserStore } = require('./browser-store');
+const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 
 function makeEncryption() {
   return {
@@ -445,4 +445,30 @@ test('persists downloads, normalizes stale progressing items, and validates down
 
   assert.equal(reloaded.clearCompletedDownloads(), 2);
   assert.equal(reloaded.snapshot().downloads.length, 0);
+});
+
+test('migrates legacy browser-data.enc together with Local State and repairs mismatched Local State', async (context) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-legacy-migrate-'));
+  context.after(() => fs.rm(root, { recursive: true, force: true }));
+  const legacyDir = path.join(root, 'chromium-desktop-browser');
+  const targetDir = path.join(root, 'dino-browser');
+  await fs.mkdir(legacyDir, { recursive: true });
+  await fs.writeFile(path.join(legacyDir, 'browser-data.enc'), 'ChromiumBrowserEncrypted:v1\nLEGACY_DATA', 'utf8');
+  await fs.writeFile(path.join(legacyDir, 'Local State'), '{"os_crypt":{"encrypted_key":"LEGACY_KEY"}}', 'utf8');
+
+  // Fresh upgrade copies both browser-data.enc and Local State.
+  assert.equal(migrateLegacyProfileData(targetDir, legacyDir), true);
+  assert.equal(await fs.readFile(path.join(targetDir, 'browser-data.enc'), 'utf8'), 'ChromiumBrowserEncrypted:v1\nLEGACY_DATA');
+  assert.equal(await fs.readFile(path.join(targetDir, 'Local State'), 'utf8'), '{"os_crypt":{"encrypted_key":"LEGACY_KEY"}}');
+
+  // Self-heal repairs Local State if an earlier launch replaced it while browser-data.enc still matches legacy.
+  await fs.writeFile(path.join(targetDir, 'Local State'), '{"os_crypt":{"encrypted_key":"WRONG_KEY"}}', 'utf8');
+  assert.equal(migrateLegacyProfileData(targetDir, legacyDir), true);
+  assert.equal(await fs.readFile(path.join(targetDir, 'Local State'), 'utf8'), '{"os_crypt":{"encrypted_key":"LEGACY_KEY"}}');
+
+  // Once the user saves new Dino Browser data, legacy Local State is never overwritten again.
+  await fs.writeFile(path.join(targetDir, 'browser-data.enc'), 'ChromiumBrowserEncrypted:v1\nNEWER_DATA', 'utf8');
+  await fs.writeFile(path.join(targetDir, 'Local State'), '{"os_crypt":{"encrypted_key":"CURRENT_KEY"}}', 'utf8');
+  assert.equal(migrateLegacyProfileData(targetDir, legacyDir), false);
+  assert.equal(await fs.readFile(path.join(targetDir, 'Local State'), 'utf8'), '{"os_crypt":{"encrypted_key":"CURRENT_KEY"}}');
 });
