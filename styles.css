@@ -70,7 +70,7 @@ button {
   background: var(--bg-toolbar);
   isolation: isolate;
   user-select: none;
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag;
   transition: background-color 260ms ease, border-color 260ms ease, color 200ms ease;
 }
 
@@ -304,6 +304,7 @@ body.high-contrast {
   margin: -5px -9px 0;
   padding: 5px 9px 0;
   background: color-mix(in srgb, var(--bg-window) 82%, transparent);
+  -webkit-app-region: drag;
 }
 
 .tabs {
@@ -349,6 +350,10 @@ body.high-contrast {
   height: 2px;
   padding: 0;
   border-bottom: 0;
+  -webkit-app-region: no-drag;
+}
+
+.fullscreen-chrome-hidden .tab-strip {
   -webkit-app-region: no-drag;
 }
 
@@ -504,14 +509,18 @@ body.high-contrast .tab.active {
   box-shadow: var(--shadow-2);
   color: var(--text-primary);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  -webkit-app-region: no-drag;
   transform: translateY(-3px);
-  transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
+  transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease, visibility 0s linear var(--motion-fast);
 }
 
 .tab-hover-card.visible {
   opacity: 1;
+  visibility: visible;
   transform: translateY(0);
+  transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease, visibility 0s;
 }
 
 .tab-hover-card strong,

@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const https = require('node:https');
 const os = require('node:os');
@@ -95,11 +96,66 @@ async function runUiUxE2E() {
     assert.deepEqual(statsLayout.labels, ['Trackers & ads blocked', 'Bandwidth saved (est.)', 'Time saved (est.)']);
     assert.equal(statsLayout.hasWeekChart, true);
 
-    // 3. Open + new tab -> close it -> verify address bar still focuses & accepts typing cleanly
+    // 3. Open + new tab -> trigger hover card (>500ms) -> close it -> verify address bar is HTCLIENT (never HTCAPTION) & accepts typing
     await ui.click('#new-tab');
-    await sleep(200);
+    await ui.hover('.tab.active');
+    await sleep(650);
     await ui.click('.tab.active .tab-close');
-    await sleep(200);
+    await sleep(650);
+
+    const barRegionCheck = await ui.evaluate(() => {
+      const addr = document.querySelector('#address');
+      const wrap = document.querySelector('.address-wrap');
+      const card = document.querySelector('#tab-hover-card');
+      const r = addr.getBoundingClientRect();
+      return {
+        dpr: window.devicePixelRatio,
+        addrAppRegion: window.getComputedStyle(addr).webkitAppRegion,
+        wrapAppRegion: window.getComputedStyle(wrap).webkitAppRegion,
+        cardAppRegion: card ? window.getComputedStyle(card).webkitAppRegion : null,
+        points: [0.15, 0.35, 0.55, 0.75, 0.9].map((f) => ({
+          x: r.left + r.width * f,
+          y: r.top + r.height / 2,
+        })),
+      };
+    });
+    assert.equal(barRegionCheck.addrAppRegion, 'no-drag');
+    assert.equal(barRegionCheck.wrapAppRegion, 'no-drag');
+    if (barRegionCheck.cardAppRegion !== null) {
+      assert.equal(barRegionCheck.cardAppRegion, 'no-drag', '#tab-hover-card must never inherit -webkit-app-region: drag');
+    }
+    if (process.platform === 'win32') {
+      const winInfo = await app.evaluate(({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows()[0];
+        return { hwnd: w.getNativeWindowHandle().readInt32LE(0), cb: w.getContentBounds() };
+      });
+      const psPts = barRegionCheck.points.map((p) => ({
+        sx: Math.round((winInfo.cb.x + p.x) * barRegionCheck.dpr),
+        sy: Math.round((winInfo.cb.y + p.y) * barRegionCheck.dpr),
+      }));
+      const htScript = `
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class DinoNcHit {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+}
+'@
+[DinoNcHit]::SetProcessDPIAware() | Out-Null
+$h = [IntPtr]${winInfo.hwnd}
+$pts = '${JSON.stringify(psPts)}' | ConvertFrom-Json
+foreach ($p in $pts) {
+  $lp = (($p.sy -band 0xFFFF) -shl 16) -bor ($p.sx -band 0xFFFF)
+  [DinoNcHit]::SendMessage($h, 0x0084, [IntPtr]::Zero, [IntPtr]$lp).ToInt32()
+}`;
+      const hits = execFileSync('powershell.exe', ['-NoProfile', '-Command', htScript], { encoding: 'utf8' })
+        .trim()
+        .split(/\r?\n/)
+        .map((line) => Number(line.trim()));
+      assert.deepEqual(hits, psPts.map(() => 1), `Address bar points must all hit-test as HTCLIENT (1), got ${JSON.stringify(hits)}`);
+    }
+
     await ui.click('#address');
     await sleep(100);
     await ui.keyboard.type(`https://darksite.example:${httpsPort}/dark`);
