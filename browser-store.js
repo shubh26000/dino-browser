@@ -297,9 +297,12 @@ class BrowserStore {
     try {
       const encrypted = Buffer.from(encryptedText.slice(ENCRYPTED_FILE_HEADER.length), 'base64');
       if (encrypted.length === 0) throw new Error('Encrypted browser data is empty.');
-      plaintext = typeof this.encryption.decryptStringAsync === 'function'
-        ? await this.encryption.decryptStringAsync(encrypted)
-        : this.encryption.decryptString(encrypted);
+      if (typeof this.encryption.decryptStringAsync === 'function') {
+        const decrypted = await this.encryption.decryptStringAsync(encrypted);
+        plaintext = typeof decrypted === 'string' ? decrypted : decrypted?.result;
+      } else {
+        plaintext = this.encryption.decryptString(encrypted);
+      }
     } catch (error) {
       throw new Error('Browser data could not be decrypted for this Windows account.', { cause: error });
     }

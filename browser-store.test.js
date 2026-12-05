@@ -97,7 +97,10 @@ test('supports async encryption availability checks without failing closed', asy
   const asyncEncryption = {
     isAsyncEncryptionAvailable: async () => true,
     encryptStringAsync: async (value) => Buffer.from(`encrypted:${Buffer.from(value).toString('base64')}`),
-    decryptStringAsync: async (value) => Buffer.from(value.toString().slice('encrypted:'.length), 'base64').toString(),
+    decryptStringAsync: async (value) => ({
+      result: Buffer.from(value.toString().slice('encrypted:'.length), 'base64').toString(),
+      shouldReEncrypt: false,
+    }),
   };
   const store = new BrowserStore(filePath, asyncEncryption);
   await store.load();
