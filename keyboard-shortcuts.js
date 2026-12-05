@@ -14,7 +14,7 @@ function resolveBrowserShortcut(input) {
   if (alt && ['arrowleft', 'left'].includes(key)) return { action: 'back' };
   if (alt && ['arrowright', 'right'].includes(key)) return { action: 'forward' };
   if (alt && key === 'home') return { action: 'home' };
-  if (!control) return null;
+  if (!control || alt) return null;
 
   if (key === 'tab' || key === 'pagedown') return { action: shift ? 'previousTab' : 'nextTab' };
   if (key === 'pageup') return { action: 'previousTab' };

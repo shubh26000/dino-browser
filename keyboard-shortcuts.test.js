@@ -25,4 +25,7 @@ test('maps page, privacy, zoom, and navigation shortcuts', () => {
   assert.deepEqual(key('=', { control: true, shift: true }), { action: 'zoomIn' });
   assert.equal(key('q', { control: true }), null);
   assert.equal(resolveBrowserShortcut({ type: 'keyUp', key: 't', control: true }), null);
+  assert.equal(key('w', { control: true, alt: true }), null);
+  assert.equal(key('0', { control: true, alt: true }), null);
+  assert.equal(key('d', { control: true, alt: true }), null);
 });

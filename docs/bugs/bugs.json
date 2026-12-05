@@ -102,7 +102,7 @@
     "rootCause": "resolveBrowserShortcut() checks if (!control) return null; without rejecting alt === true.",
     "fix": "Return null in the control-shortcut branch when input.alt is true.",
     "regressionTest": "keyboard-shortcuts.test.js + test/fuzz/property.test.js",
-    "status": "Open"
+    "status": "Fixed"
   },
   {
     "id": "BUG-008",
