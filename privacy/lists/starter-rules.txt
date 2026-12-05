@@ -1,0 +1,37 @@
+! Dino Browser Starter Privacy Rules (In-house / MIT-compatible starter list)
+! Network ad & tracker rules (third-party & subresource aware)
+||doubleclick.net^
+||googlesyndication.com^
+||adservice.google.com^
+||adnxs.com^
+||criteo.com^
+||taboola.com^
+||outbrain.com^
+||google-analytics.com^
+||googletagmanager.com^$third-party
+||hotjar.com^
+||segment.io^
+||scorecardresearch.com^
+||connect.facebook.net^$script,third-party
+||pixel.facebook.com^
+||analytics.tiktok.com^
+||bat.bing.com^$third-party
+||amazon-adsystem.com^$third-party
+||ads.yahoo.com^$third-party
+||adroll.com^$third-party
+||pubmatic.com^$third-party
+||rubiconproject.com^$third-party
+||openx.net^$third-party
+||casalemedia.com^$third-party
+||adsrvr.org^$third-party
+||quantserve.com^$third-party
+||mixpanel.com^$third-party
+||amplitude.com^$third-party
+||fullstory.com^$third-party
+||mouseflow.com^$third-party
+||clarity.ms^$third-party
+! Conservative generic cosmetic hiding rules
+##.ad-banner
+##.ad-slot
+##.advertisement-banner
+##[data-ad-slot]

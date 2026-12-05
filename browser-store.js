@@ -3,6 +3,15 @@ const fsSync = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { isAllowedNavigation } = require('./navigation');
+const {
+  DNS_MODES,
+  DNS_PROVIDERS,
+  PRIVACY_SCHEMA_VERSION,
+  SHIELDS_MODES,
+  WEBRTC_POLICIES,
+  isValidHttpsDnsTemplate,
+  sanitizeSiteOverrides,
+} = require('./privacy/policy-store');
 
 const HISTORY_LIMIT = 1000;
 const BOOKMARK_LIMIT = 500;
@@ -29,9 +38,20 @@ function defaultState() {
       reduceEffects: false,
       ambient: true,
       shieldsEnabled: true,
+      shieldsMode: 'standard',
       adsBlocking: true,
       trackersBlocking: true,
+      cosmeticFiltering: true,
+      blockPrefetch: true,
+      webrtcPolicy: 'default_public_interface_only',
+      dnsMode: 'automatic',
+      dnsProvider: 'cloudflare',
+      customDnsTemplate: null,
+      alignLocaleHeaders: true,
+      autoUpdateApp: true,
       shieldExceptions: [],
+      siteOverrides: {},
+      privacySchemaVersion: PRIVACY_SCHEMA_VERSION,
       httpsFirst: true,
       urlCleaning: true,
       customBlockedHosts: [],
@@ -496,8 +516,24 @@ class BrowserStore {
         next.reduceEffects = value;
       } else if (key === 'shieldsEnabled' && typeof value === 'boolean') {
         next.shieldsEnabled = value;
-      } else if ((key === 'adsBlocking' || key === 'trackersBlocking') && typeof value === 'boolean') {
+        if (!('shieldsMode' in patch)) {
+          next.shieldsMode = value ? (next.shieldsMode === 'aggressive' ? 'aggressive' : 'standard') : 'off';
+        }
+      } else if (key === 'shieldsMode' && SHIELDS_MODES.has(value)) {
+        next.shieldsMode = value;
+        next.shieldsEnabled = value !== 'off';
+      } else if ((key === 'adsBlocking' || key === 'trackersBlocking' || key === 'cosmeticFiltering' || key === 'blockPrefetch' || key === 'alignLocaleHeaders' || key === 'autoUpdateApp') && typeof value === 'boolean') {
         next[key] = value;
+      } else if (key === 'webrtcPolicy' && WEBRTC_POLICIES.has(value)) {
+        next.webrtcPolicy = value;
+      } else if (key === 'dnsMode' && DNS_MODES.has(value)) {
+        next.dnsMode = value;
+      } else if (key === 'dnsProvider' && Object.hasOwn(DNS_PROVIDERS, value)) {
+        next.dnsProvider = value;
+      } else if (key === 'customDnsTemplate' && isValidHttpsDnsTemplate(value)) {
+        next.customDnsTemplate = value ? value.trim() : null;
+      } else if (key === 'siteOverrides') {
+        next.siteOverrides = sanitizeSiteOverrides(value);
       } else if (key === 'shieldExceptions') {
         next.shieldExceptions = normalizeShieldExceptions(value);
       } else if (key === 'customBlockedHosts') {
@@ -720,8 +756,25 @@ function parseState(text) {
   const roundness = saved.settings.roundness ?? 'default';
   const reduceEffects = saved.settings.reduceEffects ?? false;
   const shieldsEnabled = saved.settings.shieldsEnabled ?? true;
+  const shieldsMode = SHIELDS_MODES.has(saved.settings.shieldsMode)
+    ? saved.settings.shieldsMode
+    : (shieldsEnabled ? 'standard' : 'off');
   const adsBlocking = saved.settings.adsBlocking ?? true;
   const trackersBlocking = saved.settings.trackersBlocking ?? true;
+  const cosmeticFiltering = saved.settings.cosmeticFiltering ?? true;
+  const blockPrefetch = saved.settings.blockPrefetch ?? true;
+  const webrtcPolicy = WEBRTC_POLICIES.has(saved.settings.webrtcPolicy)
+    ? saved.settings.webrtcPolicy
+    : 'default_public_interface_only';
+  const dnsMode = DNS_MODES.has(saved.settings.dnsMode) ? saved.settings.dnsMode : 'automatic';
+  const dnsProvider = Object.hasOwn(DNS_PROVIDERS, saved.settings.dnsProvider) ? saved.settings.dnsProvider : 'cloudflare';
+  const customDnsTemplate = saved.settings.customDnsTemplate ?? null;
+  const alignLocaleHeaders = saved.settings.alignLocaleHeaders ?? true;
+  const autoUpdateApp = saved.settings.autoUpdateApp ?? true;
+  const siteOverrides = sanitizeSiteOverrides(saved.settings.siteOverrides ?? {});
+  const privacySchemaVersion = Number.isInteger(saved.settings.privacySchemaVersion)
+    ? saved.settings.privacySchemaVersion
+    : PRIVACY_SCHEMA_VERSION;
   const shieldExceptions = normalizeShieldExceptions(saved.settings.shieldExceptions ?? []);
   const httpsFirst = saved.settings.httpsFirst ?? true;
   const urlCleaning = saved.settings.urlCleaning ?? true;
@@ -753,6 +806,11 @@ function parseState(text) {
     || typeof shieldsEnabled !== 'boolean'
     || typeof adsBlocking !== 'boolean'
     || typeof trackersBlocking !== 'boolean'
+    || typeof cosmeticFiltering !== 'boolean'
+    || typeof blockPrefetch !== 'boolean'
+    || typeof alignLocaleHeaders !== 'boolean'
+    || typeof autoUpdateApp !== 'boolean'
+    || !isValidHttpsDnsTemplate(customDnsTemplate)
     || typeof httpsFirst !== 'boolean'
     || typeof urlCleaning !== 'boolean'
     || typeof saved.settings.ambient !== 'boolean'
@@ -833,9 +891,20 @@ function parseState(text) {
       reduceEffects,
       ambient: saved.settings.ambient,
       shieldsEnabled,
+      shieldsMode,
       adsBlocking,
       trackersBlocking,
+      cosmeticFiltering,
+      blockPrefetch,
+      webrtcPolicy,
+      dnsMode,
+      dnsProvider,
+      customDnsTemplate: customDnsTemplate ? customDnsTemplate.trim() : null,
+      alignLocaleHeaders,
+      autoUpdateApp,
       shieldExceptions,
+      siteOverrides,
+      privacySchemaVersion,
       httpsFirst,
       urlCleaning,
       customBlockedHosts,

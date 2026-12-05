@@ -2072,10 +2072,43 @@ function renderSettingsPage() {
   section('privacy', 'Privacy and security', 'Control local data and Shields.');
   buttonSetting('Shields', 'Manage request blocking, exceptions, and local counters.', 'Open Shields settings', () => run(window.browser.openInternal('shields')));
   addSetting('Website data', 'Website cookies and storage are temporary for this browser session. Passwords are not saved.');
+  const webrtcSelect = makeSelect(
+    [
+      ['default_public_interface_only', 'Public interface only (recommended)'],
+      ['disable_non_proxied_udp', 'Disable non-proxied UDP'],
+      ['default', 'Default'],
+    ],
+    library.settings.webrtcPolicy || 'default_public_interface_only',
+    (webrtcPolicy) => saveSetting({ webrtcPolicy }),
+    'WebRTC IP handling policy',
+  );
+  addSetting('WebRTC IP protection', 'Control how peer-to-peer WebRTC connections expose network interfaces.', webrtcSelect);
+  const dnsModeSelect = makeSelect(
+    [
+      ['automatic', 'Automatic (OS / opportunistic DoH)'],
+      ['secure', 'Secure (DoH required)'],
+      ['off', 'Off (OS DNS only)'],
+    ],
+    library.settings.dnsMode || 'automatic',
+    (dnsMode) => saveSetting({ dnsMode }),
+    'Secure DNS mode',
+  );
+  addSetting('Secure DNS (DoH)', 'Encrypt DNS lookups with DNS-over-HTTPS when enabled.', dnsModeSelect);
+  const dnsProviderSelect = makeSelect(
+    [
+      ['cloudflare', 'Cloudflare (cloudflare-dns.com)'],
+      ['quad9', 'Quad9 (dns.quad9.net)'],
+      ['custom', 'Custom HTTPS DoH template'],
+    ],
+    library.settings.dnsProvider || 'cloudflare',
+    (dnsProvider) => saveSetting({ dnsProvider }),
+    'Secure DNS provider',
+  );
+  addSetting('DNS provider', 'Used when Secure DNS mode is Automatic or Secure.', dnsProviderSelect);
+  toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks GitHub Releases at startup and every 6 hours.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
-  addUnavailableSetting('Site permissions and certificates', 'Camera, microphone, location, per-site permissions, and certificate management are not configured in this build.');
-  addUnavailableSetting('Do Not Track and Global Privacy Control', 'These request signals are not sent by this build.');
-  addUnavailableSetting('DNS over HTTPS, WebRTC policy, Safe Browsing', 'These network and reputation controls are not configured in this Electron shell.');
+  addUnavailableSetting('Site permissions and certificates', 'Camera, microphone, notifications, geolocation, MIDI, and clipboard stay denied by default; per-site grant prompts are not implemented.');
+  addUnavailableSetting('GPC / Do Not Track and Safe Browsing', 'Global Privacy Control and local malware blocking are planned in the next privacy milestone.');
 
   section('search-engine', 'Search engine', 'Choose the engine used for searches from the address bar and start page.');
   const searchEngine = makeSelect(
@@ -2214,12 +2247,12 @@ function renderSettingsPage() {
 function renderShieldsSettingsPage() {
   internalPage.append(makePageHeading('Shields', 'Manage local ad and tracker blocking for this browser.'));
   const mode = makeSelect(
-    [['standard', 'Standard'], ['off', 'Off']],
-    library.settings.shieldsEnabled ? 'standard' : 'off',
-    (value) => window.browser.updateSettings({ shieldsEnabled: value === 'standard' }),
+    [['standard', 'Standard'], ['aggressive', 'Aggressive'], ['off', 'Off']],
+    library.settings.shieldsEnabled ? (library.settings.shieldsMode || 'standard') : 'off',
+    (value) => window.browser.updateSettings({ shieldsMode: value }),
     'Shields protection level',
   );
-  addSetting('Default mode', 'Standard blocks the bundled ad and tracker host rules. Off disables request blocking.', mode);
+  addSetting('Default mode', 'Standard blocks starter ad/tracker and third-party rules. Aggressive enables stricter blocking; Off disables request blocking.', mode);
   addSetting('Ads', 'Block requests matching bundled ad domains.', makeToggle(
     library.settings.adsBlocking,
     'Block ads',
@@ -2230,7 +2263,22 @@ function renderShieldsSettingsPage() {
     'Block trackers',
     (trackersBlocking) => run(window.browser.updateSettings({ trackersBlocking })),
   ));
-  addSetting('HTTPS-first', 'Upgrade typed HTTP addresses when possible; certificate failures stay blocked.', makeToggle(
+  addSetting('Cosmetic element hiding', 'Hide matching ad containers inside pages without touching browser UI.', makeToggle(
+    library.settings.cosmeticFiltering !== false,
+    'Enable cosmetic element hiding',
+    (cosmeticFiltering) => run(window.browser.updateSettings({ cosmeticFiltering })),
+  ));
+  addSetting('Block link prefetching', 'Cancel speculative prefetch requests and disable network prediction.', makeToggle(
+    library.settings.blockPrefetch !== false,
+    'Block link prefetching',
+    (blockPrefetch) => run(window.browser.updateSettings({ blockPrefetch })),
+  ));
+  addSetting('Align language headers', 'Align Accept-Language and navigator.languages to the primary language to reduce fingerprint surface.', makeToggle(
+    library.settings.alignLocaleHeaders !== false,
+    'Align language headers',
+    (alignLocaleHeaders) => run(window.browser.updateSettings({ alignLocaleHeaders })),
+  ));
+  addSetting('HTTPS-first', 'Upgrade HTTP addresses when possible; certificate failures stay blocked.', makeToggle(
     library.settings.httpsFirst,
     'Enable HTTPS-first',
     (httpsFirst) => run(window.browser.updateSettings({ httpsFirst })),
@@ -2241,13 +2289,13 @@ function renderShieldsSettingsPage() {
     (urlCleaning) => run(window.browser.updateSettings({ urlCleaning })),
   ));
 
-  internalPage.append(makePageHeading('Filter rules', 'Bundled rules work offline. This build does not download filter lists.'));
+  internalPage.append(makePageHeading('Filter rules', 'Starter EasyList-syntax rules and cosmetic selectors work offline with serialized disk caching.'));
   const bundled = document.createElement('section');
   bundled.className = 'shields-list-card';
   const bundledTitle = document.createElement('strong');
-  bundledTitle.textContent = 'Browser starter rules';
+  bundledTitle.textContent = 'Browser starter filter engine';
   const bundledDescription = document.createElement('p');
-  bundledDescription.textContent = '14 bundled ad and tracker domains · always available · no update check';
+  bundledDescription.textContent = '30+ starter network/cosmetic rules · PSL third-party aware · cached locally · no background downloads';
   bundled.append(bundledTitle, bundledDescription);
   internalPage.append(bundled);
 
@@ -2303,12 +2351,16 @@ function renderShieldsSettingsPage() {
       message: 'This restores the default blocking options and removes custom host rules and site exceptions.',
       confirmLabel: 'Reset Shields',
       onConfirm: () => run(window.browser.updateSettings({
-        shieldsEnabled: true,
+        shieldsMode: 'standard',
         adsBlocking: true,
         trackersBlocking: true,
+        cosmeticFiltering: true,
+        blockPrefetch: true,
+        alignLocaleHeaders: true,
         httpsFirst: true,
         urlCleaning: true,
         shieldExceptions: [],
+        siteOverrides: {},
         customBlockedHosts: [],
       }).then(() => showToast('Shields settings reset.'))),
     });

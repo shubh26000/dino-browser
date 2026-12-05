@@ -21,6 +21,9 @@ const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
 const { evaluateRequest, isShieldException, sanitizeUserAgentString } = require('./shields');
+const { PrivacyFilterEngine } = require('./privacy/filter-engine');
+const { attachSessionPipeline } = require('./privacy/request-pipeline');
+const { getEffectiveSitePolicy, resolveDnsResolverOptions } = require('./privacy/policy-store');
 const {
   describeNavigationError,
   isAllowedNavigation,
@@ -68,6 +71,9 @@ const recentlyClosedTabs = [];
 const activeDownloads = new Map();
 const configuredDownloadSessions = new WeakSet();
 let downloadBroadcastTimer;
+let privacyFilterEngine = null;
+const registeredPreloadSessions = new WeakSet();
+let pipelineErrorCount = 0;
 let fullscreenChromeVisible = false;
 let findBarOpen = false;
 let updateStatus = {
@@ -118,9 +124,17 @@ function configureAutoUpdater() {
     setUpdateStatus('error', { error: error.message || 'Update check failed.' });
   });
 
-  updateCheckTimer = setTimeout(() => { void checkForBrowserUpdates(); }, 15000);
+  updateCheckTimer = setTimeout(() => {
+    if (store?.state.settings.autoUpdateApp !== false) {
+      void checkForBrowserUpdates();
+    }
+  }, 15000);
   updateCheckTimer.unref?.();
-  const interval = setInterval(() => { void checkForBrowserUpdates(); }, 6 * 60 * 60 * 1000);
+  const interval = setInterval(() => {
+    if (store?.state.settings.autoUpdateApp !== false) {
+      void checkForBrowserUpdates();
+    }
+  }, 6 * 60 * 60 * 1000);
   interval.unref?.();
 }
 
@@ -367,6 +381,53 @@ function findTabByOrigin(origin) {
   ));
 }
 
+function applyDnsSettings() {
+  if (!store) return;
+  try {
+    app.configureHostResolver(resolveDnsResolverOptions(store.state.settings));
+  } catch (error) {
+    console.error('Unable to configure Secure DNS:', error);
+  }
+}
+
+function getPrimaryLocale() {
+  const raw = typeof app.getLocale === 'function' ? app.getLocale() : 'en-US';
+  if (typeof raw !== 'string' || !raw.trim()) return 'en-US';
+  return raw.includes('-') ? raw : `${raw}-US`;
+}
+
+function applyWebRtcPolicy(contents, targetUrl) {
+  if (!contents || contents.isDestroyed() || !store) return;
+  const policy = getEffectiveSitePolicy(targetUrl || contents.getURL(), store.state.settings);
+  if (typeof contents.setWebRTCIPHandlingPolicy === 'function') {
+    contents.setWebRTCIPHandlingPolicy(policy.webrtcPolicy);
+  }
+}
+
+function applyWebRtcPoliciesToAllTabs() {
+  for (const tab of tabs.values()) {
+    if (tab.kind === 'web' && !tab.view.webContents.isDestroyed()) {
+      applyWebRtcPolicy(tab.view.webContents, tab.topLevelUrl || tab.view.webContents.getURL());
+    }
+  }
+}
+
+function registerPrivacyPreload(targetSession) {
+  if (!targetSession || registeredPreloadSessions.has(targetSession)) return;
+  registeredPreloadSessions.add(targetSession);
+  if (typeof targetSession.registerPreloadScript === 'function') {
+    try {
+      targetSession.registerPreloadScript({
+        id: 'dino-privacy-cosmetic-preload',
+        type: 'frame',
+        filePath: path.join(__dirname, 'privacy', 'cosmetic-preload.js'),
+      });
+    } catch (error) {
+      console.error('Unable to register privacy preload script:', error);
+    }
+  }
+}
+
 function configureRequestProtection() {
   configurePermissionPolicy(session.defaultSession);
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
@@ -378,9 +439,16 @@ function configureRequestProtection() {
   }
   configurePermissionPolicy(browserSession);
   configureDownloadHandling(browserSession);
-  browserSession.webRequest.onBeforeRequest(
-    { urls: ['<all_urls>'] },
-    (details, callback) => {
+  registerPrivacyPreload(browserSession);
+  if (!privacyFilterEngine) {
+    privacyFilterEngine = new PrivacyFilterEngine({ cacheDir: app.getPath('userData') });
+    privacyFilterEngine.initSync(store.state.settings.customBlockedHosts);
+  } else {
+    privacyFilterEngine.updateCustomHosts(store.state.settings.customBlockedHosts);
+  }
+
+  const pipelineDeps = {
+    getRequestContext(details) {
       const contentsId = details.webContentsId ?? details.webContents?.id;
       const tab = tabsByWebContentsId.get(contentsId);
       const statsTab = tab || findTabByOrigin(details.initiatorOrigin || details.referrer);
@@ -392,41 +460,43 @@ function configureRequestProtection() {
       })();
       const allowInsecureHttp = details.resourceType === 'mainFrame'
         && Boolean(tab?.markNextNavigationInsecure || (tab?.insecureFallback && tab?.insecureFallbackHost && reqHost === tab.insecureFallbackHost));
-      let decision;
-      try {
-        decision = evaluateRequest(details, {
-          ...store.state.settings,
-          httpsFirst: store.state.settings.httpsFirst && !allowInsecureHttp,
-          topLevelUrl,
-        });
-      } catch (error) {
-        console.error('Shields request check failed:', error);
-        callback({});
-        return;
-      }
-
-      if (decision.type === 'block') {
-        store.recordBlockedRequest(decision.category);
-        scheduleShieldsStatsSave();
-        if (statsTab) {
-          statsTab.blockedRequestCount = (statsTab.blockedRequestCount || 0) + 1;
-          statsTab.blockedByCategory ||= {};
-          statsTab.blockedByCategory[decision.category] = (statsTab.blockedByCategory[decision.category] || 0) + 1;
-          statsTab.blockedDomains ||= new Set();
-          statsTab.blockedDomains.add(decision.domain);
-          scheduleShieldsState(statsTab);
-        }
-        callback({ cancel: true });
-      } else if (decision.type === 'redirect') {
-        if (decision.reason === 'https-first' && tab) {
-          tab.pendingHttpFallback = decision.fallbackUrl;
-        }
-        callback({ redirectURL: decision.redirectUrl });
-      } else {
-        callback({});
+      return {
+        tab,
+        statsTab,
+        topLevelUrl,
+        allowInsecureHttp,
+        settings: store.state.settings,
+        filterEngine: privacyFilterEngine,
+        sanitizedUserAgent: cleanUa,
+        primaryLocale: getPrimaryLocale(),
+      };
+    },
+    onBlocked(_details, outcome, ctx) {
+      store.recordBlockedRequest(outcome.category || 'trackers');
+      scheduleShieldsStatsSave();
+      const statsTab = ctx.statsTab;
+      if (statsTab) {
+        statsTab.blockedRequestCount = (statsTab.blockedRequestCount || 0) + 1;
+        statsTab.blockedByCategory ||= {};
+        statsTab.blockedByCategory[outcome.category] = (statsTab.blockedByCategory[outcome.category] || 0) + 1;
+        statsTab.blockedDomains ||= new Set();
+        if (outcome.domain) statsTab.blockedDomains.add(outcome.domain);
+        scheduleShieldsState(statsTab);
       }
     },
-  );
+    onRedirect(_details, outcome, ctx) {
+      if (outcome.reason === 'https-first' && ctx.tab) {
+        ctx.tab.pendingHttpFallback = outcome.fallbackUrl;
+      }
+    },
+    onPipelineError() {
+      pipelineErrorCount += 1;
+    },
+  };
+
+  attachSessionPipeline(session.defaultSession, pipelineDeps);
+  attachSessionPipeline(browserSession, pipelineDeps);
+  applyDnsSettings();
 }
 
 function getLibraryState() {
@@ -813,6 +883,7 @@ function createTab(address, existingId) {
   tabs.set(id, tab);
 
   const contents = view.webContents;
+  applyWebRtcPolicy(contents, address);
   view.setBackgroundColor(getWindowBackgroundColor());
   tabsByWebContentsId.set(contents.id, tab);
   contents.on('before-input-event', (event, input) => handleShortcut(event, input, contents));
@@ -884,6 +955,7 @@ function createTab(address, existingId) {
   contents.on('did-start-navigation', (_event, navigationUrl, _isInPlace, isMainFrame) => {
     if (!isMainFrame) return;
     tab.topLevelUrl = navigationUrl;
+    applyWebRtcPolicy(contents, navigationUrl);
     tab.blockedRequestCount = 0;
     tab.blockedByCategory = {};
     tab.blockedDomains = new Set();
@@ -1285,10 +1357,22 @@ function showShieldsToolbarMenu(position) {
   }
   template.push(
     {
-      label: 'Enable Shields globally',
-      type: 'checkbox',
-      checked: settings.shieldsEnabled,
-      click: (item) => saveToolbarMenuSettings({ shieldsEnabled: item.checked }),
+      label: 'Shields mode: Standard',
+      type: 'radio',
+      checked: settings.shieldsEnabled && settings.shieldsMode !== 'aggressive',
+      click: () => saveToolbarMenuSettings({ shieldsMode: 'standard' }),
+    },
+    {
+      label: 'Shields mode: Aggressive',
+      type: 'radio',
+      checked: settings.shieldsEnabled && settings.shieldsMode === 'aggressive',
+      click: () => saveToolbarMenuSettings({ shieldsMode: 'aggressive' }),
+    },
+    {
+      label: 'Shields mode: Off globally',
+      type: 'radio',
+      checked: !settings.shieldsEnabled,
+      click: () => saveToolbarMenuSettings({ shieldsMode: 'off' }),
     },
     { type: 'separator' },
     {
@@ -1307,6 +1391,18 @@ function showShieldsToolbarMenu(position) {
           click: (item) => saveToolbarMenuSettings({ trackersBlocking: item.checked }),
         },
         {
+          label: 'Cosmetic element hiding',
+          type: 'checkbox',
+          checked: settings.cosmeticFiltering !== false,
+          click: (item) => saveToolbarMenuSettings({ cosmeticFiltering: item.checked }),
+        },
+        {
+          label: 'Block link prefetching',
+          type: 'checkbox',
+          checked: settings.blockPrefetch !== false,
+          click: (item) => saveToolbarMenuSettings({ blockPrefetch: item.checked }),
+        },
+        {
           label: 'HTTPS-first',
           type: 'checkbox',
           checked: settings.httpsFirst,
@@ -1321,6 +1417,9 @@ function showShieldsToolbarMenu(position) {
       ],
     },
   );
+  if (!app.isPackaged && pipelineErrorCount > 0) {
+    template.push({ label: `Shields pipeline errors: ${pipelineErrorCount}`, enabled: false });
+  }
   const categoryCounts = site?.tab.blockedByCategory || {};
   template.push(
     { type: 'separator' },
@@ -1810,9 +1909,50 @@ ipcMain.handle('browser:import-bookmarks', async (event) => {
   if (imported) await persistAndSendLibrary({ errorMessage: 'Imported bookmarks could not be saved.' });
   return imported;
 });
+ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
+  const frameUrl = event.senderFrame?.url || rawUrl;
+  if (
+    !storeReady
+    || event.sender === browserWindow?.webContents
+    || !isAllowedNavigation(frameUrl)
+  ) {
+    event.returnValue = null;
+    return;
+  }
+  const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
+  const cosmetics = privacyFilterEngine?.getCosmetics({ url: frameUrl, classes: [], ids: [], policy }) || { styles: '' };
+  event.returnValue = {
+    alignLocale: policy.alignLocaleHeaders,
+    locale: getPrimaryLocale(),
+    cosmeticFiltering: policy.cosmeticFiltering,
+    baseStyles: cosmetics.styles || '',
+  };
+});
+ipcMain.handle('privacy:get-cosmetics', (event, payload) => {
+  const frameUrl = event.senderFrame?.url || payload?.url;
+  if (
+    !storeReady
+    || event.sender === browserWindow?.webContents
+    || !isAllowedNavigation(frameUrl)
+    || !payload
+    || typeof payload !== 'object'
+  ) {
+    return { styles: '' };
+  }
+  const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
+  return privacyFilterEngine?.getCosmetics({
+    url: frameUrl,
+    classes: Array.isArray(payload.classes) ? payload.classes : [],
+    ids: Array.isArray(payload.ids) ? payload.ids : [],
+    policy,
+  }) || { styles: '' };
+});
 ipcMain.handle('browser:update-settings', async (event, settings) => {
   assertTrustedUiSender(event);
   store.updateSettings(settings);
+  privacyFilterEngine?.updateCustomHosts(store.state.settings.customBlockedHosts);
+  applyDnsSettings();
+  applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
   updateViewBounds();
   syncBackgroundColor();
@@ -1821,6 +1961,9 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
 ipcMain.handle('browser:reset-settings', async (event) => {
   assertTrustedUiSender(event);
   store.resetSettings();
+  privacyFilterEngine?.updateCustomHosts(store.state.settings.customBlockedHosts);
+  applyDnsSettings();
+  applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
   updateViewBounds();
   syncBackgroundColor();
@@ -2186,6 +2329,7 @@ if (!hasSingleInstanceLock) {
     if (launchUrl) createTab(launchUrl);
   });
 
+  app.commandLine.appendSwitch('disable-features', 'NetworkPrediction');
   migrateLegacyProfileIfNeeded();
 
   app.whenReady().then(async () => {

@@ -20,5 +20,18 @@
   - `BUG-P005` (`S1`): Undisclosed `github.com`/`release-assets.githubusercontent.com` `autoUpdater` calls and inaccurate `chrome.webRequest`/typed-URL claims in `PRIVACY.md`; added `clearAuthCache()` to `disableExtensionSupport`.
 - Post-fix verification: `npm test` (`43/43` pass), `npm run lint` (`0` errors), `part1-audit.js`, `part1-probe2.js`, and `part1-probe3.js` all exited `0`.
 
-## Next Step
-- **Part 2:** Produce `docs/privacy/FEATURE_GAP.md`, `docs/privacy/THIRD_PARTY.md`, and `docs/privacy/DECISIONS_NEEDED.md`, then implement **Part 3 P0**.
+## Part 2 & Part 3 P0 Summary (Brave Gap Analysis, License Audit & Foundation)
+
+- **Part 2 (`docs/privacy/FEATURE_GAP.md`, `THIRD_PARTY.md`, `DECISIONS_NEEDED.md`):** Benchmarked Brave's documented Shields architecture against Dino Browser and verified licenses (`@ghostery/adblocker` MPL-2.0, `tldts` MIT, `URLhaus` CC0, `StevenBlack` MIT, `brave/adblock-lists` MPL-2.0 vs copyleft GPL-3.0/CC BY-SA 3.0 `EasyList`/`EasyPrivacy`/`uAssets`).
+- **Part 3 P0 Implemented (`privacy/`):**
+  - `privacy/policy-store.js` + `browser-store.js`: Encrypted per-site override + mode (`standard` / `aggressive` / `off`), WebRTC IP policy, Secure DNS (DoH), prefetch blocking, locale alignment, and auto-update opt-out settings (`siteOverride > globalDefault > modeDefault`).
+  - `privacy/filter-engine.js`: `@ghostery/adblocker` (`MPL-2.0`) + `tldts` (`MIT`, `allowPrivateDomains: true`) with serialized disk caching (~`1.14 ms` cache load, ~`0.004 ms` avg match), resource-type awareness, PSL `$third-party` detection, and generic/shadow-DOM cosmetic selectors (`privacy/lists/starter-rules.txt`).
+  - `privacy/request-pipeline.js`: Single `session.webRequest` pipeline attached to `defaultSession` and active browser partition(s) covering `onBeforeRequest`, `onBeforeSendHeaders`, `onHeadersReceived`, and `onCompleted` with fail-open `try/catch` guards.
+  - `privacy/cosmetic-preload.js`: Minimal sandboxed session preload registered via `session.registerPreloadScript` (`type: 'frame'`) applying `Accept-Language`/`navigator.languages` alignment before `<head>` scripts and cosmetic CSS + `MutationObserver` + Shadow DOM hiding with zero exposed Node/Electron APIs.
+  - WebRTC IP handling (`default_public_interface_only` default, `disable_non_proxied_udp` verified -> `0` ICE candidates), `--disable-features=NetworkPrediction` + prefetch cancellation, and `app.configureHostResolver` Secure DNS (`automatic`/`cloudflare`/`quad9`/`custom`/`off`), exposed in Settings → **Shields** & **Privacy and security** and Shields toolbar menu.
+- **Verification after final P0 edit:**
+  - `npm test`: `47/47` pass (`0` fail, `0` skipped); `npm run check:theme-contrast`: `61/61` pass; `npm run lint`: `0` errors.
+  - `node test/privacy/p0-e2e.js` & `--packaged`: both exited `0` (`P0_E2E_PASS`).
+
+## Next Step (Owner Decision Gate before P1–P3)
+- Ask owner decisions documented in `docs/privacy/DECISIONS_NEEDED.md` (copyleft EasyList/EasyPrivacy/uAssets bundling vs MPL/MIT/runtime fetch, remote list updates default, YouTube ad blocking default, Safe Browsing API, Tor out-of-scope, persistent sessions default) before implementing **Part 3 P1–P3** and **Part 4**.

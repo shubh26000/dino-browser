@@ -10,7 +10,7 @@
     "check:theme-contrast": "node docs/design/check-theme-contrast.js",
     "build:win": "electron-builder --win nsis",
     "lint": "eslint .",
-    "test": "node --test *.test.js test/fuzz/*.test.js"
+    "test": "node --test *.test.js test/fuzz/*.test.js test/privacy/*.test.js"
   },
   "build": {
     "appId": "com.shubh26000.dinobrowser",
@@ -30,6 +30,7 @@
       "extension-manager.js",
       "keyboard-shortcuts.js",
       "shields.js",
+      "privacy/**",
       "index.html",
       "styles.css",
       "tokens.css",
@@ -73,6 +74,8 @@
     "playwright": "^1.65.2"
   },
   "dependencies": {
-    "electron-updater": "^6.8.12"
+    "@ghostery/adblocker": "^2.20.3",
+    "electron-updater": "^6.8.12",
+    "tldts": "^7.6.4"
   }
 }
