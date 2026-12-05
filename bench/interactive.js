@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const { chromium } = require('playwright');
 const { summarizeNumbers, formatStat } = require('./stats');
 
@@ -121,9 +121,21 @@ async function runInteractiveTrial(browserKind, port) {
     return { browserKind, homeThumbMs, spaWatchMs, seekMs, searchThumbMs };
   } finally {
     if (browser) await browser.close().catch(() => {});
-    if (proc) proc.kill();
-    await sleep(500);
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    if (proc?.pid && process.platform === 'win32') {
+      try {
+        execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 5000 });
+      } catch {
+        // Ignore already-exited tree.
+      }
+    } else if (proc) {
+      proc.kill();
+    }
+    await sleep(300);
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // Ignore transient Windows file locks on temp cleanup.
+    }
   }
 }
 

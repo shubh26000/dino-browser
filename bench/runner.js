@@ -104,6 +104,31 @@ async function waitForCdp(port, timeoutMs = 12000) {
   throw new Error(`Timed out waiting for CDP on port ${port}`);
 }
 
+function killProcessTree(proc) {
+  if (!proc || !proc.pid) return;
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 5000 });
+      return;
+    } catch {
+      // Fall back to proc.kill if process already exited.
+    }
+  }
+  try {
+    proc.kill();
+  } catch {
+    // Already exited.
+  }
+}
+
+function safeRmDir(dirPath) {
+  try {
+    fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Non-fatal Windows temp handle lag.
+  }
+}
+
 function sampleProcessTreeMemoryMb(rootPid) {
   if (process.platform !== 'win32' || !rootPid) return null;
   try {
@@ -163,8 +188,8 @@ async function launchBrowserInstance(cfg, { userDataDir, port, probeDir, capture
           await uiPage.evaluate(() => window.browser.perfStopArtifacts()).catch(() => {});
         }
         await browser.close().catch(() => {});
-        proc.kill();
-        await sleep(500);
+        killProcessTree(proc);
+        await sleep(300);
         return probeSnapshot;
       },
     };
@@ -199,8 +224,8 @@ async function launchBrowserInstance(cfg, { userDataDir, port, probeDir, capture
     },
     async close() {
       await browser.close().catch(() => {});
-      proc.kill();
-      await sleep(500);
+      killProcessTree(proc);
+      await sleep(300);
       return null;
     },
   };
@@ -356,7 +381,7 @@ async function runSingleTrial({ cfg, scenario, cacheMode, runIndex, opts, port, 
     }
   } finally {
     if (!isWarm) {
-      fs.rmSync(profileDir, { recursive: true, force: true });
+      safeRmDir(profileDir);
     }
   }
 
