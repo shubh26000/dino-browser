@@ -59,6 +59,12 @@ const PERF_PROBE_DIR = PERF_PROBE_ARG ? PERF_PROBE_ARG.slice('--perf-probe='.len
 const PERF_DISABLE_PIPELINE = !app.isPackaged && process.argv.includes('--perf-disable-pipeline');
 const PERF_NETLOG = Boolean(PERF_PROBE_DIR && process.argv.includes('--perf-netlog'));
 const PERF_TRACE = Boolean(PERF_PROBE_DIR && process.argv.includes('--perf-trace'));
+const PERF_AB_PERSIST_CACHE = !app.isPackaged && process.argv.includes('--perf-ab-persist-cache');
+const PERF_AB_HTTP_CACHE_ONLY = !app.isPackaged && process.argv.includes('--perf-ab-http-cache-only');
+const PERF_AB_PREDICTION = !app.isPackaged && process.argv.includes('--perf-ab-prediction');
+const PERF_AB_UA_REDUCED = !app.isPackaged && process.argv.includes('--perf-ab-ua-reduced');
+const PERF_AB_NO_SYNC_COSMETICS = !app.isPackaged && process.argv.includes('--perf-ab-no-sync-cosmetics');
+const PERF_AB_DEBOUNCE_IO = !app.isPackaged && process.argv.includes('--perf-ab-debounce-io');
 const perfProbeState = PERF_PROBE_DIR ? {
   startedAt: Date.now(),
   eventLoop: (() => {
@@ -73,6 +79,9 @@ const perfProbeState = PERF_PROBE_DIR ? {
     sendState: 0,
     sendLibrary: 0,
     persistStore: 0,
+    frameBootstrapMs: 0,
+    getCosmeticsMs: 0,
+    startupMs: {},
   },
   pipelineTimings: {
     onBeforeRequest: [],
@@ -84,7 +93,7 @@ const perfProbeState = PERF_PROBE_DIR ? {
 } : null;
 const BOOKMARK_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 const INTERNAL_PAGES = new Set(['home', 'history', 'bookmarks', 'settings', 'shields', 'extensions', 'tab-search', 'downloads']);
-let BROWSER_SESSION_PARTITION = 'browser-session';
+let BROWSER_SESSION_PARTITION = (PERF_AB_PERSIST_CACHE || PERF_AB_HTTP_CACHE_ONLY) ? 'persist:browser-session' : 'browser-session';
 const LEGACY_SESSION_PARTITION = 'persist:browser';
 const tabs = new Map();
 const tabsByWebContentsId = new Map();
@@ -600,11 +609,19 @@ function scheduleForgetSiteIfNeeded(siteKey, origin, excludeTabId) {
 function configureRequestProtection() {
   configurePermissionPolicy(session.defaultSession);
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
-  const cleanUa = sanitizeUserAgentString(app.userAgentFallback);
+  const cleanUaRaw = sanitizeUserAgentString(app.userAgentFallback);
+  const cleanUa = PERF_AB_UA_REDUCED
+    ? cleanUaRaw.replace(/Chrome\/\d+\.\d+\.\d+\.\d+/g, 'Chrome/156.0.0.0')
+    : cleanUaRaw;
   if (cleanUa) {
     app.userAgentFallback = cleanUa;
     session.defaultSession.setUserAgent(cleanUa);
     browserSession.setUserAgent(cleanUa);
+  }
+  if (PERF_AB_PREDICTION) {
+    for (const origin of ['https://www.youtube.com', 'https://i.ytimg.com', 'https://www.gstatic.com', 'https://fonts.gstatic.com']) {
+      try { browserSession.preconnect({ url: origin, numSockets: 4 }); } catch {}
+    }
   }
   configurePermissionPolicy(browserSession);
   configureDownloadHandling(browserSession);
@@ -836,6 +853,12 @@ async function persistStore({ notifyOnFailure = true } = {}) {
 }
 
 async function persistAndSendLibrary({ errorMessage } = {}) {
+  if (PERF_AB_DEBOUNCE_IO && !errorMessage) {
+    scheduleShieldsStatsSave();
+    sendLibrary();
+    sendState();
+    return true;
+  }
   const saved = await persistStore({ notifyOnFailure: !errorMessage });
   sendLibrary();
   sendState();
@@ -2802,6 +2825,7 @@ ipcMain.handle('browser:import-bookmarks', async (event) => {
   return imported;
 });
 ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
+  const t0 = perfProbeState ? process.hrtime.bigint() : 0n;
   if (perfProbeState) perfProbeState.ipcCounts.frameBootstrap += 1;
   const frameUrl = event.senderFrame?.url || rawUrl;
   if (
@@ -2816,7 +2840,9 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
   const { farbleSecret } = findWebTabAndSecret(event.sender.id);
   const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
   const siteKey = getSiteKey(frameUrl) || getHostname(frameUrl);
-  const cosmetics = privacyFilterEngine?.getCosmetics({ url: frameUrl, classes: [], ids: [], policy }) || { styles: '' };
+  const cosmetics = PERF_AB_NO_SYNC_COSMETICS
+    ? { styles: '' }
+    : (privacyFilterEngine?.getCosmetics({ url: frameUrl, classes: [], ids: [], policy }) || { styles: '' });
   event.returnValue = {
     alignLocale: policy.alignLocaleHeaders,
     locale: getPrimaryLocale(),
@@ -2828,6 +2854,7 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
     cosmeticFiltering: policy.cosmeticFiltering,
     baseStyles: cosmetics.styles || '',
   };
+  if (perfProbeState) perfProbeState.ipcCounts.frameBootstrapMs += Number(process.hrtime.bigint() - t0) / 1e6;
 });
 ipcMain.on('privacy:youtube-stat', (event, detail) => {
   if (perfProbeState) perfProbeState.ipcCounts.youtubeStat += 1;
@@ -3433,15 +3460,32 @@ if (!hasSingleInstanceLock) {
     if (launchUrl) createTab(launchUrl);
   });
 
-  app.commandLine.appendSwitch('disable-features', 'NetworkPrediction');
+  if (!PERF_AB_PREDICTION) {
+    app.commandLine.appendSwitch('disable-features', 'NetworkPrediction');
+  }
   migrateLegacyProfileIfNeeded();
 
   app.whenReady().then(async () => {
     try {
+      const tReady0 = Date.now();
       await loadBrowserStore();
+      const tStore = Date.now();
+      if (PERF_AB_HTTP_CACHE_ONLY) {
+        await session.fromPartition(BROWSER_SESSION_PARTITION).clearStorageData().catch(() => {});
+      }
       configureRequestProtection();
+      const tProtect = Date.now();
       Menu.setApplicationMenu(null);
       createWindow();
+      const tWin = Date.now();
+      if (perfProbeState) {
+        perfProbeState.ipcCounts.startupMs = {
+          loadStoreMs: tStore - tReady0,
+          configureProtectMs: tProtect - tStore,
+          createWindowMs: tWin - tProtect,
+          totalReadyMs: tWin - tReady0,
+        };
+      }
       configureAutoUpdater();
     } catch (error) {
       console.error('Unable to load browser data:', error);

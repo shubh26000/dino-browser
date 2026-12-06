@@ -24,6 +24,13 @@ const CONFIGS = {
   C5: { id: 'C5', name: 'Dino farbling off', browser: 'dino', settings: { fingerprintProtection: 'off' } },
   C6: { id: 'C6', name: 'Dino pipeline unregistered', browser: 'dino', noPipeline: true },
   C7: { id: 'C7', name: 'Chrome reference (no blocker)', browser: 'chrome' },
+  H2: { id: 'H2', name: 'Dino reduced UA (Chrome/156.0.0.0)', browser: 'dino', extraArgs: ['--perf-ab-ua-reduced'] },
+  H3D: { id: 'H3D', name: 'Dino debounced DPAPI store & view bounds', browser: 'dino', extraArgs: ['--perf-ab-debounce-io'] },
+  H4: { id: 'H4', name: 'Dino persistent HTTP/code cache', browser: 'dino', extraArgs: ['--perf-ab-persist-cache'] },
+  H4C: { id: 'H4C', name: 'Dino HTTP/code cache ONLY (storage wiped)', browser: 'dino', extraArgs: ['--perf-ab-http-cache-only'] },
+  H6S: { id: 'H6S', name: 'Dino skip sync getCosmetics in bootstrap', browser: 'dino', extraArgs: ['--perf-ab-no-sync-cosmetics'] },
+  H8: { id: 'H8', name: 'Dino NetworkPrediction + preconnect', browser: 'dino', extraArgs: ['--perf-ab-prediction'] },
+  H9: { id: 'H9', name: 'Dino OS DNS (dnsMode=off)', browser: 'dino', settings: { dnsMode: 'off' } },
 };
 
 function sleep(ms) {
@@ -173,6 +180,7 @@ async function launchBrowserInstance(cfg, { userDataDir, port, probeDir, capture
     if (cfg.noPipeline) args.push('--perf-disable-pipeline');
     if (captureNetLog) args.push('--perf-netlog');
     if (captureTrace) args.push('--perf-trace');
+    if (Array.isArray(cfg.extraArgs)) args.push(...cfg.extraArgs);
     const proc = spawn(ELECTRON_EXE, args, { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
     const ver = await waitForCdp(port);
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);

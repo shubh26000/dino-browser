@@ -29,3 +29,14 @@
   - Clean warm cache (`bench-warm-check.json`, `bench-p0-artifacts.json`): Brave reaches `1159–1524ms` (`ttfb ~111–113ms`, `62–96` reqs), while Dino stays flat at `1689–2376ms` (`ttfb ~215–230ms`, `159–166` reqs).
   - `netlog.json` & `perf-probe` flagged: missing disk HTTP/code cache (`H4`), `cloudflare-dns.com` DoH (`46–152ms`) + `-105` `googlevideo` DNS errors (`H9`), `webRequest` + `persistStore` DPAPI churn (`6x` per load, `H3`), `cosmetic-preload.js` `sendSync` + DOM observer (`C4`/`C5` dropped warm to `1425.7ms`, `H6`/`H7`), and `inProcessGpu`/`angle=none` in `gpuInfo` (`H5`).
 - **Next Step:** Run Phase 1 controlled A/B diagnosis experiments (`H1`–`H13`) and write `docs/perf/DIAGNOSIS.md` with Contribution Table.
+
+### 2026-12-06 — Phase 1 Diagnosis Complete (`H1`–`H13`)
+- Ran GPU/Media decoder & CDP JSON trace probes (`diag-h5-h6.js`, `diag-h5-av1-and-startup.js`), NetLog timing inspection (`netlog.json`), and controlled interleaved warm A/B experiments (`bench-p1-ab-warm.json`, `bench-p1-h4c-ab.json`).
+- **Measured Top Bottlenecks (Contribution Table in `docs/perf/DIAGNOSIS.md`):**
+  1. **`H4` (`~500–643ms`):** Ephemeral `'browser-session'` forces V8 JS re-parse (`1251ms` background + `841ms` eval) & re-fetches every restart; persistent HTTP/V8 cache *without* SW/cookie persistence (`H4C`) hit **`1351.2ms` warm median (`canPlay 1344.3ms`, `0` ads)**, whereas leaving YouTube `sw.js`+cookies across runs (`H4`) triggered `5.4–17.4s` H1 stalls on `4k`.
+  2. **`H6` (`~437–643ms`):** Synchronous `getCosmetics` inside `sendSync('privacy:frame-bootstrap')` + broad DOM `MutationObserver` + `10–19` `getCosmetics` IPCs (`H6S`: `1615ms`, `canPlay 1445.7ms`).
+  3. **`H3 + H10` (`~161–452ms`):** `persistStore()` DPAPI encryption + `updateViewBounds()` inside `persistAndSendLibrary()` (`H3D`: `1600.3ms`, `canPlay 1423.2ms`) + per-request `webRequest` URL/PSL matching across 6 filter engines (`C6`: `-161ms` warm / `-328ms` cold).
+  4. **`H8` (`-73ms` TTFB, `-385ms` `canPlay`):** `disable-features=NetworkPrediction` + no YouTube `preconnect` (`ttfb 228.8 -> 155.6ms`).
+  5. **`H9` (`-26ms` TTFB):** Cloudflare DoH lookups (`46–152ms`) + `-105` chunk errors vs OS DNS.
+  6. **Rejected:** `H5` (`D3D11VideoDecoder` already active on VP9 & AV1), `H11` (0 YT redirects), `H12` (143 QUIC reqs active), `H13` (`FiltersEngine` load `1.2ms`, `cdpUpMs 331ms`), `H7` (`C3` no speedup + leaked ads).
+- **Next Step:** Phase 2 fixes (`F1`–`F10`) implemented cleanly one at a time, measured after each change, zero-privacy-cost fixes first, privacy-tradeoff settings documented in `PRIVACY.md` & `DECISIONS_NEEDED.md`.
