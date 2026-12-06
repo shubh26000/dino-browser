@@ -196,7 +196,8 @@ async function main() {
       `${kind.padEnd(6)} | home=${formatStat(summarizeNumbers(sub.map((r) => r.homeReadyMs)))} | search=${formatStat(summarizeNumbers(sub.map((r) => r.searchThumbMs)))} | spaWatch=${formatStat(summarizeNumbers(sub.map((r) => r.spaWatchMs)))} | seek=${formatStat(summarizeNumbers(sub.map((r) => r.seekMs)))} | quality=${formatStat(summarizeNumbers(sub.map((r) => r.qualitySwitchMs)))}`,
     );
   }
-  const outPath = path.join(REPO_ROOT, 'docs', 'perf', 'raw', 'interactive-baseline.json');
+  const tagArg = process.argv.find((a) => a.startsWith('--tag='))?.slice(6) || 'baseline';
+  const outPath = path.join(REPO_ROOT, 'docs', 'perf', 'raw', `interactive-${tagArg}.json`);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, JSON.stringify({ rows }, null, 2));
 }

@@ -10,7 +10,9 @@
     "check:theme-contrast": "node docs/design/check-theme-contrast.js",
     "build:win": "electron-builder --win nsis",
     "lint": "eslint .",
-    "test": "node --test *.test.js test/fuzz/*.test.js test/privacy/*.test.js"
+    "test": "node --test *.test.js test/fuzz/*.test.js test/privacy/*.test.js",
+    "bench:youtube": "node bench/runner.js",
+    "bench:interactive": "node bench/interactive.js"
   },
   "build": {
     "appId": "com.shubh26000.dinobrowser",
