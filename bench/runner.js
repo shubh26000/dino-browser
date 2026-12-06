@@ -135,6 +135,17 @@ function waitForProcessExit(proc, timeoutMs = 3500) {
   });
 }
 
+function killProfileProcesses(userDataDir) {
+  if (process.platform !== 'win32' || !userDataDir) return;
+  try {
+    const escaped = userDataDir.replace(/\\/g, '\\\\').replace(/'/g, "''");
+    const script = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${escaped}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', script], { stdio: 'ignore', timeout: 5000 });
+  } catch {
+    // Best-effort cleanup of lingering background helpers.
+  }
+}
+
 function safeRmDir(dirPath) {
   try {
     fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -215,6 +226,9 @@ async function launchBrowserInstance(cfg, { userDataDir, port, probeDir, capture
     `--remote-debugging-port=${port}`,
     '--no-first-run',
     '--no-default-browser-check',
+    '--disable-background-mode',
+    '--disable-session-crashed-bubble',
+    '--hide-crash-restore-bubble',
     '--window-size=1280,800',
     '--mute-audio',
     'about:blank',
@@ -245,6 +259,7 @@ async function launchBrowserInstance(cfg, { userDataDir, port, probeDir, capture
       }
       await browser.close().catch(() => {});
       await waitForProcessExit(proc, 4000);
+      killProfileProcesses(userDataDir);
       return null;
     },
   };

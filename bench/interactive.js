@@ -38,7 +38,7 @@ async function runInteractiveTrial(browserKind, port) {
     const exe = browserKind === 'dino' ? ELECTRON_EXE : BRAVE_EXE;
     const args = browserKind === 'dino'
       ? ['.', `--user-data-dir=${userDataDir}`, `--remote-debugging-port=${port}`, '--mute-audio']
-      : [`--user-data-dir=${userDataDir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--window-size=1280,800', '--mute-audio', 'about:blank'];
+      : [`--user-data-dir=${userDataDir}`, `--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--disable-background-mode', '--disable-session-crashed-bubble', '--hide-crash-restore-bubble', '--window-size=1280,800', '--mute-audio', 'about:blank'];
     proc = spawn(exe, args, { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
     await waitForCdp(port);
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
@@ -64,28 +64,42 @@ async function runInteractiveTrial(browserKind, port) {
       await page.goto('https://www.youtube.com/', { waitUntil: 'domcontentloaded' });
     }
 
-    await page.waitForFunction(() => document.querySelectorAll('ytd-rich-item-renderer img[src], ytd-video-renderer img[src]').length >= 3, { timeout: 20000 }).catch(() => {});
-    const homeThumbMs = await page.evaluate(() => Math.round(performance.now()));
+    const tHome0 = Date.now();
+    await page.waitForFunction(() => (
+      document.querySelectorAll('ytd-rich-item-renderer img[src], ytd-video-renderer img[src]').length >= 3
+      || Boolean(document.querySelector('ytd-feed-nudge-renderer, #contents ytd-feed-nudge-renderer'))
+    ), { timeout: 15000 }).catch(() => {});
+    const homeReadyMs = Date.now() - tHome0;
 
-    // SPA click first watch link from home -> measure until video ready + frame
-    const spaMs = await page.evaluate(() => {
-      const link = document.querySelector('a#thumbnail[href*="/watch"], ytd-rich-item-renderer a[href*="/watch"]');
-      if (!link) return null;
+    // Search results page
+    const tSearch0 = Date.now();
+    await page.goto('https://www.youtube.com/results?search_query=lofi+beats', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.querySelectorAll('ytd-video-renderer img[src]').length >= 3, { timeout: 15000 }).catch(() => {});
+    const searchThumbMs = Date.now() - tSearch0;
+
+    // SPA click first watch link from search results -> measure until video first frame (no ad)
+    const clickedSpa = await page.evaluate(() => {
+      const link = document.querySelector('ytd-video-renderer a#thumbnail[href*="/watch"], ytd-video-renderer a#video-title[href*="/watch"]');
+      if (!link) return false;
       window.__spaClickAt = performance.now();
       link.click();
       return true;
     });
     let spaWatchMs = null;
-    if (spaMs) {
+    if (clickedSpa) {
       await page.waitForFunction(() => location.pathname.includes('/watch'), { timeout: 12000 }).catch(() => {});
       await page.waitForFunction(() => {
         const v = document.querySelector('video');
         return v && v.readyState >= 3 && !document.querySelector('.html5-video-player.ad-showing');
-      }, { timeout: 15000 }).catch(() => {});
-      spaWatchMs = await page.evaluate(() => (window.__spaClickAt ? Math.round(performance.now() - window.__spaClickAt) : null));
+      }, { timeout: 20000 }).catch(() => {});
+      spaWatchMs = await page.evaluate(() => {
+        if (!window.__spaClickAt) return null;
+        const v = document.querySelector('video');
+        return v && v.readyState >= 3 ? Math.round(performance.now() - window.__spaClickAt) : null;
+      });
     }
 
-    // Direct watch load if SPA didn't find a home link (some logged-out homes show "Try searching")
+    // Fallback direct watch load if SPA didn't open
     if (spaWatchMs === null) {
       await page.goto('https://www.youtube.com/watch?v=M7lc1UVf-VE', { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => {
@@ -112,13 +126,37 @@ async function runInteractiveTrial(browserKind, port) {
       setTimeout(() => resolve(null), 10000);
     }));
 
-    // Search results page
-    const tSearch0 = Date.now();
-    await page.goto('https://www.youtube.com/results?search_query=lofi+beats', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.querySelectorAll('ytd-video-renderer img[src]').length >= 3, { timeout: 15000 }).catch(() => {});
-    const searchThumbMs = Date.now() - tSearch0;
+    // Quality switch latency (pick a non-auto resolution from player settings menu)
+    const qualitySwitchMs = await page.evaluate(() => new Promise((resolve) => {
+      const v = document.querySelector('video');
+      const settingsBtn = document.querySelector('.ytp-settings-button');
+      if (!v || !settingsBtn) return resolve(null);
+      settingsBtn.click();
+      setTimeout(() => {
+        const items = [...document.querySelectorAll('.ytp-panel-menu .ytp-menuitem')];
+        const qItem = items.find((el) => /quality/i.test(el.textContent || ''));
+        if (!qItem) return resolve(null);
+        qItem.click();
+        setTimeout(() => {
+          const opts = [...document.querySelectorAll('.ytp-quality-menu .ytp-menuitem')];
+          const target = opts.find((el) => /360p|480p|720p/i.test(el.textContent || '') && el.getAttribute('aria-checked') !== 'true');
+          if (!target) return resolve(null);
+          const beforeW = v.videoWidth;
+          const t0 = performance.now();
+          target.click();
+          const check = () => {
+            if (v.readyState >= 3 && (v.videoWidth !== beforeW || performance.now() - t0 > 350)) {
+              return resolve(Math.round(performance.now() - t0));
+            }
+            if (performance.now() - t0 > 8000) return resolve(null);
+            setTimeout(check, 60);
+          };
+          setTimeout(check, 60);
+        }, 120);
+      }, 120);
+    })).catch(() => null);
 
-    return { browserKind, homeThumbMs, spaWatchMs, seekMs, searchThumbMs };
+    return { browserKind, homeReadyMs, searchThumbMs, spaWatchMs, seekMs, qualitySwitchMs };
   } finally {
     if (browser) await browser.close().catch(() => {});
     if (proc?.pid && process.platform === 'win32') {
@@ -155,9 +193,12 @@ async function main() {
   for (const kind of ['brave', 'dino']) {
     const sub = rows.filter((r) => r.browserKind === kind);
     console.log(
-      `${kind.padEnd(6)} | home=${formatStat(summarizeNumbers(sub.map((r) => r.homeThumbMs)))} | spaWatch=${formatStat(summarizeNumbers(sub.map((r) => r.spaWatchMs)))} | seek=${formatStat(summarizeNumbers(sub.map((r) => r.seekMs)))} | search=${formatStat(summarizeNumbers(sub.map((r) => r.searchThumbMs)))}`,
+      `${kind.padEnd(6)} | home=${formatStat(summarizeNumbers(sub.map((r) => r.homeReadyMs)))} | search=${formatStat(summarizeNumbers(sub.map((r) => r.searchThumbMs)))} | spaWatch=${formatStat(summarizeNumbers(sub.map((r) => r.spaWatchMs)))} | seek=${formatStat(summarizeNumbers(sub.map((r) => r.seekMs)))} | quality=${formatStat(summarizeNumbers(sub.map((r) => r.qualitySwitchMs)))}`,
     );
   }
+  const outPath = path.join(REPO_ROOT, 'docs', 'perf', 'raw', 'interactive-baseline.json');
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, JSON.stringify({ rows }, null, 2));
 }
 
 main().catch((err) => {
