@@ -83,6 +83,17 @@
   - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
 - **Next Step:** Implement & measure `F5` (`speculativePreconnect` setting + scoped YouTube preconnect + `NetworkPrediction` flag).
 
+### 2026-12-06 — Fix F5: Opt-In `speculativePreconnect` & Scoped Storage Wipe + Privacy Documentation
+- **Changes (`browser-store.js`, `main.js`, `renderer.js`, `PRIVACY.md`, `DECISIONS_NEEDED.md`, `bench/runner.js`):**
+  - Added boolean setting `speculativePreconnect` (default `false`) and exposed it in Settings → Privacy and security, backed by non-sensitive `perf-net-prediction.flag` for Chromium `NetworkPrediction` and lightweight post-header `preconnect` (`numSockets: 1` for `i.ytimg.com` & `www.gstatic.com` on `did-navigate` to YouTube).
+  - Scoped `persistentHttpCache` startup/exit wiping explicitly to `EPHEMERAL_STORAGES` (`cookies`, `filesystem`, `indexdb`, `localstorage`, `serviceworkers`, `cachestorage`, `websql`), preserving `Cache`, `Code Cache`, and `shadercache`.
+  - Removed remaining temporary `PERF_AB_UA_REDUCED` diagnostic flag (`H2`).
+  - Documented privacy trade-offs and measured deltas in `PRIVACY.md` and `DECISIONS_NEEDED.md`.
+- **Verification (`bench-p2-f5.json`, `bench-p2-f5-fix.json`):**
+  - Eliminated initial 9-socket `did-start-navigation` TTFB contention (`ttfb` recovered `290.3ms -> 255.3ms`); `C1_CACHE` (`1579.8ms`) and `C1_SPEED` (`1533.7ms / 2097.2ms`) both stayed consistently faster than strict baseline (`1781.7ms / 2360.7ms`) and Brave (`2321.4ms` with `4k` H1 outliers).
+  - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
+- **Next Step:** Phase 3 — add CI synthetic perf regression test + `bench:youtube` script, run full 8-scenario verification (`C0`, `C1`, `C1_SPEED`, `C2`, cold+warm) + interactive + E2E privacy/security suites, and publish `docs/perf/RESULTS.md`, `docs/perf/ARCHITECTURE_NOTES.md`, and `MANUAL_QA.md`.
+
 ### 2026-12-06 — Fix F5: Opt-In `NetworkPrediction` & Post-Header Preconnect + Docs
 - **Changes (`browser-store.js`, `main.js`, `renderer.js`, `bench/runner.js`, `PRIVACY.md`, `DECISIONS_NEEDED.md`):**
   - Added opt-in `speculativePreconnect` setting (default `false`; removes `disable-features=NetworkPrediction` via `perf-net-prediction.flag` on restart and preconnects `1` socket each to `i.ytimg.com` and `www.gstatic.com` after `did-navigate` headers arrive).
