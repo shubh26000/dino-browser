@@ -66,3 +66,32 @@ test('P3 BrowserStore persists clearOnExit toggles and adaptiveTheme safely', as
   assert.equal(reloaded.state.settings.adaptiveTheme, false);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('P3 BrowserStore.updateBookmarkFavicon backfills same-site bookmarks missing a favicon', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p3-fav-'));
+  const enc = {
+    isEncryptionAvailable: () => true,
+    encryptString: (x) => Buffer.from(x),
+    decryptString: (x) => x.toString('utf8'),
+  };
+  const store = new BrowserStore(path.join(dir, 'data.enc'), enc);
+  await store.load();
+  const rootPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const customPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mNk+M9Qz8DAwMAEwgAAQwAB/wH2nQAAAABJRU5ErkJggg==';
+
+  store.upsertBookmark('https://www.youtube.com/', { title: 'YouTube', folder: 'bar' });
+  store.upsertBookmark('https://youtube.com/shorts', { title: 'Shorts', folder: 'other', favicon: customPng });
+  store.upsertBookmark('https://music.youtube.com/', { title: 'Music', folder: 'bar' });
+
+  const updated = store.updateBookmarkFavicon('https://www.youtube.com/watch?v=abc', rootPng);
+  assert.equal(updated, true);
+
+  const rootBm = store.state.bookmarks.find((b) => b.url === 'https://www.youtube.com/');
+  const shortsBm = store.state.bookmarks.find((b) => b.url === 'https://youtube.com/shorts');
+  const musicBm = store.state.bookmarks.find((b) => b.url === 'https://music.youtube.com/');
+  assert.equal(rootBm?.favicon, rootPng, 'Pre-existing root bookmark with null favicon must be backfilled from same-site visit');
+  assert.equal(shortsBm?.favicon, customPng, 'Bookmark that already has a favicon must not be overwritten by another path');
+  assert.equal(musicBm?.favicon, null, 'Different subdomain bookmark must remain untouched');
+  assert.equal(store.findBookmarkFavicon('https://www.youtube.com/feed/subscriptions'), rootPng);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

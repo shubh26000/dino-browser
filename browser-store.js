@@ -41,6 +41,25 @@ function sanitizeBookmarkFavicon(value) {
   return SAFE_DATA_IMAGE_RE.test(value) ? value : null;
 }
 
+function getBookmarkSiteKey(value) {
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const port = parsed.port ? `:${parsed.port}` : '';
+    return `${parsed.protocol}//${host}${port}`;
+  } catch {
+    return '';
+  }
+}
+
+function getNormalizedBookmarkUrl(value) {
+  try {
+    return new URL(value).href;
+  } catch {
+    return typeof value === 'string' ? value.trim() : '';
+  }
+}
+
 function defaultState() {
   return {
     history: [],
@@ -558,14 +577,44 @@ class BrowserStore {
   updateBookmarkFavicon(url, favicon) {
     const safeFavicon = sanitizeBookmarkFavicon(favicon);
     if (!safeFavicon) return false;
+    const normalizedTarget = getNormalizedBookmarkUrl(url);
+    const siteKey = getBookmarkSiteKey(url);
     let changed = false;
     for (const entry of this.state.bookmarks) {
-      if (entry.url === url && entry.favicon !== safeFavicon) {
+      const exactMatch = entry.url === url
+        || (normalizedTarget && getNormalizedBookmarkUrl(entry.url) === normalizedTarget);
+      if (exactMatch) {
+        if (entry.favicon !== safeFavicon) {
+          entry.favicon = safeFavicon;
+          changed = true;
+        }
+      } else if (!entry.favicon && siteKey && getBookmarkSiteKey(entry.url) === siteKey) {
         entry.favicon = safeFavicon;
         changed = true;
       }
     }
     return changed;
+  }
+
+  findBookmarkFavicon(url) {
+    const normalizedTarget = getNormalizedBookmarkUrl(url);
+    const exact = this.state.bookmarks.find((entry) => entry.favicon && (
+      entry.url === url || (normalizedTarget && getNormalizedBookmarkUrl(entry.url) === normalizedTarget)
+    ));
+    if (exact?.favicon) return exact.favicon;
+    let targetOrigin = '';
+    try { targetOrigin = new URL(url).origin; } catch {}
+    if (targetOrigin) {
+      const originMatch = this.state.bookmarks.find((entry) => {
+        if (!entry.favicon) return false;
+        try { return new URL(entry.url).origin === targetOrigin; } catch { return false; }
+      });
+      if (originMatch?.favicon) return originMatch.favicon;
+    }
+    const siteKey = getBookmarkSiteKey(url);
+    if (!siteKey) return null;
+    const siteMatch = this.state.bookmarks.find((entry) => entry.favicon && getBookmarkSiteKey(entry.url) === siteKey);
+    return siteMatch?.favicon || null;
   }
 
   removeBookmark(id) {

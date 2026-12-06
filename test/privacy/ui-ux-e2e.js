@@ -43,6 +43,11 @@ async function runUiUxE2E() {
       </head><body><h1>Dark Site</h1><script>window.__inlineActive = true;</script></body></html>`);
       return;
     }
+    if (pathname === '/broken.ico') {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+      res.end('not-an-ico');
+      return;
+    }
     if (pathname === '/favicon.png') {
       const png = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -57,6 +62,7 @@ async function runUiUxE2E() {
       res.end(`<!doctype html><html><head>
         <title>Light Search</title>
         <meta name="theme-color" content="#ffffff">
+        <link rel="shortcut icon" href="/broken.ico">
         <link rel="icon" type="image/png" href="/favicon.png">
       </head><body><h1>Light Site</h1></body></html>`);
       return;
@@ -299,6 +305,15 @@ foreach ($p in $pts) {
     });
     await sleep(300);
     assert.equal(await ui.getAttribute('#bookmark', 'aria-pressed'), 'false');
+
+    // Same-origin SPA navigation must preserve tab favicon
+    await app.evaluate(async ({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('lightsite.example'));
+      await wc.executeJavaScript("history.pushState({}, '', '/watch?v=spa')");
+    });
+    await sleep(300);
+    const hasTabFaviconAfterSpa = await ui.evaluate(() => Boolean(document.querySelector('.tab.active img.tab-favicon')));
+    assert.equal(hasTabFaviconAfterSpa, true, 'Same-origin SPA navigation must keep tab favicon intact');
 
     // 4c. Custom Extensions Popover & 3-Dot Browser Menu Popover (same intuitive floating panel UX + 2nd-click close)
     await ui.click('#extensions-button');
