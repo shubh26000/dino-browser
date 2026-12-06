@@ -427,6 +427,34 @@ foreach ($p in $pts) {
       'Scrolling to the bottom About section must highlight About in the left Settings sidebar',
     );
 
+    // 6b. Two-finger trackpad horizontal swipe navigates back and forward via Chromium wheel events
+    await ui.evaluate((u) => window.browser.navigate(u), `https://darksite.example:${httpsPort}/dark`);
+    await sleep(600);
+    await ui.evaluate((u) => window.browser.navigate(u), `https://lightsite.example:${httpsPort}/light`);
+    await sleep(600);
+    assert.ok((await ui.inputValue('#address')).includes('/light'));
+
+    await app.evaluate(async ({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/light'));
+      for (let i = 0; i < 4; i += 1) {
+        wc.sendInputEvent({ type: 'mouseWheel', x: 300, y: 300, deltaX: 40, deltaY: 0, canScroll: true });
+        await new Promise((r) => setTimeout(r, 15));
+      }
+    });
+    await sleep(600);
+    assert.ok((await ui.inputValue('#address')).includes('/dark'), 'Two-finger swipe right (deltaX < 0) must navigate Back');
+
+    await sleep(400);
+    await app.evaluate(async ({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/dark'));
+      for (let i = 0; i < 4; i += 1) {
+        wc.sendInputEvent({ type: 'mouseWheel', x: 300, y: 300, deltaX: -40, deltaY: 0, canScroll: true });
+        await new Promise((r) => setTimeout(r, 15));
+      }
+    });
+    await sleep(600);
+    assert.ok((await ui.inputValue('#address')).includes('/light'), 'Two-finger swipe left (deltaX > 0) must navigate Forward');
+
     // 7. Closing the only remaining tab must close the browser window
     while ((await ui.locator('.tab').count()) > 1) {
       await ui.click('.tab.active .tab-close');

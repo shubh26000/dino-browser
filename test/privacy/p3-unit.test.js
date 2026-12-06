@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const { BreakageReporter, MAX_BREAKAGE_REPORTS } = require('../../privacy/breakage-reporter');
 const { BrowserStore } = require('../../browser-store');
+const { isHorizontalSwipeAllowedAtTarget } = require('../../privacy/cosmetic-preload');
 
 test('P3 BreakageReporter records host-only local reports, caps at 200, persists atomically, and clears', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p3-breakage-'));
@@ -94,4 +95,30 @@ test('P3 BrowserStore.updateBookmarkFavicon backfills same-site bookmarks missin
   assert.equal(musicBm?.favicon, null, 'Different subdomain bookmark must remain untouched');
   assert.equal(store.findBookmarkFavicon('https://www.youtube.com/feed/subscriptions'), rootPng);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('P3 isHorizontalSwipeAllowedAtTarget respects scroll boundaries and overscroll-behavior-x', () => {
+  const docEl = { nodeType: 1, scrollWidth: 1000, clientWidth: 1000, scrollLeft: 0, parentElement: null };
+  const body = { nodeType: 1, scrollWidth: 1000, clientWidth: 1000, scrollLeft: 0, parentElement: docEl };
+  const hScroller = { nodeType: 1, scrollWidth: 800, clientWidth: 300, scrollLeft: 40, parentElement: body };
+  const child = { nodeType: 1, scrollWidth: 100, clientWidth: 100, scrollLeft: 0, parentElement: hScroller };
+  const styles = new Map([
+    [docEl, { overflowX: 'visible', overscrollBehaviorX: 'auto' }],
+    [body, { overflowX: 'visible', overscrollBehaviorX: 'auto' }],
+    [hScroller, { overflowX: 'auto', overscrollBehaviorX: 'auto' }],
+    [child, { overflowX: 'visible', overscrollBehaviorX: 'auto' }],
+  ]);
+  const mockDoc = { documentElement: docEl, body, scrollingElement: docEl };
+  const mockWin = { getComputedStyle: (el) => styles.get(el) || {} };
+
+  assert.equal(isHorizontalSwipeAllowedAtTarget(child, 'back', mockDoc, mockWin), false, 'Scrolled container must scroll left before back gesture');
+  assert.equal(isHorizontalSwipeAllowedAtTarget(child, 'forward', mockDoc, mockWin), false, 'Container with remaining scrollRight must scroll before forward gesture');
+
+  hScroller.scrollLeft = 0;
+  assert.equal(isHorizontalSwipeAllowedAtTarget(child, 'back', mockDoc, mockWin), true, 'Left boundary allows back gesture');
+  hScroller.scrollLeft = 500;
+  assert.equal(isHorizontalSwipeAllowedAtTarget(child, 'forward', mockDoc, mockWin), true, 'Right boundary allows forward gesture');
+
+  styles.set(docEl, { overflowX: 'visible', overscrollBehaviorX: 'none' });
+  assert.equal(isHorizontalSwipeAllowedAtTarget(child, 'back', mockDoc, mockWin), false, 'overscroll-behavior-x: none must disable swipe navigation');
 });

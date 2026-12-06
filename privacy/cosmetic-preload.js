@@ -445,12 +445,250 @@ function installYouTubeShieldsInPage() {
   }
 }
 
+function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win = window) {
+  if (!doc || !doc.documentElement || typeof win?.getComputedStyle !== 'function') return true;
+  try {
+    const docStyle = win.getComputedStyle(doc.documentElement);
+    if (docStyle.overscrollBehaviorX === 'none' || docStyle.overscrollBehaviorX === 'contain') return false;
+    if (doc.body) {
+      const bodyStyle = win.getComputedStyle(doc.body);
+      if (bodyStyle.overscrollBehaviorX === 'none' || bodyStyle.overscrollBehaviorX === 'contain') return false;
+    }
+  } catch {
+    return true;
+  }
+
+  let el = target && target.nodeType === 1 ? target : target?.parentElement || null;
+  const rootScroller = doc.scrollingElement || doc.documentElement;
+  while (el) {
+    let style;
+    try {
+      style = win.getComputedStyle(el);
+    } catch {
+      style = null;
+    }
+    const overflowX = style?.overflowX || '';
+    const isScrollableContainer = el === rootScroller
+      || el === doc.documentElement
+      || overflowX === 'auto'
+      || overflowX === 'scroll';
+    if (isScrollableContainer && el.scrollWidth > el.clientWidth + 1) {
+      if (style?.overscrollBehaviorX === 'none' || style?.overscrollBehaviorX === 'contain') {
+        return false;
+      }
+      if (direction === 'back' && el.scrollLeft > 1) return false;
+      if (direction === 'forward' && (el.scrollLeft + el.clientWidth) < (el.scrollWidth - 1)) return false;
+    }
+    el = el.parentElement;
+  }
+  return true;
+}
+
+function createSwipeGestureOverlay() {
+  let host = null;
+  let pill = null;
+  let pathEl = null;
+
+  function ensureMounted() {
+    if (host && host.isConnected) return;
+    if (!document.documentElement) return;
+    host = document.createElement('div');
+    host.setAttribute('aria-hidden', 'true');
+    host.style.position = 'fixed';
+    host.style.inset = '0';
+    host.style.pointerEvents = 'none';
+    host.style.zIndex = '2147483647';
+    const shadow = host.attachShadow({ mode: 'closed' });
+    pill = document.createElement('div');
+    pill.style.position = 'fixed';
+    pill.style.top = '50%';
+    pill.style.width = '44px';
+    pill.style.height = '44px';
+    pill.style.marginTop = '-22px';
+    pill.style.borderRadius = '999px';
+    pill.style.display = 'flex';
+    pill.style.alignItems = 'center';
+    pill.style.justifyContent = 'center';
+    pill.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.35)';
+    pill.style.border = '1px solid rgba(255, 255, 255, 0.16)';
+    pill.style.backdropFilter = 'blur(8px)';
+    pill.style.transition = 'background-color 120ms ease, transform 40ms linear, opacity 120ms ease';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', '#ffffff');
+    svg.setAttribute('stroke-width', '2.5');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    svg.append(pathEl);
+    pill.append(svg);
+    shadow.append(pill);
+    document.documentElement.append(host);
+  }
+
+  return {
+    update(direction, progress, ready) {
+      ensureMounted();
+      if (!pill || !pathEl) return;
+      const clamped = Math.max(0, Math.min(1, progress));
+      const scale = ready ? 1.08 : (0.82 + clamped * 0.18);
+      pill.style.background = ready ? 'rgba(73, 111, 232, 0.96)' : 'rgba(20, 26, 40, 0.9)';
+      pill.style.opacity = String(Math.min(1, 0.35 + clamped * 0.65));
+      if (direction === 'back') {
+        pill.style.left = '0px';
+        pill.style.right = 'auto';
+        pathEl.setAttribute('d', 'M15 18l-6-6 6-6');
+        const offsetX = -46 + clamped * 68;
+        pill.style.transform = `translate3d(${offsetX.toFixed(1)}px, 0, 0) scale(${scale.toFixed(3)})`;
+      } else {
+        pill.style.right = '0px';
+        pill.style.left = 'auto';
+        pathEl.setAttribute('d', 'M9 18l6-6-6-6');
+        const offsetX = 46 - clamped * 68;
+        pill.style.transform = `translate3d(${offsetX.toFixed(1)}px, 0, 0) scale(${scale.toFixed(3)})`;
+      }
+    },
+    hide() {
+      if (host && host.isConnected) host.remove();
+      host = null;
+      pill = null;
+      pathEl = null;
+    },
+  };
+}
+
+function installTrackpadSwipeNavigation(ipcRenderer) {
+  if (window.__dinoSwipeInstalled) return;
+  window.__dinoSwipeInstalled = true;
+
+  const ACTIVATION_PX = 18;
+  const COMMIT_PX = 110;
+  const COOLDOWN_MS = 700;
+  const overlay = createSwipeGestureOverlay();
+
+  let direction = null;
+  let accumulated = 0;
+  let idleTimer = null;
+  let cooldownUntil = 0;
+  let navCapabilities = { canGoBack: false, canGoForward: false };
+  let capabilitiesPromise = null;
+
+  function clearIdleTimer() {
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  }
+
+  function resetGesture() {
+    clearIdleTimer();
+    direction = null;
+    accumulated = 0;
+    capabilitiesPromise = null;
+    overlay.hide();
+  }
+
+  function canSwipeDirection(caps, dir) {
+    if (!caps) return false;
+    return dir === 'back' ? Boolean(caps.canGoBack) : Boolean(caps.canGoForward);
+  }
+
+  async function finalizeGesture() {
+    const activeDir = direction;
+    const distance = accumulated;
+    const pending = capabilitiesPromise;
+    let caps = navCapabilities;
+    if (pending) {
+      try {
+        caps = await pending;
+      } catch {
+        caps = navCapabilities;
+      }
+    }
+    resetGesture();
+    if (!activeDir || distance < COMMIT_PX || !canSwipeDirection(caps, activeDir)) return;
+    cooldownUntil = Date.now() + COOLDOWN_MS;
+    ipcRenderer.send('browser:swipe-navigate', activeDir);
+  }
+
+  function scheduleFinalize(delayMs) {
+    clearIdleTimer();
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      void finalizeGesture();
+    }, delayMs);
+  }
+
+  window.addEventListener('wheel', (event) => {
+    if (!event.isTrusted) return;
+    if (event.defaultPrevented || event.deltaMode !== 0) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    if (Date.now() < cooldownUntil) return;
+
+    const dx = event.deltaX;
+    const dy = event.deltaY;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || dx === 0) return;
+
+    if (!direction) {
+      if (Math.abs(dx) < 1.5 || Math.abs(dx) <= Math.abs(dy) * 1.25) return;
+      const candidateDir = dx < 0 ? 'back' : 'forward';
+      if (!isHorizontalSwipeAllowedAtTarget(event.target, candidateDir, document, window)) return;
+
+      direction = candidateDir;
+      accumulated = Math.abs(dx);
+      navCapabilities = { canGoBack: false, canGoForward: false };
+      capabilitiesPromise = ipcRenderer.invoke('browser:swipe-state')
+        .then((res) => {
+          if (res && typeof res === 'object') navCapabilities = res;
+          if (direction && accumulated >= ACTIVATION_PX && canSwipeDirection(navCapabilities, direction)) {
+            overlay.update(direction, accumulated / COMMIT_PX, accumulated >= COMMIT_PX);
+          }
+          return navCapabilities;
+        })
+        .catch(() => navCapabilities);
+    } else {
+      if (Math.abs(dy) > Math.abs(dx) * 1.5 && Math.abs(dy) > 12) {
+        resetGesture();
+        return;
+      }
+      if (!isHorizontalSwipeAllowedAtTarget(event.target, direction, document, window)) {
+        resetGesture();
+        return;
+      }
+      const matchesDirection = (direction === 'back' && dx < 0) || (direction === 'forward' && dx > 0);
+      accumulated += matchesDirection ? Math.abs(dx) : -Math.abs(dx);
+      if (accumulated <= 0) {
+        resetGesture();
+        return;
+      }
+    }
+
+    if (accumulated >= ACTIVATION_PX && canSwipeDirection(navCapabilities, direction)) {
+      overlay.update(direction, accumulated / COMMIT_PX, accumulated >= COMMIT_PX);
+    } else if (accumulated < ACTIVATION_PX) {
+      overlay.hide();
+    }
+
+    const settleMs = accumulated >= COMMIT_PX && Math.abs(dx) < 4 ? 65 : 115;
+    scheduleFinalize(settleMs);
+  }, { passive: true });
+
+  window.addEventListener('blur', resetGesture);
+  window.addEventListener('pagehide', resetGesture);
+}
+
 (function bootstrapPrivacyFrame() {
   if (typeof window !== 'object' || typeof location !== 'object') return;
   const url = location.href || '';
   if (!/^https?:/i.test(url)) return;
 
   const { contextBridge, ipcRenderer, webFrame } = require('electron');
+  if (window === window.top) {
+    installTrackpadSwipeNavigation(ipcRenderer);
+  }
 
   let config = null;
   try {
@@ -663,5 +901,6 @@ if (typeof module === 'object' && module.exports) {
   module.exports = {
     installFarblingInPage,
     installYouTubeShieldsInPage,
+    isHorizontalSwipeAllowedAtTarget,
   };
 }

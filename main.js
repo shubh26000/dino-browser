@@ -2733,6 +2733,36 @@ ipcMain.handle('browser:restore-closed-tab', (event) => {
   assertTrustedUiSender(event);
   restoreClosedTab();
 });
+function findTrackedWebTab(contentsId) {
+  const mainTab = tabsByWebContentsId.get(contentsId);
+  if (mainTab) return mainTab;
+  for (const controller of privateWindowControllers.values()) {
+    const privTab = controller.tabsByWebContentsId?.get(contentsId);
+    if (privTab) return privTab;
+  }
+  return null;
+}
+
+ipcMain.handle('browser:swipe-state', (event) => {
+  if (event.senderFrame !== event.sender.mainFrame) {
+    return { canGoBack: false, canGoForward: false };
+  }
+  const trackedTab = findTrackedWebTab(event.sender.id);
+  if (!trackedTab || trackedTab.kind !== 'web' || trackedTab.error) {
+    return { canGoBack: false, canGoForward: false };
+  }
+  return {
+    canGoBack: canGoBack(event.sender),
+    canGoForward: canGoForward(event.sender),
+  };
+});
+ipcMain.on('browser:swipe-navigate', (event, direction) => {
+  if (event.senderFrame !== event.sender.mainFrame) return;
+  const trackedTab = findTrackedWebTab(event.sender.id);
+  if (!trackedTab || trackedTab.kind !== 'web' || trackedTab.error) return;
+  if (direction === 'back') goBack(event.sender);
+  else if (direction === 'forward') goForward(event.sender);
+});
 ipcMain.handle('browser:back', (event) => {
   const tab = getActiveTab(event);
   if (tab.kind === 'web') {
@@ -3477,7 +3507,7 @@ function createWindow() {
     sendState();
   });
   browserWindow.on('app-command', (_event, command) => {
-    if (command === 'browser-back' || command === 'back') {
+    if (command === 'browser-backward' || command === 'browser-back' || command === 'back') {
       const tab = tabs.get(activeTabId);
       if (tab?.kind === 'web') goBack(tab.view.webContents);
     } else if (command === 'browser-forward' || command === 'forward') {

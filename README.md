@@ -4,7 +4,7 @@
   <p><strong>A lightweight Windows desktop browser built with Electron and Chromium.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white" alt="Platform: Windows" />
-    <img src="https://img.shields.io/badge/version-1.0.7-5B6CFF" alt="Version 1.0.7" />
+    <img src="https://img.shields.io/badge/version-1.0.8-5B6CFF" alt="Version 1.0.8" />
     <img src="https://img.shields.io/badge/engine-Electron%20%2B%20Chromium-47848F?logo=electron&logoColor=white" alt="Electron and Chromium" />
   </p>
   <p>
@@ -23,9 +23,9 @@ Dino Browser brings everyday browsing into a focused Windows desktop app: a cust
 | | |
 |---|---|
 | **Platform** | Windows desktop |
-| **App identity** | **Dino Browser** (`Dino Browser.exe` / `Dino-Browser-Setup-1.0.7.exe`) |
+| **App identity** | **Dino Browser** (`Dino Browser.exe` / `Dino-Browser-Setup-1.0.8.exe`) |
 | **Built with** | Electron and its bundled Chromium engine |
-| **Latest release** | [1.0.7 (Patch 7)](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.7) |
+| **Latest release** | [1.0.8 (Patch 7.5)](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.8) |
 | **Data storage** | Browser library encrypted with Windows DPAPI; website storage is temporary by default |
 | **Project status** | Early build; see the [manual QA checklist](MANUAL_QA.md) for verification status and known gaps |
 
@@ -69,7 +69,7 @@ Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not prote
 
 ### Quick install (recommended — no terminal required)
 
-1. Download **`Dino-Browser-Setup-1.0.7.exe`** from the [Latest GitHub Release](https://github.com/shubh26000/dino-browser/releases/latest).
+1. Download **`Dino-Browser-Setup-1.0.8.exe`** from the [Latest GitHub Release](https://github.com/shubh26000/dino-browser/releases/latest).
 2. Double-click the downloaded `.exe` and follow the Windows setup wizard (you can keep the default per-user folder or choose another directory — no administrator rights or terminal needed).
 3. Launch **Dino Browser** from the Desktop shortcut or Start Menu.
 
@@ -93,6 +93,11 @@ Dino Browser checks GitHub Releases 15 seconds after startup and every hour whil
 ## Patch history
 
 Every version shipped on GitHub Releases corresponds to a numbered patch:
+
+### Patch 7.5 — `1.0.8` ([`v1.0.8`](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.8))
+*Two-finger trackpad back/forward swipe gestures across standard and Private Windows.*
+
+- Added Windows Precision Touchpad two-finger horizontal swipe navigation (right-swipe Back, left-swipe Forward) with a frosted/accent edge chevron overlay, `overscroll-behavior-x` respect, and horizontal scroll-container boundary protection, plus `browser-backward`/`browser-forward` `app-command` support across normal and Private Windows.
 
 ### Patch 7 — `1.0.7` ([`v1.0.7`](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.7))
 *Brave-parity Privacy Shields, UI/UX polish, YouTube playback performance (`F1`–`F5`), background auto-updates, and tab/bookmark favicon reliability.*

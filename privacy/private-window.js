@@ -481,6 +481,16 @@ function createPrivateWindowController(deps) {
     updateViewBounds();
     sendState();
   });
+  win.on('app-command', (_event, command) => {
+    const tab = tabs.get(activeTabId);
+    if (tab?.kind !== 'web' || tab.view.webContents.isDestroyed()) return;
+    const nav = tab.view.webContents.navigationHistory;
+    if (command === 'browser-backward' || command === 'browser-back' || command === 'back') {
+      if (nav?.canGoBack()) nav.goBack();
+    } else if (command === 'browser-forward' || command === 'forward') {
+      if (nav?.canGoForward()) nav.goForward();
+    }
+  });
   win.on('closed', () => {
     privateWindowControllers.delete(privWinWcId);
     const openTabs = [...tabs.values()];
