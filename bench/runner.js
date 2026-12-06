@@ -31,8 +31,13 @@ const CONFIGS = {
     settings: { persistentHttpCache: true },
     restartBeforeWarmup: true,
   },
-  H2: { id: 'H2', name: 'Dino reduced UA (Chrome/156.0.0.0)', browser: 'dino', extraArgs: ['--perf-ab-ua-reduced'] },
-  H8: { id: 'H8', name: 'Dino NetworkPrediction + preconnect', browser: 'dino', extraArgs: ['--perf-ab-prediction'] },
+  C1_SPEED: {
+    id: 'C1_SPEED',
+    name: 'Dino F1-F5 (persistentHttpCache + speculativePreconnect)',
+    browser: 'dino',
+    settings: { persistentHttpCache: true, speculativePreconnect: true },
+    restartBeforeWarmup: true,
+  },
   H9: { id: 'H9', name: 'Dino OS DNS (dnsMode=off)', browser: 'dino', settings: { dnsMode: 'off' } },
 };
 

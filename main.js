@@ -59,8 +59,7 @@ const PERF_PROBE_DIR = PERF_PROBE_ARG ? PERF_PROBE_ARG.slice('--perf-probe='.len
 const PERF_DISABLE_PIPELINE = !app.isPackaged && process.argv.includes('--perf-disable-pipeline');
 const PERF_NETLOG = Boolean(PERF_PROBE_DIR && process.argv.includes('--perf-netlog'));
 const PERF_TRACE = Boolean(PERF_PROBE_DIR && process.argv.includes('--perf-trace'));
-const PERF_AB_PREDICTION = !app.isPackaged && process.argv.includes('--perf-ab-prediction');
-const PERF_AB_UA_REDUCED = !app.isPackaged && process.argv.includes('--perf-ab-ua-reduced');
+const EPHEMERAL_STORAGES = ['cookies', 'filesystem', 'indexdb', 'localstorage', 'serviceworkers', 'cachestorage', 'websql'];
 const perfProbeState = PERF_PROBE_DIR ? {
   startedAt: Date.now(),
   eventLoop: (() => {
@@ -606,19 +605,11 @@ function scheduleForgetSiteIfNeeded(siteKey, origin, excludeTabId) {
 function configureRequestProtection() {
   configurePermissionPolicy(session.defaultSession);
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
-  const cleanUaRaw = sanitizeUserAgentString(app.userAgentFallback);
-  const cleanUa = PERF_AB_UA_REDUCED
-    ? cleanUaRaw.replace(/Chrome\/\d+\.\d+\.\d+\.\d+/g, 'Chrome/156.0.0.0')
-    : cleanUaRaw;
+  const cleanUa = sanitizeUserAgentString(app.userAgentFallback);
   if (cleanUa) {
     app.userAgentFallback = cleanUa;
     session.defaultSession.setUserAgent(cleanUa);
     browserSession.setUserAgent(cleanUa);
-  }
-  if (PERF_AB_PREDICTION) {
-    for (const origin of ['https://www.youtube.com', 'https://i.ytimg.com', 'https://www.gstatic.com', 'https://fonts.gstatic.com']) {
-      try { browserSession.preconnect({ url: origin, numSockets: 4 }); } catch {}
-    }
   }
   configurePermissionPolicy(browserSession);
   configureDownloadHandling(browserSession);
@@ -1449,6 +1440,11 @@ function createTab(address, existingId) {
     tab.loadingPhase = tab.isLoading ? 'loading' : null;
     tab.topLevelUrl = contents.getURL();
     tab.pendingHttpFallback = null;
+    if (storeReady && store.state.settings.speculativePreconnect && isYouTubeHostOrUrl(tab.topLevelUrl)) {
+      const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+      try { browserSession.preconnect({ url: 'https://i.ytimg.com', numSockets: 1 }); } catch {}
+      try { browserSession.preconnect({ url: 'https://www.gstatic.com', numSockets: 1 }); } catch {}
+    }
     sendState();
   });
   contents.on('did-navigate-in-page', () => {
@@ -3073,6 +3069,7 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
   applyDnsSettings();
   applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
+  syncNetPredictionFlag(store.state.settings.speculativePreconnect);
   if (settings && Object.hasOwn(settings, 'persistentHttpCache') && !settings.persistentHttpCache && !store.state.settings.extensionSupportEnabled) {
     const persistSess = session.fromPartition('persist:browser-session');
     await Promise.allSettled([persistSess.clearStorageData(), persistSess.clearCache(), persistSess.clearAuthCache()]);
@@ -3089,6 +3086,7 @@ ipcMain.handle('browser:reset-settings', async (event) => {
   applyDnsSettings();
   applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
+  syncNetPredictionFlag(store.state.settings.speculativePreconnect);
   if (!store.state.settings.persistentHttpCache && !store.state.settings.extensionSupportEnabled) {
     const persistSess = session.fromPartition('persist:browser-session');
     await Promise.allSettled([persistSess.clearStorageData(), persistSess.clearCache(), persistSess.clearAuthCache()]);
@@ -3419,6 +3417,16 @@ function createWindow() {
   });
 }
 
+function syncNetPredictionFlag(enabled) {
+  try {
+    const flagPath = path.join(app.getPath('userData'), 'perf-net-prediction.flag');
+    if (enabled) fsSync.writeFileSync(flagPath, '1', 'utf8');
+    else fsSync.rmSync(flagPath, { force: true });
+  } catch {
+    // Non-fatal marker error.
+  }
+}
+
 function migrateLegacyProfileIfNeeded() {
   const hasCustomProfile = process.argv.some((arg) => arg === '--user-data-dir' || arg.startsWith('--user-data-dir='));
   if (hasCustomProfile) return;
@@ -3451,7 +3459,7 @@ async function loadBrowserStore() {
     if (!await persistStore()) throw new Error('Extension state could not be saved securely.');
   } else if (store.state.settings.persistentHttpCache) {
     BROWSER_SESSION_PARTITION = 'persist:browser-session';
-    await session.fromPartition(BROWSER_SESSION_PARTITION).clearStorageData().catch(() => {});
+    await session.fromPartition(BROWSER_SESSION_PARTITION).clearStorageData({ storages: EPHEMERAL_STORAGES }).catch(() => {});
   }
 
   const legacySession = session.fromPartition(LEGACY_SESSION_PARTITION);
@@ -3459,6 +3467,7 @@ async function loadBrowserStore() {
   await legacySession.clearCache();
   await legacySession.clearAuthCache();
   legacySession.flushStorageData();
+  syncNetPredictionFlag(store.state.settings.speculativePreconnect);
   storeReady = true;
 }
 
@@ -3475,7 +3484,8 @@ if (!hasSingleInstanceLock) {
     if (launchUrl) createTab(launchUrl);
   });
 
-  if (!PERF_AB_PREDICTION) {
+  const netPredictionFlagPath = path.join(app.getPath('userData'), 'perf-net-prediction.flag');
+  if (!fsSync.existsSync(netPredictionFlagPath)) {
     app.commandLine.appendSwitch('disable-features', 'NetworkPrediction');
   }
   migrateLegacyProfileIfNeeded();
@@ -3557,8 +3567,10 @@ app.on('before-quit', (event) => {
     flushTasks.unshift(persistStore());
   }
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
-  if (s.clearCookiesOnExit || (!s.extensionSupportEnabled && s.persistentHttpCache)) {
+  if (s.clearCookiesOnExit) {
     flushTasks.push(browserSession.clearStorageData().catch(() => {}));
+  } else if (!s.extensionSupportEnabled && s.persistentHttpCache) {
+    flushTasks.push(browserSession.clearStorageData({ storages: EPHEMERAL_STORAGES }).catch(() => {}));
   }
   if (s.clearCacheOnExit) {
     flushTasks.push(browserSession.clearCache().catch(() => {}));
