@@ -64,7 +64,6 @@ const PERF_AB_HTTP_CACHE_ONLY = !app.isPackaged && process.argv.includes('--perf
 const PERF_AB_PREDICTION = !app.isPackaged && process.argv.includes('--perf-ab-prediction');
 const PERF_AB_UA_REDUCED = !app.isPackaged && process.argv.includes('--perf-ab-ua-reduced');
 const PERF_AB_NO_SYNC_COSMETICS = !app.isPackaged && process.argv.includes('--perf-ab-no-sync-cosmetics');
-const PERF_AB_DEBOUNCE_IO = !app.isPackaged && process.argv.includes('--perf-ab-debounce-io');
 const perfProbeState = PERF_PROBE_DIR ? {
   startedAt: Date.now(),
   eventLoop: (() => {
@@ -99,6 +98,7 @@ const tabs = new Map();
 const tabsByWebContentsId = new Map();
 const shieldsUpdateTimers = new Map();
 let shieldsStatsSaveTimer;
+let librarySaveTimer;
 let activeToolbarMenu = null;
 let lastClosedToolbarMenu = { kind: null, at: 0 };
 let browserWindow;
@@ -852,17 +852,24 @@ async function persistStore({ notifyOnFailure = true } = {}) {
   }
 }
 
+function scheduleLibrarySave() {
+  if (librarySaveTimer) return;
+  librarySaveTimer = setTimeout(() => {
+    librarySaveTimer = undefined;
+    void persistStore().then((saved) => {
+      if (saved) sendLibrary();
+    });
+  }, 1200);
+}
+
 async function persistAndSendLibrary({ errorMessage } = {}) {
-  if (PERF_AB_DEBOUNCE_IO && !errorMessage) {
-    scheduleShieldsStatsSave();
-    sendLibrary();
-    sendState();
-    return true;
+  if (librarySaveTimer) {
+    clearTimeout(librarySaveTimer);
+    librarySaveTimer = undefined;
   }
   const saved = await persistStore({ notifyOnFailure: !errorMessage });
   sendLibrary();
   sendState();
-  updateViewBounds();
   if (!saved && errorMessage) throw new Error(errorMessage);
   return saved;
 }
@@ -1371,7 +1378,7 @@ function createTab(address, existingId) {
     tab.title = title || 'New tab';
     const url = contents.getURL();
     if (store.updateHistoryTitle(url, tab.title)) {
-      void persistAndSendLibrary();
+      scheduleLibrarySave();
     }
     sendState();
   });
@@ -1399,7 +1406,7 @@ function createTab(address, existingId) {
     if (tab.attemptedSubresourceUpgrades.size > 200) tab.attemptedSubresourceUpgrades.clear();
     if (!tab.failedNavigation) {
       store.recordVisit(contents.getURL(), tab.title);
-      void persistAndSendLibrary();
+      scheduleLibrarySave();
     }
     sendState();
   });
@@ -1449,7 +1456,7 @@ function createTab(address, existingId) {
   });
   contents.on('did-navigate-in-page', () => {
     store.recordVisit(contents.getURL(), tab.title);
-    void persistAndSendLibrary();
+    scheduleLibrarySave();
     sendState();
   });
   contents.on('did-fail-load', (_event, errorCode, errorDescription, failingUrl, isMainFrame) => {
@@ -3521,6 +3528,7 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   savingOnQuit = true;
   clearTimeout(shieldsStatsSaveTimer);
+  clearTimeout(librarySaveTimer);
   clearInterval(listUpdateTimer);
   const flushTasks = [persistStore()];
   for (const [siteKey, pending] of pendingForgetTimers.entries()) {

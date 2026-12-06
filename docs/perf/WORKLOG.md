@@ -40,3 +40,11 @@
   5. **`H9` (`-26ms` TTFB):** Cloudflare DoH lookups (`46–152ms`) + `-105` chunk errors vs OS DNS.
   6. **Rejected:** `H5` (`D3D11VideoDecoder` already active on VP9 & AV1), `H11` (0 YT redirects), `H12` (143 QUIC reqs active), `H13` (`FiltersEngine` load `1.2ms`, `cdpUpMs 331ms`), `H7` (`C3` no speedup + leaked ads).
 - **Next Step:** Phase 2 fixes (`F1`–`F10`) implemented cleanly one at a time, measured after each change, zero-privacy-cost fixes first, privacy-tradeoff settings documented in `PRIVACY.md` & `DECISIONS_NEEDED.md`.
+
+### 2026-12-06 — Fix F1: Debounce Passive History/Title DPAPI Persistence & Remove `updateViewBounds()` Churn
+- **Change (`main.js`):** Removed redundant `updateViewBounds()` inside `persistAndSendLibrary()` (compositor view bounds relayout was firing on every page title / visit save) and added trailing `scheduleLibrarySave()` (`1200ms`, flushed cleanly in `before-quit`) for `updateHistoryTitle` & `recordVisit` on `page-title-updated`, `did-stop-loading`, and `did-navigate-in-page`.
+- **Verification (`bench-p2-f1.json`, `3m-1080p,4k`, `n=6` interleaved):**
+  - `C1:warm`: `firstFrame 1488.9ms (IQR 182.5)` (`-563.1ms` vs `2052ms` P1 baseline), `canPlay 1280.5ms (IQR 188.0)` (`-662.8ms`), `metadata 1274.2ms`, vs `C0` Brave `firstFrame 2208.1ms`, `canPlay 2040.4ms`.
+  - `C1:cold`: `firstFrame 1868.5ms (IQR 881.5)`, `canPlay 1836.8ms`, `0` video ads (`C0:cold` `2282.9ms`).
+  - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
+- **Next Step:** Implement & measure `F2` (`cosmetic-preload.js` + `frame-bootstrap` async cosmetics & scoped DOM observers) and `F3` (`webRequest` / `PrivacyFilterEngine` fast-path + policy/host LRU).
