@@ -3420,9 +3420,11 @@ function createWindow() {
 
 function syncNetPredictionFlag(enabled) {
   try {
-    const flagPath = path.join(app.getPath('userData'), 'perf-net-prediction.flag');
-    if (enabled) fsSync.writeFileSync(flagPath, '1', 'utf8');
-    else fsSync.rmSync(flagPath, { force: true });
+    const legacyFlagPath = path.join(app.getPath('userData'), 'perf-net-prediction.flag');
+    fsSync.rmSync(legacyFlagPath, { force: true });
+    const disableFlagPath = path.join(app.getPath('userData'), 'disable-net-prediction.flag');
+    if (enabled === false) fsSync.writeFileSync(disableFlagPath, '1', 'utf8');
+    else fsSync.rmSync(disableFlagPath, { force: true });
   } catch {
     // Non-fatal marker error.
   }
@@ -3485,8 +3487,8 @@ if (!hasSingleInstanceLock) {
     if (launchUrl) createTab(launchUrl);
   });
 
-  const netPredictionFlagPath = path.join(app.getPath('userData'), 'perf-net-prediction.flag');
-  if (!fsSync.existsSync(netPredictionFlagPath)) {
+  const disableNetPredictionFlagPath = path.join(app.getPath('userData'), 'disable-net-prediction.flag');
+  if (fsSync.existsSync(disableNetPredictionFlagPath)) {
     app.commandLine.appendSwitch('disable-features', 'NetworkPrediction');
   }
   migrateLegacyProfileIfNeeded();

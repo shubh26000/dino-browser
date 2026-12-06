@@ -17,7 +17,14 @@ const CHROME_EXE = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 const CONFIGS = {
   C0: { id: 'C0', name: 'Brave default Shields', browser: 'brave' },
-  C1: { id: 'C1', name: 'Dino current build', browser: 'dino', settings: {} },
+  C1: { id: 'C1', name: 'Dino current build (default F1-F5)', browser: 'dino', settings: {} },
+  C1_STRICT: {
+    id: 'C1_STRICT',
+    name: 'Dino strict zero-disk (persistentHttpCache=false, speculativePreconnect=false)',
+    browser: 'dino',
+    settings: { persistentHttpCache: false, speculativePreconnect: false },
+    restartBeforeWarmup: true,
+  },
   C2: { id: 'C2', name: 'Dino ALL Shields off', browser: 'dino', settings: { shieldsEnabled: false, shieldsMode: 'off' } },
   C3: { id: 'C3', name: 'Dino YT scriptlets off', browser: 'dino', settings: { youtubeAdBlocking: false } },
   C4: { id: 'C4', name: 'Dino cosmetic filtering off', browser: 'dino', settings: { cosmeticFiltering: false } },

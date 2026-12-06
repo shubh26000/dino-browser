@@ -89,8 +89,8 @@ function defaultState() {
       clearHistoryOnExit: false,
       clearCookiesOnExit: false,
       clearCacheOnExit: false,
-      persistentHttpCache: false,
-      speculativePreconnect: false,
+      persistentHttpCache: true,
+      speculativePreconnect: true,
       listUpdatesEnabled: false,
       enabledOptionalLists: [],
       customFilterLists: [],
@@ -957,8 +957,8 @@ function parseState(text) {
   const clearHistoryOnExit = saved.settings.clearHistoryOnExit ?? false;
   const clearCookiesOnExit = saved.settings.clearCookiesOnExit ?? false;
   const clearCacheOnExit = saved.settings.clearCacheOnExit ?? false;
-  const persistentHttpCache = saved.settings.persistentHttpCache ?? false;
-  const speculativePreconnect = saved.settings.speculativePreconnect ?? false;
+  const persistentHttpCache = saved.settings.persistentHttpCache ?? true;
+  const speculativePreconnect = saved.settings.speculativePreconnect ?? true;
   const listUpdatesEnabled = saved.settings.listUpdatesEnabled ?? false;
   const enabledOptionalLists = Array.isArray(saved.settings.enabledOptionalLists)
     ? [...new Set(saved.settings.enabledOptionalLists.filter((v) => typeof v === 'string'))]

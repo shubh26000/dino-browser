@@ -90,17 +90,8 @@ pass. Note: `npm start` inside a restricted Windows sandbox exits with
 
 - [ ] Default startup opens the start page. "Continue where you left off" restores
   up to 20 HTTP/HTTPS tabs and the selected web tab.
-- [ ] Default website storage remains temporary (`browser-session`). Enabling
-  **Keep HTTP & script cache across restarts** (`persistentHttpCache`) persists
-  HTTP and compiled script caches in `persist:browser-session` while clearing
-  cookies, Service Workers, IndexedDB, LocalStorage, and CacheStorage on startup
-  and exit unless extension support is enabled.
-- [ ] Enabling **Allow network prediction & preconnect** (`speculativePreconnect`,
-  requires restart for Chromium `NetworkPrediction`) opens preconnect sockets to
-  page asset CDNs after navigation begins without sending unsolicited startup traffic.
-- [ ] Extension support requires explicit confirmation before switching to
-  `persist:browser-session` cleanly; disabling either persistence option clears
-  cookies, site data, auth cache, and HTTP cache before returning to `browser-session`.
+- [ ] Default website cookies, Service Workers, IndexedDB, LocalStorage, and CacheStorage remain ephemeral (cleared at startup and exit unless extension support is enabled), while **Keep HTTP & script cache across restarts** (`persistentHttpCache`, ON by default) and **Allow network prediction & preconnect** (`speculativePreconnect`, ON by default) can both be toggled OFF in Settings → Privacy and security.
+- [ ] Disabling `persistentHttpCache` and `extensionSupportEnabled` clears cookies, site data, auth cache, and HTTP cache before returning to the memory-only `browser-session`.
 - [ ] History, bookmarks, settings, site overrides, and extension metadata remain
   encrypted with Windows DPAPI.
 - [ ] Clear-data checkbox, **Clear on exit** toggles, **Forget this site when I close it**,

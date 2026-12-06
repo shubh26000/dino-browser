@@ -259,9 +259,9 @@ async function runP1E2E() {
     assert.equal(tpCookieRespHit.headers.referer, `https://site-a.example:${httpsPort}/`, 'Cross-origin Referer trimmed to origin/');
 
     // Verify third-party cookie Set-Cookie was stripped by checking session cookies for tracker-cookie.example
-    const sessionCookies = await app.evaluate(async ({ session }) => {
-      const bs = session.fromPartition('browser-session');
-      return bs.cookies.get({});
+    const sessionCookies = await app.evaluate(async ({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('site-a.example'));
+      return wc.session.cookies.get({});
     });
     assert.equal(
       sessionCookies.some((c) => c.domain.includes('tracker-cookie.example')),

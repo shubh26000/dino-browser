@@ -103,6 +103,11 @@
 - Verified all automated suites after final edit: ESLint (`0` errors), `check:theme-contrast` (`61/61`), `npm test` (`66/66` incl. `youtube-perf-regression.test.js`), `p0/p1/p2/p3/ui-ux` E2E, `phase3/4/6` E2E, and 20s idle CPU sample (`2.767s` total process CPU delta over `20s`).
 - Published `docs/perf/RESULTS.md`, `docs/perf/ARCHITECTURE_NOTES.md`, and updated `MANUAL_QA.md`.
 
+### 2026-12-06 — Balanced Defaults Enabled (`persistentHttpCache: true`, `speculativePreconnect: true`, `dnsMode: 'automatic'`)
+- Switched `persistentHttpCache` and `speculativePreconnect` defaults to `true` in `browser-store.js` (and flipped pre-ready `NetworkPrediction` sentinel to `disable-net-prediction.flag` in `main.js`) so out-of-the-box Dino Browser achieves full warm-cache speed (`~1.41–1.76s` median, `-19.6%` p90 vs Brave) while keeping cookies, Service Workers, LocalStorage, IndexedDB, CacheStorage, and DoH encrypted privacy intact. Users can still disable either setting in Settings → Privacy and security.
+- Updated `PRIVACY.md`, `DECISIONS_NEEDED.md`, `MANUAL_QA.md`, `docs/perf/RESULTS.md`, and `docs/perf/ARCHITECTURE_NOTES.md`.
+- Verified ESLint (`0` errors), `check:theme-contrast` (`61/61`), `npm test` (`66/66`), and all 8 Electron E2E suites (`p0/p1/p2/p3/ui-ux` + `phase3/4/6`).
+
 ### 2026-12-06 — Fix F5: Opt-In `NetworkPrediction` & Post-Header Preconnect + Docs
 - **Changes (`browser-store.js`, `main.js`, `renderer.js`, `bench/runner.js`, `PRIVACY.md`, `DECISIONS_NEEDED.md`):**
   - Added opt-in `speculativePreconnect` setting (default `false`; removes `disable-features=NetworkPrediction` via `perf-net-prediction.flag` on restart and preconnects `1` socket each to `i.ytimg.com` and `www.gstatic.com` after `did-navigate` headers arrive).
