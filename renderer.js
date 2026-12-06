@@ -159,7 +159,7 @@ function renderUpdateStatus(status) {
     idle: 'Updates are checked automatically. You can also check now.',
     checking: 'Checking for updates…',
     downloading: `Downloading update${version}${percent}…`,
-    downloaded: `Update${version} is ready. Restart Dino Browser to install it.`,
+    downloaded: `Update${version} is ready — restart now or close Dino Browser to install automatically.`,
     'not-available': 'Dino Browser is up to date.',
     unsupported: 'Updates are available in installed versions of Dino Browser.',
     error: 'Could not check for updates. Check your connection and try again.',
@@ -2282,7 +2282,7 @@ function openSiteDataDialog() {
   dialog.showModal();
 }
 
-  toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks GitHub Releases at startup and every 6 hours.');
+  toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
   buttonSetting('Manage cookies and site data', 'Inspect stored cookies by site and clear individual domains.', 'Manage site data…', () => openSiteDataDialog());
   toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Clears local visit history automatically when Dino Browser closes.');
@@ -2416,7 +2416,7 @@ function openSiteDataDialog() {
   updateControls.append(updateStatusLine, checkUpdateButton, restartUpdateButton);
   addSetting(
     'Updates',
-    'Dino Browser checks for published releases and downloads them in the background. Restart only when you are ready to apply an update.',
+    'Dino Browser checks for releases and downloads updates in the background while you browse, then installs automatically when you restart or close the browser.',
     updateControls,
   );
   window.browser.getUpdateStatus().then(renderUpdateStatus).catch(() => {});

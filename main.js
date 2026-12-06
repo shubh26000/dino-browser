@@ -165,7 +165,7 @@ function configureAutoUpdater() {
   if (!app.isPackaged) return;
 
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
   autoUpdater.logger = console;
   autoUpdater.on('checking-for-update', () => setUpdateStatus('checking'));
@@ -199,7 +199,7 @@ function configureAutoUpdater() {
     if (store?.state.settings.autoUpdateApp !== false) {
       void checkForBrowserUpdates();
     }
-  }, 6 * 60 * 60 * 1000);
+  }, 60 * 60 * 1000);
   interval.unref?.();
 }
 
@@ -3179,6 +3179,9 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
   }
   updateViewBounds();
   syncBackgroundColor();
+  if (settings && Object.hasOwn(settings, 'autoUpdateApp') && store.state.settings.autoUpdateApp !== false) {
+    void checkForBrowserUpdates();
+  }
   return store.snapshot().settings;
 });
 ipcMain.handle('browser:reset-settings', async (event) => {

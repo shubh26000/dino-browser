@@ -77,7 +77,7 @@ Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not prote
 
 ### Automatic updates
 
-Dino Browser checks GitHub Releases at startup and every six hours. Open **Settings → About** to check manually or track download progress. Updates download in the background and apply only when you click **Restart to update**.
+Dino Browser checks GitHub Releases 15 seconds after startup and every hour while open, downloads updates automatically in the background, and installs them either immediately when you click **Restart to update** in **Settings → About** or automatically when you close Dino Browser.
 
 ### Build the installer from source (developers)
 
@@ -95,11 +95,11 @@ Dino Browser checks GitHub Releases at startup and every six hours. Open **Setti
 Every version shipped on GitHub Releases corresponds to a numbered patch:
 
 ### Patch 7 — `1.0.7` ([`v1.0.7`](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.7))
-*Brave-parity Privacy Shields, UI/UX polish, YouTube playback performance (`F1`–`F5`), and tab/bookmark favicon reliability.*
+*Brave-parity Privacy Shields, UI/UX polish, YouTube playback performance (`F1`–`F5`), background auto-updates, and tab/bookmark favicon reliability.*
 
 - **Privacy & Shields architecture (`P0`–`P3`):** Unified `webRequest` + cosmetic pipeline (`@ghostery/adblocker` + `tldts` PSL), third-party cookie blocking (`block_third_party` / `block_all`), bounce tracking & De-AMP rewriting, `Sec-GPC: 1` & referrer trimming, per-site script blocking, Best-effort YouTube ad pruning & fallback skipping, deterministic per-site farbling, offline URLhaus malware interstitials, Private Windows (`Ctrl+Shift+N`), Site Data Viewer, Clear-on-Exit controls, and local host-only Breakage Reporter.
 - **YouTube loading & playback optimization (`perf/youtube` `F1`–`F5`):** Debounced DPAPI writes, cached incremental cosmetic selectors, fast-path `webRequest` and `policy-store` lookups, HTTP/V8 bytecode disk cache (`persistentHttpCache`) with ephemeral site-storage wipe, and navigation-scoped YouTube `preconnect` (`speculativePreconnect`), plus reproducible cross-browser benchmark scripts under `bench/`.
-- **UI/UX polish & favicons:** Blended active tab strip, adaptive site-theme text contrast (`check:theme-contrast`), floating Shields / Chrome-style Bookmark / Extensions / Browser Menu popovers, Start Page unified stats card, synced Settings sidebar highlight, `+` button placement after tabs, closing the window when closing the last tab, PNG-preferred favicon decoding with SPA retention and same-site bookmark icon backfill.
+- **UI/UX polish, favicons & auto-updates:** Blended active tab strip, adaptive site-theme text contrast (`check:theme-contrast`), floating Shields / Chrome-style Bookmark / Extensions / Browser Menu popovers, Start Page unified stats card, synced Settings sidebar highlight, `+` button placement after tabs, closing the window when closing the last tab, PNG-preferred favicon decoding with SPA retention and same-site bookmark icon backfill, plus hourly background update downloads with silent auto-install on browser exit.
 
 ### Patch 6 — `1.0.6` ([`v1.0.6`](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.6))
 *Full **Dino Browser** rebrand, GUI Windows installer, Downloads manager, and 20-bug audit (`BUG-001`–`BUG-020`).*
