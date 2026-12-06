@@ -89,6 +89,7 @@ function defaultState() {
       clearHistoryOnExit: false,
       clearCookiesOnExit: false,
       clearCacheOnExit: false,
+      persistentHttpCache: false,
       listUpdatesEnabled: false,
       enabledOptionalLists: [],
       customFilterLists: [],
@@ -675,6 +676,7 @@ class BrowserStore {
         'clearHistoryOnExit',
         'clearCookiesOnExit',
         'clearCacheOnExit',
+        'persistentHttpCache',
         'listUpdatesEnabled',
       ].includes(key) && typeof value === 'boolean') {
         next[key] = value;
@@ -953,6 +955,7 @@ function parseState(text) {
   const clearHistoryOnExit = saved.settings.clearHistoryOnExit ?? false;
   const clearCookiesOnExit = saved.settings.clearCookiesOnExit ?? false;
   const clearCacheOnExit = saved.settings.clearCacheOnExit ?? false;
+  const persistentHttpCache = saved.settings.persistentHttpCache ?? false;
   const listUpdatesEnabled = saved.settings.listUpdatesEnabled ?? false;
   const enabledOptionalLists = Array.isArray(saved.settings.enabledOptionalLists)
     ? [...new Set(saved.settings.enabledOptionalLists.filter((v) => typeof v === 'string'))]
@@ -1019,6 +1022,7 @@ function parseState(text) {
     || typeof clearHistoryOnExit !== 'boolean'
     || typeof clearCookiesOnExit !== 'boolean'
     || typeof clearCacheOnExit !== 'boolean'
+    || typeof persistentHttpCache !== 'boolean'
     || typeof listUpdatesEnabled !== 'boolean'
     || !isValidHttpsDnsTemplate(customDnsTemplate)
     || typeof httpsFirst !== 'boolean'
@@ -1139,6 +1143,7 @@ function parseState(text) {
       clearHistoryOnExit,
       clearCookiesOnExit,
       clearCacheOnExit,
+      persistentHttpCache,
       listUpdatesEnabled,
       enabledOptionalLists,
       customFilterLists,

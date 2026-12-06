@@ -24,11 +24,14 @@ const CONFIGS = {
   C5: { id: 'C5', name: 'Dino farbling off', browser: 'dino', settings: { fingerprintProtection: 'off' } },
   C6: { id: 'C6', name: 'Dino pipeline unregistered', browser: 'dino', noPipeline: true },
   C7: { id: 'C7', name: 'Chrome reference (no blocker)', browser: 'chrome' },
+  C1_CACHE: {
+    id: 'C1_CACHE',
+    name: 'Dino F1-F3 + F4 (persistentHttpCache=true)',
+    browser: 'dino',
+    settings: { persistentHttpCache: true },
+    restartBeforeWarmup: true,
+  },
   H2: { id: 'H2', name: 'Dino reduced UA (Chrome/156.0.0.0)', browser: 'dino', extraArgs: ['--perf-ab-ua-reduced'] },
-  H3D: { id: 'H3D', name: 'Dino debounced DPAPI store & view bounds', browser: 'dino', extraArgs: ['--perf-ab-debounce-io'] },
-  H4: { id: 'H4', name: 'Dino persistent HTTP/code cache', browser: 'dino', extraArgs: ['--perf-ab-persist-cache'] },
-  H4C: { id: 'H4C', name: 'Dino HTTP/code cache ONLY (storage wiped)', browser: 'dino', extraArgs: ['--perf-ab-http-cache-only'] },
-  H6S: { id: 'H6S', name: 'Dino skip sync getCosmetics in bootstrap', browser: 'dino', extraArgs: ['--perf-ab-no-sync-cosmetics'] },
   H8: { id: 'H8', name: 'Dino NetworkPrediction + preconnect', browser: 'dino', extraArgs: ['--perf-ab-prediction'] },
   H9: { id: 'H9', name: 'Dino OS DNS (dnsMode=off)', browser: 'dino', settings: { dnsMode: 'off' } },
 };
@@ -466,6 +469,12 @@ async function runBench() {
         }
         // Single warmup pass per config on first scenario so persistent disk HTTP/code cache populates
         for (const cfg of cfgs) {
+          if (cfg.restartBeforeWarmup) {
+            const warmDir = path.join(os.tmpdir(), `dino-bench-warm-${cfg.id}`);
+            fs.mkdirSync(warmDir, { recursive: true });
+            const seedInst = await launchBrowserInstance(cfg, { userDataDir: warmDir, port: portCounter++ });
+            await seedInst.close();
+          }
           console.log(`[warmup] ${cfg.id} -> ${scenarios[0].id}`);
           await runSingleTrial({ cfg, scenario: scenarios[0], cacheMode: 'warm', runIndex: 0, opts, port: portCounter++, artifactRoot });
           await sleep(opts.cooldownMs);

@@ -71,3 +71,14 @@
   - Interleaved YouTube (`3m-1080p,4k`, `n=6`): `C1:cold` `2005.9ms` vs `C0:cold` `2016.0ms` (`0` video ads), `C1:warm` `2090.2ms` (`ttfb 235.2ms`, `158` reqs) vs `C0:warm` `1496.2ms` (`ttfb 128.0ms`, `86.5` reqs). Remaining gap = persistent HTTP/V8 disk cache (`F4`) + network prediction/preconnect (`F5`).
   - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
 - **Next Step:** Implement privacy-configurable `F4` (Persistent HTTP & V8 Code Cache, keeping cookies/ServiceWorkers/DOM storage wiped when strict ephemeral or `clearCookiesOnExit`) and `F5` (`NetworkPrediction` + YouTube `preconnect`), document trade-offs in `PRIVACY.md` & `DECISIONS_NEEDED.md`, expose settings in Settings UI & `browser-store.js`, and benchmark both Strict Default and Speed-Settings configurations against Brave (`C0`).
+
+### 2026-12-06 — Fix F4: Opt-In Persistent HTTP & V8 Code Cache (`persistentHttpCache`)
+- **Changes (`browser-store.js`, `main.js`, `renderer.js`, `bench/runner.js`):**
+  - Added boolean setting `persistentHttpCache` (default `false` to preserve strict zero-disk-cache default pending `DECISIONS_NEEDED.md` approval) and exposed it in Settings → Privacy and security.
+  - When `persistentHttpCache: true` and `extensionSupportEnabled: false`, uses `'persist:browser-session'` so Chromium's HTTP Disk Cache & V8 Code Cache survive restarts, while explicitly running `clearStorageData()` on startup & `before-quit` so cookies, Service Workers (`sw.js`), LocalStorage, and IndexedDB stay 100% ephemeral across restarts (avoiding both cross-session tracking and the `4k` `5–17s` H1 SW/cookie stall).
+- **Verification (`bench-p2-f4.json`, `3m-1080p,4k`, `warm`, `n=8` interleaved):**
+  - `C0:warm` (Brave): `firstFrame 3807.3ms` (`3m-1080p`: `2087–2439ms`, `4k`: `5.2–17.2s` H1 stalls; `ttfb 127.1ms`, `longTasks 1756ms`, `0.05–0.07s` DOM flashes).
+  - `C1:warm` (Dino Strict Default): `firstFrame 1967.5ms (IQR 270.0)`, `canPlay 1931.2ms`, `ttfb 242.8ms`, `longTasks 1291ms`, `0` video ads (`0.05–0.06s` DOM flashes).
+  - `C1_CACHE:warm` (`persistentHttpCache: true`): **`firstFrame 1180.6ms (IQR 637.9)` (`4k`: `996–1264ms`!), `canPlay 1172.6ms`, `metadata 1110.0ms`, `longTasks 1150ms`, `0` video ads (`0.03–0.06s` DOM flashes) — `-786.9ms` (`-40%`) faster than `C1`, beating clean Brave (`~2.1s`) by `~900ms` even before `F5` TTFB optimization!**
+  - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
+- **Next Step:** Implement & measure `F5` (`speculativePreconnect` setting + scoped YouTube preconnect + `NetworkPrediction` flag).

@@ -59,8 +59,6 @@ const PERF_PROBE_DIR = PERF_PROBE_ARG ? PERF_PROBE_ARG.slice('--perf-probe='.len
 const PERF_DISABLE_PIPELINE = !app.isPackaged && process.argv.includes('--perf-disable-pipeline');
 const PERF_NETLOG = Boolean(PERF_PROBE_DIR && process.argv.includes('--perf-netlog'));
 const PERF_TRACE = Boolean(PERF_PROBE_DIR && process.argv.includes('--perf-trace'));
-const PERF_AB_PERSIST_CACHE = !app.isPackaged && process.argv.includes('--perf-ab-persist-cache');
-const PERF_AB_HTTP_CACHE_ONLY = !app.isPackaged && process.argv.includes('--perf-ab-http-cache-only');
 const PERF_AB_PREDICTION = !app.isPackaged && process.argv.includes('--perf-ab-prediction');
 const PERF_AB_UA_REDUCED = !app.isPackaged && process.argv.includes('--perf-ab-ua-reduced');
 const perfProbeState = PERF_PROBE_DIR ? {
@@ -91,7 +89,7 @@ const perfProbeState = PERF_PROBE_DIR ? {
 } : null;
 const BOOKMARK_IMPORT_MAX_BYTES = 10 * 1024 * 1024;
 const INTERNAL_PAGES = new Set(['home', 'history', 'bookmarks', 'settings', 'shields', 'extensions', 'tab-search', 'downloads']);
-let BROWSER_SESSION_PARTITION = (PERF_AB_PERSIST_CACHE || PERF_AB_HTTP_CACHE_ONLY) ? 'persist:browser-session' : 'browser-session';
+let BROWSER_SESSION_PARTITION = 'browser-session';
 const LEGACY_SESSION_PARTITION = 'persist:browser';
 const tabs = new Map();
 const tabsByWebContentsId = new Map();
@@ -3075,6 +3073,10 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
   applyDnsSettings();
   applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
+  if (settings && Object.hasOwn(settings, 'persistentHttpCache') && !settings.persistentHttpCache && !store.state.settings.extensionSupportEnabled) {
+    const persistSess = session.fromPartition('persist:browser-session');
+    await Promise.allSettled([persistSess.clearStorageData(), persistSess.clearCache(), persistSess.clearAuthCache()]);
+  }
   updateViewBounds();
   syncBackgroundColor();
   return store.snapshot().settings;
@@ -3087,6 +3089,10 @@ ipcMain.handle('browser:reset-settings', async (event) => {
   applyDnsSettings();
   applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
+  if (!store.state.settings.persistentHttpCache && !store.state.settings.extensionSupportEnabled) {
+    const persistSess = session.fromPartition('persist:browser-session');
+    await Promise.allSettled([persistSess.clearStorageData(), persistSess.clearCache(), persistSess.clearAuthCache()]);
+  }
   updateViewBounds();
   syncBackgroundColor();
   return store.snapshot().settings;
@@ -3443,6 +3449,9 @@ async function loadBrowserStore() {
       }
     }
     if (!await persistStore()) throw new Error('Extension state could not be saved securely.');
+  } else if (store.state.settings.persistentHttpCache) {
+    BROWSER_SESSION_PARTITION = 'persist:browser-session';
+    await session.fromPartition(BROWSER_SESSION_PARTITION).clearStorageData().catch(() => {});
   }
 
   const legacySession = session.fromPartition(LEGACY_SESSION_PARTITION);
@@ -3476,9 +3485,6 @@ if (!hasSingleInstanceLock) {
       const tReady0 = Date.now();
       await loadBrowserStore();
       const tStore = Date.now();
-      if (PERF_AB_HTTP_CACHE_ONLY) {
-        await session.fromPartition(BROWSER_SESSION_PARTITION).clearStorageData().catch(() => {});
-      }
       configureRequestProtection();
       const tProtect = Date.now();
       Menu.setApplicationMenu(null);
@@ -3551,7 +3557,7 @@ app.on('before-quit', (event) => {
     flushTasks.unshift(persistStore());
   }
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
-  if (s.clearCookiesOnExit) {
+  if (s.clearCookiesOnExit || (!s.extensionSupportEnabled && s.persistentHttpCache)) {
     flushTasks.push(browserSession.clearStorageData().catch(() => {}));
   }
   if (s.clearCacheOnExit) {
