@@ -394,16 +394,41 @@ function installYouTubeShieldsInPage() {
     const root = document.documentElement || document.body;
     if (!root || typeof MutationObserver !== 'function') return;
     checkAndSkipPlayerAds();
-    const observer = new MutationObserver(checkAndSkipPlayerAds);
-    observer.observe(root, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class'],
-    });
+    let observedPlayer = null;
+    let playerObserver = null;
+    let rootObserver = null;
+
+    const attachPlayerObserver = () => {
+      const player = document.querySelector('.html5-video-player');
+      if (player && player !== observedPlayer) {
+        observedPlayer = player;
+        if (playerObserver) playerObserver.disconnect();
+        playerObserver = new MutationObserver(checkAndSkipPlayerAds);
+        playerObserver.observe(player, {
+          childList: true,
+          attributes: true,
+          attributeFilter: ['class'],
+        });
+        if (rootObserver) {
+          rootObserver.disconnect();
+          rootObserver = null;
+        }
+        checkAndSkipPlayerAds();
+        return true;
+      }
+      return Boolean(observedPlayer && document.contains(observedPlayer));
+    };
+
+    if (!attachPlayerObserver()) {
+      rootObserver = new MutationObserver(() => {
+        if (!attachPlayerObserver()) checkAndSkipPlayerAds();
+      });
+      rootObserver.observe(root, { childList: true, subtree: true });
+    }
     window.addEventListener('yt-navigate-finish', () => {
       if (window.ytInitialPlayerResponse && pruneObject(window.ytInitialPlayerResponse)) notifyStat('prunedObjects');
       if (window.ytInitialData && pruneObject(window.ytInitialData)) notifyStat('prunedObjects');
+      attachPlayerObserver();
       checkAndSkipPlayerAds();
     });
   }
@@ -508,47 +533,54 @@ function installYouTubeShieldsInPage() {
     }
   }
 
-  if (config.cosmeticFiltering && typeof config.baseStyles === 'string' && config.baseStyles) {
+  if (!config.cosmeticFiltering) return;
+
+  const appliedStyles = new Set();
+  if (typeof config.baseStyles === 'string' && config.baseStyles) {
     try {
       webFrame.insertCSS(config.baseStyles);
+      appliedStyles.add(config.baseStyles);
     } catch {
       // Ignore CSS insertion errors before document creation.
     }
   }
-
-  if (!config.cosmeticFiltering) return;
-
-  const appliedStyles = new Set();
-  if (config.baseStyles) appliedStyles.add(config.baseStyles);
+  const seenClasses = new Set();
+  const seenIds = new Set();
+  const appliedShadowStyles = new WeakMap();
   let scanTimer = null;
 
-  function applyCssToShadowRoots(cssText) {
+  function applyCssChunkToShadowRoots(cssText) {
     if (!cssText || !document.documentElement) return;
     const roots = [];
     const stack = [document.documentElement];
     let visited = 0;
-    while (stack.length && visited < 500) {
+    while (stack.length && visited < 400) {
       const node = stack.pop();
       visited += 1;
       if (node.shadowRoot) roots.push(node.shadowRoot);
       for (const child of node.children || []) stack.push(child);
     }
     for (const root of roots) {
+      let applied = appliedShadowStyles.get(root);
+      if (!applied) {
+        applied = new Set();
+        appliedShadowStyles.set(root, applied);
+      }
+      if (applied.has(cssText)) continue;
+      applied.add(cssText);
       let styleEl = root.querySelector('style[data-dino-cosmetic="1"]');
       if (!styleEl) {
         styleEl = document.createElement('style');
         styleEl.setAttribute('data-dino-cosmetic', '1');
         root.append(styleEl);
       }
-      if (!styleEl.textContent.includes(cssText)) {
-        styleEl.textContent += `\n${cssText}`;
-      }
+      styleEl.textContent += `\n${cssText}`;
     }
   }
 
-  function collectSelectors() {
-    const classes = new Set();
-    const ids = new Set();
+  function collectNewSelectors() {
+    const newClasses = [];
+    const newIds = [];
     const walk = (root) => {
       if (!root || !root.querySelectorAll) return;
       const nodes = root.querySelectorAll('[class],[id]');
@@ -556,25 +588,31 @@ function installYouTubeShieldsInPage() {
       for (const el of nodes) {
         if (count >= 400) break;
         count += 1;
-        if (el.id && ids.size < 200) ids.add(el.id);
-        if (el.classList && classes.size < 500) {
+        if (el.id && !seenIds.has(el.id) && seenIds.size < 300) {
+          seenIds.add(el.id);
+          newIds.push(el.id);
+        }
+        if (el.classList && seenClasses.size < 800) {
           for (const cls of el.classList) {
-            classes.add(cls);
-            if (classes.size >= 500) break;
+            if (!seenClasses.has(cls)) {
+              seenClasses.add(cls);
+              newClasses.push(cls);
+              if (seenClasses.size >= 800) break;
+            }
           }
         }
         if (el.shadowRoot) walk(el.shadowRoot);
       }
     };
     walk(document);
-    return { classes: [...classes], ids: [...ids] };
+    return { classes: newClasses, ids: newIds };
   }
 
-  async function applyCosmetics() {
-    if (!document.documentElement) return;
+  async function applyCosmetics({ includeEmpty = false } = {}) {
+    if (!document.documentElement && !includeEmpty) return;
     try {
-      const { classes, ids } = collectSelectors();
-      if (classes.length === 0 && ids.length === 0) return;
+      const { classes, ids } = includeEmpty ? { classes: [], ids: [] } : collectNewSelectors();
+      if (!includeEmpty && classes.length === 0 && ids.length === 0) return;
       const result = await ipcRenderer.invoke('privacy:get-cosmetics', {
         url: location.href,
         classes,
@@ -583,8 +621,8 @@ function installYouTubeShieldsInPage() {
       if (result && typeof result.styles === 'string' && result.styles && !appliedStyles.has(result.styles)) {
         appliedStyles.add(result.styles);
         webFrame.insertCSS(result.styles);
+        applyCssChunkToShadowRoots(result.styles);
       }
-      for (const css of appliedStyles) applyCssToShadowRoots(css);
     } catch {
       // Non-fatal cosmetic lookup error.
     }
@@ -595,8 +633,11 @@ function installYouTubeShieldsInPage() {
     scanTimer = setTimeout(() => {
       scanTimer = null;
       void applyCosmetics();
-    }, 120);
+    }, 300);
   }
+
+  // Kick off base cosmetic stylesheet asynchronously at document start (non-blocking)
+  void applyCosmetics({ includeEmpty: true });
 
   if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', () => {
@@ -606,8 +647,6 @@ function installYouTubeShieldsInPage() {
         observer.observe(document.documentElement, {
           childList: true,
           subtree: true,
-          attributes: true,
-          attributeFilter: ['class', 'id'],
         });
       }
     }, { once: true });

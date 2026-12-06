@@ -63,7 +63,6 @@ const PERF_AB_PERSIST_CACHE = !app.isPackaged && process.argv.includes('--perf-a
 const PERF_AB_HTTP_CACHE_ONLY = !app.isPackaged && process.argv.includes('--perf-ab-http-cache-only');
 const PERF_AB_PREDICTION = !app.isPackaged && process.argv.includes('--perf-ab-prediction');
 const PERF_AB_UA_REDUCED = !app.isPackaged && process.argv.includes('--perf-ab-ua-reduced');
-const PERF_AB_NO_SYNC_COSMETICS = !app.isPackaged && process.argv.includes('--perf-ab-no-sync-cosmetics');
 const perfProbeState = PERF_PROBE_DIR ? {
   startedAt: Date.now(),
   eventLoop: (() => {
@@ -2847,9 +2846,6 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
   const { farbleSecret } = findWebTabAndSecret(event.sender.id);
   const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
   const siteKey = getSiteKey(frameUrl) || getHostname(frameUrl);
-  const cosmetics = PERF_AB_NO_SYNC_COSMETICS
-    ? { styles: '' }
-    : (privacyFilterEngine?.getCosmetics({ url: frameUrl, classes: [], ids: [], policy }) || { styles: '' });
   event.returnValue = {
     alignLocale: policy.alignLocaleHeaders,
     locale: getPrimaryLocale(),
@@ -2859,7 +2855,7 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
     fingerprintSeed: deriveOriginSeed(farbleSecret, siteKey),
     youtubeAdBlocking: Boolean(policy.youtubeAdBlocking && isYouTubeHostOrUrl(frameUrl)),
     cosmeticFiltering: policy.cosmeticFiltering,
-    baseStyles: cosmetics.styles || '',
+    baseStyles: '',
   };
   if (perfProbeState) perfProbeState.ipcCounts.frameBootstrapMs += Number(process.hrtime.bigint() - t0) / 1e6;
 });
@@ -3049,6 +3045,7 @@ ipcMain.handle('privacy:set-site-override', async (event, payload) => {
   return store.snapshot().settings.siteOverrides;
 });
 ipcMain.handle('privacy:get-cosmetics', (event, payload) => {
+  const t0 = perfProbeState ? process.hrtime.bigint() : 0n;
   if (perfProbeState) perfProbeState.ipcCounts.getCosmetics += 1;
   const frameUrl = event.senderFrame?.url || payload?.url;
   if (
@@ -3061,12 +3058,14 @@ ipcMain.handle('privacy:get-cosmetics', (event, payload) => {
     return { styles: '' };
   }
   const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
-  return privacyFilterEngine?.getCosmetics({
+  const res = privacyFilterEngine?.getCosmetics({
     url: frameUrl,
     classes: Array.isArray(payload.classes) ? payload.classes : [],
     ids: Array.isArray(payload.ids) ? payload.ids : [],
     policy,
   }) || { styles: '' };
+  if (perfProbeState) perfProbeState.ipcCounts.getCosmeticsMs += Number(process.hrtime.bigint() - t0) / 1e6;
+  return res;
 });
 ipcMain.handle('browser:update-settings', async (event, settings) => {
   assertTrustedUiSender(event);

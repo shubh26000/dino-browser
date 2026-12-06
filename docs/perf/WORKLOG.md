@@ -48,3 +48,14 @@
   - `C1:cold`: `firstFrame 1868.5ms (IQR 881.5)`, `canPlay 1836.8ms`, `0` video ads (`C0:cold` `2282.9ms`).
   - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
 - **Next Step:** Implement & measure `F2` (`cosmetic-preload.js` + `frame-bootstrap` async cosmetics & scoped DOM observers) and `F3` (`webRequest` / `PrivacyFilterEngine` fast-path + policy/host LRU).
+
+### 2026-12-06 — Fix F2: Non-Blocking Cosmetic Bootstrap & Scoped Observers
+- **Changes (`main.js`, `privacy/cosmetic-preload.js`):**
+  - Removed synchronous `privacyFilterEngine.getCosmetics()` from `ipcMain.on('privacy:frame-bootstrap')` (`frameBootstrapMs` dropped from `1.43–2.79ms` to **`0.30–0.56ms`**).
+  - Kicked off an immediate async `ipcRenderer.invoke('privacy:get-cosmetics', { classes: [], ids: [] })` at document start so base element-hiding CSS inserts without blocking JS parse.
+  - Added incremental `seenClasses`/`seenIds` + `WeakMap<ShadowRoot, Set<string>>` (`getCosmetics` IPC count dropped from `10–30` down to **`4–6`** per watch load, total main time `2.58–4.16ms`), switched document `MutationObserver` from `attributes` (`class`/`id`) + `childList` to `childList` only (`300ms` debounce), and scoped `checkAndSkipPlayerAds`'s `class` observer to `.html5-video-player`.
+- **Verification (`bench-p2-f2.json`, `3m-1080p,4k`, `n=6` interleaved):**
+  - `C1:cold`: **`firstFrame 1352.3ms (IQR 42.4)`** vs `C0:cold` `2027.7ms` (`-675.4ms` faster than Brave, `-516.2ms` vs `F1` cold `1868.5ms`).
+  - `C1:warm`: `firstFrame 2019.9ms (IQR 166.3)` (vs `C0:warm` `1278.7ms`, remaining warm gap = `F3` `webRequest` + `F4` HTTP/V8 disk cache + `F5` NetworkPrediction/preconnect). Note: `1` brief `0.06s` DOM ad flash (`0s` video ads); `cold 4k r2` sat paused at `readyState=0` due to `autoplayPolicy: document-user-activation-required`.
+  - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
+- **Next Step:** Implement & measure `F3` (`webRequest` / `PrivacyFilterEngine` fast-path + policy LRU).
