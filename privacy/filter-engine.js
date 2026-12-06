@@ -198,6 +198,7 @@ class PrivacyFilterEngine {
   }
 
   initSync(customBlockedHosts = [], settings = null) {
+    this._baseCosmeticCache?.clear();
     this.customHosts = Array.isArray(customBlockedHosts) ? [...customBlockedHosts] : [];
     const effectiveSettings = settings && typeof settings === 'object' ? settings : this.lastSettings;
     this.lastSettings = { ...effectiveSettings, customBlockedHosts: [...this.customHosts] };
@@ -369,6 +370,12 @@ class PrivacyFilterEngine {
     const domain = getSiteKey(url);
     if (!hostname) return { styles: '', baseStyles: '' };
     const isInitialBootstrap = (!Array.isArray(classes) || classes.length === 0) && (!Array.isArray(ids) || ids.length === 0);
+    if (isInitialBootstrap) {
+      this._baseCosmeticCache ||= new Map();
+      const cacheKey = `${hostname}|${policy.youtubeAdBlocking ? 1 : 0}|${policy.blockCookieBanners ? 1 : 0}|${policy.allowGoogleLogin ? 1 : 0}|${policy.allowFacebookEmbeds ? 1 : 0}|${policy.allowTwitterEmbeds ? 1 : 0}|${policy.allowLinkedinEmbeds ? 1 : 0}`;
+      const cached = this._baseCosmeticCache.get(cacheKey);
+      if (cached !== undefined) return cached;
+    }
     const cosmeticQuery = {
       url,
       hostname,
@@ -409,9 +416,15 @@ class PrivacyFilterEngine {
       if (ytResult.styles) parts.push(ytResult.styles);
     }
 
-    return {
+    const resultObj = {
       styles: parts.filter(Boolean).join('\n'),
     };
+    if (isInitialBootstrap) {
+      if (this._baseCosmeticCache.size >= 256) this._baseCosmeticCache.clear();
+      const cacheKey = `${hostname}|${policy.youtubeAdBlocking ? 1 : 0}|${policy.blockCookieBanners ? 1 : 0}|${policy.allowGoogleLogin ? 1 : 0}|${policy.allowFacebookEmbeds ? 1 : 0}|${policy.allowTwitterEmbeds ? 1 : 0}|${policy.allowLinkedinEmbeds ? 1 : 0}`;
+      this._baseCosmeticCache.set(cacheKey, resultObj);
+    }
+    return resultObj;
   }
 }
 

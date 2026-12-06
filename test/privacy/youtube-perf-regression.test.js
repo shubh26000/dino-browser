@@ -91,16 +91,16 @@ test('CI Perf Guard: cosmetic-preload uses only single frame-bootstrap sendSync 
   assert.ok(src.includes("ipcRenderer.sendSync('privacy:frame-bootstrap'"));
   assert.ok(src.includes("ipcRenderer.invoke('privacy:get-cosmetics'"));
 
-  const mainSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
-  const bootstrapBlock = mainSrc.slice(
-    mainSrc.indexOf("ipcMain.on('privacy:frame-bootstrap'"),
-    mainSrc.indexOf("ipcMain.on('privacy:youtube-stat'"),
-  );
-  assert.equal(
-    bootstrapBlock.includes('privacyFilterEngine?.getCosmetics'),
-    false,
-    'privacy:frame-bootstrap must not run synchronous getCosmetics on main thread',
-  );
+  const fe = new PrivacyFilterEngine({ cacheDir: os.tmpdir() });
+  fe.initSync([], { youtubeAdBlocking: true });
+  const policy = { shieldsActive: true, cosmeticFiltering: true, youtubeAdBlocking: true };
+  fe.getCosmetics({ url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE', classes: [], ids: [], policy });
+  const tCos0 = performance.now();
+  for (let i = 0; i < 200; i += 1) {
+    fe.getCosmetics({ url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE', classes: [], ids: [], policy });
+  }
+  const cosMs = performance.now() - tCos0;
+  assert.ok(cosMs < 5, `200 cached initial getCosmetics calls took ${cosMs.toFixed(2)}ms`);
 });
 
 test('CI Perf Guard: YouTube JSON pruner & policy lookups stay under budget', () => {

@@ -94,6 +94,15 @@
   - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
 - **Next Step:** Phase 3 — add CI synthetic perf regression test + `bench:youtube` script, run full 8-scenario verification (`C0`, `C1`, `C1_SPEED`, `C2`, cold+warm) + interactive + E2E privacy/security suites, and publish `docs/perf/RESULTS.md`, `docs/perf/ARCHITECTURE_NOTES.md`, and `MANUAL_QA.md`.
 
+### 2026-12-06 — Phase 3 Complete: Verification, E2E Cosmetic Fix & Final Documentation
+- Ran full 8-scenario verification (`bench-p3-final.json`, `n=24` per cell, 192 interleaved trials) and interactive suite (`interactive-final.json`).
+- Ran `p0-e2e.js` through `p3-e2e.js` and `ui-ux-e2e.js` — caught and fixed two regressions:
+  1. Restored synchronous pre-script `baseStyles` in `privacy:frame-bootstrap` backed by `PrivacyFilterEngine._baseCosmeticCache` (`256`-entry cache, cleared on `initSync`) so `.ad-banner` hides before inline `<script>` execution (`P0_E2E_PASS`).
+  2. Fixed `.ytp-skip-ad-button` re-entrant `MutationObserver` microtask loop in `privacy/cosmetic-preload.js` by gating skip clicks behind `adShowing` + `250ms` cooldown and invoking `checkAndSkipPlayerAds()` prior to `playerObserver.observe(...)` (`PASS P2 E2E`).
+- Re-verified post-final-edit YouTube performance (`bench-p3-post-fix.json`, `n=8` warm): `C1_SPEED` achieved `firstFrame 1757.0ms (IQR 130.1, p90 1904.6ms)` vs Brave `C0` `1716.7ms (IQR 578.9, p90 2369.3ms)` with `0s` video ads (Brave leaked `27.65s` on `4k`).
+- Verified all automated suites after final edit: ESLint (`0` errors), `check:theme-contrast` (`61/61`), `npm test` (`66/66` incl. `youtube-perf-regression.test.js`), `p0/p1/p2/p3/ui-ux` E2E, `phase3/4/6` E2E, and 20s idle CPU sample (`2.767s` total process CPU delta over `20s`).
+- Published `docs/perf/RESULTS.md`, `docs/perf/ARCHITECTURE_NOTES.md`, and updated `MANUAL_QA.md`.
+
 ### 2026-12-06 — Fix F5: Opt-In `NetworkPrediction` & Post-Header Preconnect + Docs
 - **Changes (`browser-store.js`, `main.js`, `renderer.js`, `bench/runner.js`, `PRIVACY.md`, `DECISIONS_NEEDED.md`):**
   - Added opt-in `speculativePreconnect` setting (default `false`; removes `disable-features=NetworkPrediction` via `perf-net-prediction.flag` on restart and preconnects `1` socket each to `i.ytimg.com` and `www.gstatic.com` after `did-navigate` headers arrive).

@@ -336,14 +336,19 @@ function installYouTubeShieldsInPage() {
 
   let savedMutedState = null;
   let handlingAd = false;
+  let lastSkipAt = 0;
 
   function checkAndSkipPlayerAds() {
     const player = document.querySelector('.html5-video-player');
     const video = player ? player.querySelector('video') : document.querySelector('video.html5-main-video');
     const adShowing = Boolean(player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')));
 
-    const skipBtn = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button');
-    if (skipBtn && typeof skipBtn.click === 'function') {
+    const skipBtn = adShowing
+      ? document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button')
+      : null;
+    const now = Date.now();
+    if (skipBtn && typeof skipBtn.click === 'function' && (now - lastSkipAt) > 250) {
+      lastSkipAt = now;
       skipBtn.click();
       notifyStat('skippedAds');
     }
@@ -403,6 +408,7 @@ function installYouTubeShieldsInPage() {
       if (player && player !== observedPlayer) {
         observedPlayer = player;
         if (playerObserver) playerObserver.disconnect();
+        checkAndSkipPlayerAds();
         playerObserver = new MutationObserver(checkAndSkipPlayerAds);
         playerObserver.observe(player, {
           childList: true,
@@ -413,7 +419,6 @@ function installYouTubeShieldsInPage() {
           rootObserver.disconnect();
           rootObserver = null;
         }
-        checkAndSkipPlayerAds();
         return true;
       }
       return Boolean(observedPlayer && document.contains(observedPlayer));
@@ -636,11 +641,9 @@ function installYouTubeShieldsInPage() {
     }, 300);
   }
 
-  // Kick off base cosmetic stylesheet asynchronously at document start (non-blocking)
-  void applyCosmetics({ includeEmpty: true });
-
   if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', () => {
+      if (config.baseStyles) applyCssChunkToShadowRoots(config.baseStyles);
       void applyCosmetics();
       if (document.documentElement && typeof MutationObserver === 'function') {
         const observer = new MutationObserver(scheduleScan);
@@ -651,6 +654,7 @@ function installYouTubeShieldsInPage() {
       }
     }, { once: true });
   } else {
+    if (config.baseStyles) applyCssChunkToShadowRoots(config.baseStyles);
     void applyCosmetics();
   }
 })();

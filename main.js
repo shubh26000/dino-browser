@@ -2840,6 +2840,7 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
   const { farbleSecret } = findWebTabAndSecret(event.sender.id);
   const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
   const siteKey = getSiteKey(frameUrl) || getHostname(frameUrl);
+  const cosmetics = privacyFilterEngine?.getCosmetics({ url: frameUrl, classes: [], ids: [], policy }) || { styles: '' };
   event.returnValue = {
     alignLocale: policy.alignLocaleHeaders,
     locale: getPrimaryLocale(),
@@ -2849,7 +2850,7 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
     fingerprintSeed: deriveOriginSeed(farbleSecret, siteKey),
     youtubeAdBlocking: Boolean(policy.youtubeAdBlocking && isYouTubeHostOrUrl(frameUrl)),
     cosmeticFiltering: policy.cosmeticFiltering,
-    baseStyles: '',
+    baseStyles: cosmetics.styles || '',
   };
   if (perfProbeState) perfProbeState.ipcCounts.frameBootstrapMs += Number(process.hrtime.bigint() - t0) / 1e6;
 });
