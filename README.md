@@ -4,7 +4,7 @@
   <p><strong>A lightweight Windows desktop browser built with Electron and Chromium.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white" alt="Platform: Windows" />
-    <img src="https://img.shields.io/badge/version-1.0.6-5B6CFF" alt="Version 1.0.6" />
+    <img src="https://img.shields.io/badge/version-1.0.7-5B6CFF" alt="Version 1.0.7" />
     <img src="https://img.shields.io/badge/engine-Electron%20%2B%20Chromium-47848F?logo=electron&logoColor=white" alt="Electron and Chromium" />
   </p>
   <p>
@@ -23,9 +23,9 @@ Dino Browser brings everyday browsing into a focused Windows desktop app: a cust
 | | |
 |---|---|
 | **Platform** | Windows desktop |
-| **App identity** | **Dino Browser** (`Dino Browser.exe` / `Dino-Browser-Setup-1.0.6.exe`) |
+| **App identity** | **Dino Browser** (`Dino Browser.exe` / `Dino-Browser-Setup-1.0.7.exe`) |
 | **Built with** | Electron and its bundled Chromium engine |
-| **Latest release** | [1.0.6 (Patch 6)](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.6) |
+| **Latest release** | [1.0.7 (Patch 7)](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.7) |
 | **Data storage** | Browser library encrypted with Windows DPAPI; website storage is temporary by default |
 | **Project status** | Early build; see the [manual QA checklist](MANUAL_QA.md) for verification status and known gaps |
 
@@ -69,7 +69,7 @@ Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not prote
 
 ### Quick install (recommended — no terminal required)
 
-1. Download **`Dino-Browser-Setup-1.0.6.exe`** from the [Latest GitHub Release](https://github.com/shubh26000/dino-browser/releases/latest).
+1. Download **`Dino-Browser-Setup-1.0.7.exe`** from the [Latest GitHub Release](https://github.com/shubh26000/dino-browser/releases/latest).
 2. Double-click the downloaded `.exe` and follow the Windows setup wizard (you can keep the default per-user folder or choose another directory — no administrator rights or terminal needed).
 3. Launch **Dino Browser** from the Desktop shortcut or Start Menu.
 
@@ -93,6 +93,13 @@ Dino Browser checks GitHub Releases at startup and every six hours. Open **Setti
 ## Patch history
 
 Every version shipped on GitHub Releases corresponds to a numbered patch:
+
+### Patch 7 — `1.0.7` ([`v1.0.7`](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.7))
+*Brave-parity Privacy Shields, UI/UX polish, YouTube playback performance (`F1`–`F5`), and tab/bookmark favicon reliability.*
+
+- **Privacy & Shields architecture (`P0`–`P3`):** Unified `webRequest` + cosmetic pipeline (`@ghostery/adblocker` + `tldts` PSL), third-party cookie blocking (`block_third_party` / `block_all`), bounce tracking & De-AMP rewriting, `Sec-GPC: 1` & referrer trimming, per-site script blocking, Best-effort YouTube ad pruning & fallback skipping, deterministic per-site farbling, offline URLhaus malware interstitials, Private Windows (`Ctrl+Shift+N`), Site Data Viewer, Clear-on-Exit controls, and local host-only Breakage Reporter.
+- **YouTube loading & playback optimization (`perf/youtube` `F1`–`F5`):** Debounced DPAPI writes, cached incremental cosmetic selectors, fast-path `webRequest` and `policy-store` lookups, HTTP/V8 bytecode disk cache (`persistentHttpCache`) with ephemeral site-storage wipe, and navigation-scoped YouTube `preconnect` (`speculativePreconnect`), plus reproducible cross-browser benchmark scripts under `bench/`.
+- **UI/UX polish & favicons:** Blended active tab strip, adaptive site-theme text contrast (`check:theme-contrast`), floating Shields / Chrome-style Bookmark / Extensions / Browser Menu popovers, Start Page unified stats card, synced Settings sidebar highlight, `+` button placement after tabs, closing the window when closing the last tab, PNG-preferred favicon decoding with SPA retention and same-site bookmark icon backfill.
 
 ### Patch 6 — `1.0.6` ([`v1.0.6`](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.6))
 *Full **Dino Browser** rebrand, GUI Windows installer, Downloads manager, and 20-bug audit (`BUG-001`–`BUG-020`).*

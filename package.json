@@ -1,6 +1,6 @@
 {
   "name": "dino-browser",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "description": "A lightweight Windows desktop browser built with Electron and Chromium.",
   "main": "main.js",
