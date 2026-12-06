@@ -289,17 +289,25 @@ class PrivacyFilterEngine {
     }
 
     const mappedType = RESOURCE_TYPE_MAP[resourceType] || 'other';
-    const domain = getSiteKey(url);
-    const sourceDomain = getSiteKey(topLevelUrl || url);
+    const domain = getSiteKey(hostname);
+    const sourceDomain = topLevelUrl ? getSiteKey(topLevelUrl) : domain;
     let matchUrl = url;
-    try {
-      const parsedMatchUrl = new URL(url);
-      if (parsedMatchUrl.port) {
-        parsedMatchUrl.port = '';
-        matchUrl = parsedMatchUrl.href;
+    const schemeIdx = url.indexOf('://');
+    if (schemeIdx !== -1) {
+      const slashIdx = url.indexOf('/', schemeIdx + 3);
+      const authEnd = slashIdx === -1 ? url.length : slashIdx;
+      const colonIdx = url.indexOf(':', schemeIdx + 3);
+      if (colonIdx !== -1 && colonIdx < authEnd) {
+        try {
+          const parsedMatchUrl = new URL(url);
+          if (parsedMatchUrl.port) {
+            parsedMatchUrl.port = '';
+            matchUrl = parsedMatchUrl.href;
+          }
+        } catch {
+          matchUrl = url;
+        }
       }
-    } catch {
-      matchUrl = url;
     }
     const request = adblocker.Request.fromRawDetails({
       url: matchUrl,
@@ -346,7 +354,7 @@ class PrivacyFilterEngine {
       blocked: true,
       category,
       socialProvider: matchedSocialProvider,
-      domain: getSiteKey(hostname) || hostname,
+      domain: domain || hostname,
       filter: result.filter ? result.filter.toString() : hostname,
       thirdParty: isThirdParty(url, topLevelUrl),
     };

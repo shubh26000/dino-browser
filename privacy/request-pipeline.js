@@ -81,6 +81,11 @@ function applyReferrerPolicyHeader(headers, destinationUrl, policy) {
 }
 
 function parseProtocol(urlValue) {
+  if (typeof urlValue !== 'string' || !urlValue) return '';
+  if (urlValue.startsWith('https://')) return 'https:';
+  if (urlValue.startsWith('http://')) return 'http:';
+  if (urlValue.startsWith('wss://')) return 'wss:';
+  if (urlValue.startsWith('ws://')) return 'ws:';
   try {
     return new URL(urlValue).protocol;
   } catch {
@@ -198,8 +203,8 @@ function runBeforeSendHeadersSteps(details, context) {
   if (!['http:', 'https:', 'ws:', 'wss:'].includes(protocol)) {
     return { headers: details.requestHeaders, cancel: false };
   }
-  const { settings, topLevelUrl, sanitizedUserAgent, primaryLocale } = context;
-  const policy = getEffectiveSitePolicy(topLevelUrl, settings);
+  const { settings, topLevelUrl, sanitizedUserAgent, primaryLocale, cachedPolicy } = context;
+  const policy = cachedPolicy || getEffectiveSitePolicy(topLevelUrl, settings);
   const headers = { ...(details.requestHeaders || {}) };
 
   if (policy.blockPrefetch && isPrefetchRequest(details, headers)) {
@@ -248,8 +253,8 @@ function runHeadersReceivedSteps(details, context) {
   if (!['http:', 'https:'].includes(protocol)) {
     return { responseHeaders: details.responseHeaders, cancel: false };
   }
-  const { settings, topLevelUrl } = context;
-  const policy = getEffectiveSitePolicy(topLevelUrl, settings);
+  const { settings, topLevelUrl, cachedPolicy } = context;
+  const policy = cachedPolicy || getEffectiveSitePolicy(topLevelUrl, settings);
   const responseHeaders = { ...(details.responseHeaders || {}) };
 
   if (policy.shieldsActive) {
@@ -292,8 +297,19 @@ function attachSessionPipeline(targetSession, deps) {
   const state = {
     deps,
     errorCount: 0,
+    requestPolicyCache: new Map(),
   };
   attachedSessions.set(targetSession, state);
+
+  const getCachedContext = (details) => {
+    const ctx = state.deps.getRequestContext(details);
+    if (details.id === undefined) return ctx;
+    const cached = state.requestPolicyCache.get(details.id);
+    if (cached && cached.settings === ctx.settings && cached.topLevelUrl === (ctx.topLevelUrl || details.url)) {
+      return { ...ctx, cachedPolicy: cached.policy };
+    }
+    return ctx;
+  };
 
   targetSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
     const t0 = typeof state.deps.onMeasure === 'function' ? performance.now() : 0;
@@ -307,6 +323,14 @@ function attachSessionPipeline(targetSession, deps) {
     try {
       const ctx = state.deps.getRequestContext(details);
       const outcome = runBeforeRequestSteps(details, ctx);
+      if (details.id !== undefined && outcome.policy) {
+        if (state.requestPolicyCache.size >= 1024) state.requestPolicyCache.clear();
+        state.requestPolicyCache.set(details.id, {
+          settings: ctx.settings,
+          topLevelUrl: ctx.topLevelUrl || details.url,
+          policy: outcome.policy,
+        });
+      }
       if (outcome.action === 'block') {
         if (outcome.reason === 'malware') {
           state.deps.onMalwareBlocked?.(details, outcome, ctx);
@@ -339,7 +363,7 @@ function attachSessionPipeline(targetSession, deps) {
       callback(response);
     };
     try {
-      const ctx = state.deps.getRequestContext(details);
+      const ctx = getCachedContext(details);
       const outcome = runBeforeSendHeadersSteps(details, ctx);
       if (outcome.cancel) {
         state.deps.onBlocked?.(details, {
@@ -370,7 +394,7 @@ function attachSessionPipeline(targetSession, deps) {
       callback(response);
     };
     try {
-      const ctx = state.deps.getRequestContext(details);
+      const ctx = getCachedContext(details);
       const outcome = runHeadersReceivedSteps(details, ctx);
       finish({ responseHeaders: outcome.responseHeaders });
     } catch (error) {
@@ -382,11 +406,15 @@ function attachSessionPipeline(targetSession, deps) {
   });
 
   targetSession.webRequest.onCompleted({ urls: ['<all_urls>'] }, (details) => {
+    if (details.id !== undefined) state.requestPolicyCache.delete(details.id);
     try {
       state.deps.onCompleted?.(details);
     } catch {
       // Never throw from stats observer
     }
+  });
+  targetSession.webRequest.onErrorOccurred?.({ urls: ['<all_urls>'] }, (details) => {
+    if (details.id !== undefined) state.requestPolicyCache.delete(details.id);
   });
 
   return state;

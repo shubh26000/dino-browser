@@ -19,32 +19,78 @@ const DNS_PROVIDERS = {
   custom: null,
 };
 
-function getSiteKey(urlOrHost) {
-  if (typeof urlOrHost !== 'string' || !urlOrHost.trim()) return '';
-  let hostname = urlOrHost.trim();
-  if (hostname.includes('://')) {
-    try {
-      hostname = new URL(hostname).hostname;
-    } catch {
-      return '';
+const AUTHORITY_HOST_CACHE_MAX = 1024;
+const hostCache = new Map();
+const siteKeyCache = new Map();
+
+function setBounded(map, key, value) {
+  if (map.size >= AUTHORITY_HOST_CACHE_MAX) {
+    const firstKey = map.keys().next().value;
+    map.delete(firstKey);
+  }
+  map.set(key, value);
+}
+
+function extractAuthorityFast(urlOrHost) {
+  const s = urlOrHost.trim();
+  const schemeIdx = s.indexOf('://');
+  if (schemeIdx === -1) return s;
+  const start = schemeIdx + 3;
+  // Bail out to full URL parser for credentials or IPv6 literals or non-http(s)/ws(s)
+  let end = s.length;
+  for (let i = start; i < s.length; i += 1) {
+    const ch = s.charCodeAt(i);
+    if (ch === 47 || ch === 63 || ch === 35) { // '/', '?', '#'
+      end = i;
+      break;
+    }
+    if (ch === 64 || ch === 91) { // '@', '['
+      return null;
     }
   }
-  hostname = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
-  if (!hostname) return '';
-  const domain = tldts.getDomain(hostname, { allowPrivateDomains: true });
-  return (domain || hostname).toLowerCase();
+  const auth = s.slice(start, end);
+  const colonIdx = auth.indexOf(':');
+  return colonIdx === -1 ? auth : auth.slice(0, colonIdx);
 }
 
 function getHostname(urlOrHost) {
-  if (typeof urlOrHost !== 'string' || !urlOrHost.trim()) return '';
-  if (urlOrHost.includes('://')) {
-    try {
-      return new URL(urlOrHost).hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
-    } catch {
-      return '';
+  if (typeof urlOrHost !== 'string' || !urlOrHost) return '';
+  const cachedKey = urlOrHost.length <= 256 ? urlOrHost : null;
+  if (cachedKey) {
+    const hit = hostCache.get(cachedKey);
+    if (hit !== undefined) return hit;
+  }
+  let result = '';
+  const trimmed = urlOrHost.trim();
+  if (trimmed) {
+    if (trimmed.includes('://')) {
+      const fastHost = extractAuthorityFast(trimmed);
+      if (fastHost !== null) {
+        result = fastHost.toLowerCase().replace(/\.+$/, '');
+      } else {
+        try {
+          result = new URL(trimmed).hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+        } catch {
+          result = '';
+        }
+      }
+    } else {
+      result = trimmed.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
     }
   }
-  return urlOrHost.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (cachedKey) setBounded(hostCache, cachedKey, result);
+  return result;
+}
+
+function getSiteKey(urlOrHost) {
+  const hostname = getHostname(urlOrHost);
+  if (!hostname) return '';
+  const hit = siteKeyCache.get(hostname);
+  if (hit !== undefined) return hit;
+  const domain = tldts.getDomain(hostname, { allowPrivateDomains: true });
+  const key = (domain || hostname).toLowerCase();
+  setBounded(siteKeyCache, hostname, key);
+  return key;
 }
 
 function isValidHttpsDnsTemplate(value) {

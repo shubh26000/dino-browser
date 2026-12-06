@@ -59,3 +59,15 @@
   - `C1:warm`: `firstFrame 2019.9ms (IQR 166.3)` (vs `C0:warm` `1278.7ms`, remaining warm gap = `F3` `webRequest` + `F4` HTTP/V8 disk cache + `F5` NetworkPrediction/preconnect). Note: `1` brief `0.06s` DOM ad flash (`0s` video ads); `cold 4k r2` sat paused at `readyState=0` due to `autoplayPolicy: document-user-activation-required`.
   - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
 - **Next Step:** Implement & measure `F3` (`webRequest` / `PrivacyFilterEngine` fast-path + policy LRU).
+
+### 2026-12-06 — Fix F3: Fast-Path `webRequest` + Policy/Host LRU Caching
+- **Changes (`privacy/policy-store.js`, `privacy/filter-engine.js`, `privacy/request-pipeline.js`):**
+  - Added bounded `1024`-entry authority/hostname & `tldts` `siteKey` LRU caches with fast ASCII authority scanning (avoiding repeated `new URL()` & PSL parses).
+  - Replaced repeated `new URL(url)` in `parseProtocol` (`3x`/req) and port-checking inside `matchNetworkRequest` with zero-allocation string prefix/authority checks.
+  - Added per-request `requestPolicyCache` (`onBeforeRequest` -> `onBeforeSendHeaders` -> `onHeadersReceived`, cleaned on `onCompleted`/`onErrorOccurred`) so `getEffectiveSitePolicy` runs `1x` per request instead of `3x`.
+- **Verification:**
+  - Synthetic `300`-request pipeline micro-bench: `totalMs = 13.91ms`, `p50 = 0.0221ms`, **`p95 = 0.0995ms` (< `0.2ms` target)**.
+  - Real Electron `perf-probe` (`bench-p2-f3.json`): `onBeforeSendHeaders` total dropped `-35%` (`6.9–8.3ms`), `onHeadersReceived` dropped `-55%` (`4.1–4.9ms`, `p95 = 0.046–0.053ms`), `onBeforeRequest` `p50 = 0.080–0.098ms`.
+  - Interleaved YouTube (`3m-1080p,4k`, `n=6`): `C1:cold` `2005.9ms` vs `C0:cold` `2016.0ms` (`0` video ads), `C1:warm` `2090.2ms` (`ttfb 235.2ms`, `158` reqs) vs `C0:warm` `1496.2ms` (`ttfb 128.0ms`, `86.5` reqs). Remaining gap = persistent HTTP/V8 disk cache (`F4`) + network prediction/preconnect (`F5`).
+  - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
+- **Next Step:** Implement privacy-configurable `F4` (Persistent HTTP & V8 Code Cache, keeping cookies/ServiceWorkers/DOM storage wiped when strict ephemeral or `clearCookiesOnExit`) and `F5` (`NetworkPrediction` + YouTube `preconnect`), document trade-offs in `PRIVACY.md` & `DECISIONS_NEEDED.md`, expose settings in Settings UI & `browser-store.js`, and benchmark both Strict Default and Speed-Settings configurations against Brave (`C0`).
