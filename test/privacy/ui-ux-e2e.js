@@ -412,7 +412,17 @@ foreach ($p in $pts) {
       'Scrolling to the bottom About section must highlight About in the left Settings sidebar',
     );
 
-    console.log(`PASS UI/UX E2E (${PACKAGED ? 'packaged' : 'dev'}) — maximized startup, unified stats card, +/close address bar focus, adaptive site theme, and interactive Shields popover verified.`);
+    // 7. Closing the only remaining tab must close the browser window
+    while ((await ui.locator('.tab').count()) > 1) {
+      await ui.click('.tab.active .tab-close');
+      await sleep(150);
+    }
+    assert.equal(await ui.locator('.tab').count(), 1, 'Exactly one tab should remain before last-tab close check');
+    const closePromise = app.waitForEvent('close', { timeout: 5000 });
+    await ui.click('.tab.active .tab-close');
+    await closePromise;
+
+    console.log(`PASS UI/UX E2E (${PACKAGED ? 'packaged' : 'dev'}) — maximized startup, unified stats card, +/close address bar focus, adaptive site theme, Shields popover, and last-tab browser close verified.`);
   } finally {
     await app.close().catch(() => {});
     httpsSrv.close();

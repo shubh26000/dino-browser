@@ -1601,12 +1601,17 @@ function closeTab(id) {
     tab.view.webContents.close();
   }
 
+  if (tabs.size === 0) {
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.close();
+    }
+    return;
+  }
+
   if (wasActive) {
     const remaining = [...tabs.values()];
     if (remaining.length) {
       activateTab(remaining[remaining.length - 1].id);
-    } else {
-      createTab();
     }
   }
   sendState();

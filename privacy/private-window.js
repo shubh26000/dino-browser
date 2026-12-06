@@ -191,10 +191,13 @@ function createPrivateWindowController(deps) {
     if (tab.kind === 'web' && !tab.view.webContents.isDestroyed()) {
       tab.view.webContents.close();
     }
+    if (tabs.size === 0) {
+      if (!win.isDestroyed()) win.close();
+      return;
+    }
     if (wasActive) {
       const remaining = [...tabs.values()];
       if (remaining.length) activateTab(remaining[remaining.length - 1].id);
-      else createInternalTab('home');
     }
     sendState();
   }
