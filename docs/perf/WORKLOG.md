@@ -83,6 +83,14 @@
   - `npx eslint . --quiet`: 0 errors; `npm test`: `63/63` pass.
 - **Next Step:** Implement & measure `F5` (`speculativePreconnect` setting + scoped YouTube preconnect + `NetworkPrediction` flag).
 
+### 2026-12-06 — Fix F5: Opt-In `NetworkPrediction` & Post-Header Preconnect + Docs
+- **Changes (`browser-store.js`, `main.js`, `renderer.js`, `bench/runner.js`, `PRIVACY.md`, `DECISIONS_NEEDED.md`):**
+  - Added opt-in `speculativePreconnect` setting (default `false`; removes `disable-features=NetworkPrediction` via `perf-net-prediction.flag` on restart and preconnects `1` socket each to `i.ytimg.com` and `www.gstatic.com` after `did-navigate` headers arrive).
+  - Scoped `persistentHttpCache` startup/exit cleanup to `EPHEMERAL_STORAGES` (`cookies`, `filesystem`, `indexdb`, `localstorage`, `serviceworkers`, `cachestorage`, `websql`) so Chromium `shadercache`, HTTP `Cache`, and `Code Cache` remain intact.
+  - Benchmark lesson (`bench-p2-f5.json` -> `bench-p2-f5-fix.json`): firing `3` sockets × `3` origins during `did-start-navigation` competed with `www.youtube.com` HTML TTFB (`290.3ms`), whereas moving `1`-socket preconnect to `did-navigate` eliminated TTFB contention (`255.3ms`) and kept `C1_SPEED` (`2097.2ms`, `metadata 1763.8ms`) faster than `C1` (`2360.7ms`, `metadata 2249.1ms`); in `bench-p2-f5.json` (`n=8`), `C1_SPEED` median was `1533.7ms` vs `C1_CACHE` `1579.8ms` vs `C1` `1781.7ms` vs `C0` `2321.4ms`.
+  - Documented both opt-in settings in `PRIVACY.md` and `DECISIONS_NEEDED.md`.
+- **Next Step:** Execute Phase 3: write regression tests & synthetic CI benchmark (`300` requests `< 0.2ms` p95, `0` `sendSync` regressions), add `bench:youtube` to `package.json`, run full Phase 3 verification (`C0`, `C1`, `C1_SPEED`, `C2` across all 8 scenarios cold+warm + interactive bench), and write `RESULTS.md`, `ARCHITECTURE_NOTES.md`, and `MANUAL_QA.md`.
+
 ### 2026-12-06 — Fix F5 & Privacy Trade-off Documentation
 - **Changes (`browser-store.js`, `main.js`, `renderer.js`, `PRIVACY.md`, `DECISIONS_NEEDED.md`):**
   - Added opt-in `speculativePreconnect` setting (default `false`) synced to local `perf-net-prediction.flag` for Chromium `NetworkPrediction` plus lightweight post-header `preconnect` (`numSockets: 1` to `i.ytimg.com` and `www.gstatic.com` on YouTube `did-navigate`, after moving initial 9-socket preconnect out of `did-start-navigation` where it raced document TTFB).
