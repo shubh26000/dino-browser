@@ -116,6 +116,7 @@ async function runP0E2E() {
   try {
     const ui = await app.firstWindow();
     await ui.waitForFunction(() => Boolean(window.browser));
+    await ui.waitForSelector('.tab.active');
 
     // Verify Secure DNS & WebRTC settings apply cleanly via IPC
     const updated = await ui.evaluate(() => window.browser.updateSettings({

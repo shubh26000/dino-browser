@@ -60,6 +60,12 @@ Dino Browser performs **no background telemetry, analytics, or crash-report uplo
 
 ---
 
+### Sound processing
+
+Sound processing is off by default and requires the site to be allowed. Supported audio remains in its page renderer. Dino does not request microphone access, record media or send audio over the network. When the Sound interface is visible, the renderer can send 24 coarse frequency levels and a quantized peak to the browser UI. Diagnostics copied by the user contain capabilities and routing status, without site addresses or device names.
+
+The regular profile stores exact allowed or excluded origins and any remembered curves in the existing encrypted browser data. **Clear browsing data** removes all saved audio site rules. Private-window rules live in memory for that window. An unsupported source or a detected silent route restores direct playback.
+
 ## 3. Out of Scope / Not Implemented
 
 - **Tor Windows / Onion Routing:** Explicitly **not implemented** and out of scope; bundling or managing a Tor daemon and circuit isolation is outside Electron's browser runtime. Private Windows do **not** hide your IP address from websites, your ISP, or DoH/search providers.

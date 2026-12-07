@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Dino Audio Lab</title>
+<style>
+  :root { color-scheme: dark; font: 15px system-ui; background: #131623; color: #f0f1fc; }
+  body { margin: 0; }
+  .strip,.toolbar { display: flex; gap: 12px; align-items: center; padding: 8px 16px; height: 32px; }
+  .strip { background: #252843; justify-content: space-between; }
+  .toolbar { background: #1d2136; }
+  .tab,.address { border-radius: 11px; padding: 6px 14px; background: #343853; }
+  .address { flex: 1; }
+  .slot { width: 106px; flex: 0 0 106px; }
+  .capsule { padding: 5px 10px; border: 1px solid #a3aafd; border-radius: 20px; background: #494f82; color: inherit; }
+  .slot[hidden] { display: flex; visibility: hidden; }
+  .glass { display: grid; margin: 8px 14px 0 auto; width: 330px; gap: 12px; padding: 16px; border-radius: 20px;
+    border: 1px solid #727dad; background: linear-gradient(140deg,#3d497bdb,#272b4bed); color: #fff;
+    box-shadow: inset 0 1px #aab3f966,0 8px 18px #07081777; }
+  .glass[hidden] { display: none; }
+  .glass.blur { backdrop-filter: blur(22px) saturate(1.7); background: #343957bb; }
+  .glass.solid { background: #323952; border: 2px solid #bbc9ff; box-shadow: none; }
+  h1,p { margin: 0; } h1 { font-size: 19px; }
+  .bands { letter-spacing: 0.32em; font-size: 25px; color: #c1c8ff; }
+  .label { color: #d6daf3; }
+</style>
+</head>
+<body>
+  <div class="strip"><span class="tab">Audio test tab</span><span class="slot" id="title-slot" hidden><button class="capsule">◖ Sound</button></span><span>─　□　×</span></div>
+  <div class="toolbar"><span>←　→　↻</span><div class="address">Audio lab fixture</div><span class="slot" id="toolbar-slot" hidden><button class="capsule">◖ Sound</button></span><span>☆　⋯</span></div>
+  <div class="glass" hidden id="sound"><h1>Sound</h1><p class="label">Speakers · Flat</p><div class="bands" aria-hidden="true">▁▂▃▅▇▅▃▂▁</div><p>31 Hz　　250 Hz　　 1 kHz　　 16 kHz</p><p class="label">System spatial audio · Unknown</p></div>
+</body>
+</html>

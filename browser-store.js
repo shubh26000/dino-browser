@@ -16,6 +16,7 @@ const {
   sanitizeSiteOverrides,
 } = require('./privacy/policy-store');
 const { isValidHttpsListUrl, validateCustomFilterLines } = require('./privacy/lists-manager');
+const { normalizeSound } = require('./audio/config');
 
 const HISTORY_LIMIT = 1000;
 const BOOKMARK_LIMIT = 500;
@@ -62,6 +63,7 @@ function getNormalizedBookmarkUrl(value) {
 
 function defaultState() {
   return {
+    sound: normalizeSound(),
     history: [],
     bookmarks: [],
     settings: {
@@ -430,6 +432,7 @@ class BrowserStore {
 
   snapshot() {
     return {
+      sound: normalizeSound(this.state.sound),
       history: this.state.history.map((entry) => ({ ...entry })),
       bookmarks: this.state.bookmarks.map((entry) => ({ ...entry })),
       downloads: this.state.downloads.map((entry) => ({ ...entry })),
@@ -1223,6 +1226,7 @@ function parseState(text) {
 
   return {
     history: saved.history.slice(0, HISTORY_LIMIT),
+    sound: normalizeSound(saved.sound),
     bookmarks: saved.bookmarks.slice(0, BOOKMARK_LIMIT).map((entry) => ({
       ...entry,
       folder: sanitizeBookmarkFolder(entry.folder),

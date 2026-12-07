@@ -1,0 +1,808 @@
+{
+  "runtime": {
+    "electron": "45.5.0",
+    "chromium": "156.0.8078.109"
+  },
+  "routes": {
+    "directWav": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": null,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 48,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 310,
+          "poll": true
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.18
+    },
+    "detachedHook": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.007048,
+      "currentTimeAdvances": true,
+      "secondSourceError": "InvalidStateError",
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 121,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 232,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.33
+    },
+    "lateAttachedHook": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.007049,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": false,
+      "events": [
+        {
+          "audible": true,
+          "ms": 212,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 354,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.41
+    },
+    "corsHook": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.007003,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 106,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 232,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.31
+    },
+    "noCorsDirect": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": null,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 121,
+          "poll": true
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.28
+    },
+    "noCorsHook": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [],
+      "consoleMessages": [
+        "MediaElementAudioSource outputs zeroes due to CORS access restrictions for http://127.0.0.1:58586/no-cors.wav"
+      ],
+      "cpuPercent": 0.3
+    },
+    "corsHeaderWithoutAttribute": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [],
+      "consoleMessages": [
+        "MediaElementAudioSource outputs zeroes due to CORS access restrictions for http://127.0.0.1:58586/cors.wav"
+      ],
+      "cpuPercent": 0.3
+    },
+    "sameOriginRedirect": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [],
+      "consoleMessages": [
+        "MediaElementAudioSource outputs zeroes due to CORS access restrictions for http://127.0.0.1:58587/redirect.wav"
+      ],
+      "cpuPercent": 0.29
+    },
+    "sourceSwitchToCrossOrigin": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.007049,
+      "currentTimeAdvances": true,
+      "changedRms": 0,
+      "changedTime": 0.221,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 108,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 448,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [
+        "MediaElementAudioSource outputs zeroes due to CORS access restrictions for http://127.0.0.1:58586/no-cors.wav"
+      ],
+      "cpuPercent": 0.22
+    },
+    "blobHook": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.007048,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 110,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 220,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.34
+    },
+    "mseHook": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.008863,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 731,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 888,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.18
+    },
+    "videoHook": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.008829,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": false,
+      "events": [
+        {
+          "audible": true,
+          "ms": 728,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 900,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.36
+    },
+    "pictureInPicture": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "pip": true,
+      "firstRms": 0.00883,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": false,
+      "events": [
+        {
+          "audible": true,
+          "ms": 735,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 908,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.37
+    },
+    "shadowOpen": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "discoverableByDocumentSelector": false,
+      "firstRms": 0.007049,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": false,
+      "events": [
+        {
+          "audible": true,
+          "ms": 107,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 234,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.6
+    },
+    "shadowClosed": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "discoverableByDocumentSelector": false,
+      "firstRms": 0.007043,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": false,
+      "events": [
+        {
+          "audible": true,
+          "ms": 105,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 231,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.57
+    },
+    "muted": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": null,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [],
+      "consoleMessages": [],
+      "cpuPercent": 0.26
+    },
+    "zeroVolume": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": null,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [],
+      "consoleMessages": [],
+      "cpuPercent": 0.27
+    },
+    "streamDirect": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": null,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 150,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 214,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.23
+    },
+    "streamHook": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 140,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 219,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.28
+    },
+    "ownWebAudio": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": null,
+      "currentTimeAdvances": false,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 104,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 213,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.13
+    },
+    "emeSignals": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "mediaKeysPresent": true,
+      "simulatedEncryptedSignal": true,
+      "firstRms": null,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 137,
+          "poll": true
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.3
+    },
+    "eqCpu": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": null,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 101,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 1273,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.12
+    },
+    "eqAnalyserCpu": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.005758,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 114,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 1267,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.12
+    },
+    "eqHrtfCpu": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.005755,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 110,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 1290,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.74
+    },
+    "balancedLatency": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.007045,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 10,
+      "outputLatencyMs": 40,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 114,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 239,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.27
+    },
+    "playbackLatency": {
+      "initialContext": "running",
+      "enteredWithActivation": true,
+      "firstRms": 0.007048,
+      "currentTimeAdvances": true,
+      "contextState": "running",
+      "sampleRate": 48000,
+      "baseLatencyMs": 20,
+      "outputLatencyMs": 48,
+      "detached": true,
+      "events": [
+        {
+          "audible": true,
+          "ms": 122,
+          "poll": true
+        },
+        {
+          "audible": false,
+          "ms": 232,
+          "poll": false
+        }
+      ],
+      "consoleMessages": [],
+      "cpuPercent": 0.28
+    }
+  },
+  "autoplayWithoutActivation": {
+    "initial": "suspended",
+    "attempted": "suspended",
+    "activeAtCall": false
+  },
+  "startup": {
+    "mainWorldBeforeAuthor": true,
+    "isolatedMarkerVisible": false,
+    "hasNode": false,
+    "detachedSeenByMain": true
+  },
+  "capabilities": {
+    "destinationChannels": 2,
+    "destinationMaxChannels": 2,
+    "sampleRate": 48000,
+    "codecs": {
+      "eac3": {
+        "mse": false,
+        "decoding": false,
+        "decodingSpatial": false
+      },
+      "ac3": {
+        "mse": false,
+        "decoding": false,
+        "decodingSpatial": false
+      },
+      "aac": {
+        "mse": true,
+        "decoding": true,
+        "decodingSpatial": true
+      },
+      "opus": {
+        "mse": true,
+        "decoding": true,
+        "decodingSpatial": true
+      }
+    },
+    "deviceChangeEventSurface": true,
+    "nativeHls": "maybe",
+    "systemSpatial": "unknown"
+  },
+  "parallelCapture": {
+    "sameOrigin": {
+      "unmuted": 0,
+      "muted": 0,
+      "unmutedAgain": 0,
+      "mediaAdvanced": false,
+      "trackMuted": false
+    },
+    "crossOriginWithoutCors": {
+      "error": "SecurityError",
+      "message": "Failed to execute 'captureStream' on 'HTMLMediaElement': Cannot capture from element with cross-origin data"
+    }
+  },
+  "reversibleSwitch": {
+    "before": 0.014085,
+    "during": 0.014085,
+    "restoredAt": {
+      "event": "emptied",
+      "delayMs": 1
+    },
+    "processedGainAfter": 0,
+    "directMutedAfter": false,
+    "directPlaybackAdvanced": true
+  },
+  "manyMutedElements": {
+    "created": 32,
+    "playing": 32,
+    "connected": 32,
+    "hooked": 0
+  },
+  "frames": {
+    "sameOrigin": {
+      "child": {
+        "baseLatencyMs": 10,
+        "contextState": "running",
+        "currentTimeAdvances": true,
+        "detached": true,
+        "enteredWithActivation": true,
+        "firstRms": 0.007045,
+        "initialContext": "running",
+        "outputLatencyMs": 40,
+        "sampleRate": 48000
+      },
+      "audit": {
+        "detachedSeenByMain": false,
+        "hasNode": false,
+        "isolatedMarkerVisible": false,
+        "mainWorldBeforeAuthor": false
+      }
+    },
+    "crossOrigin": {
+      "child": {
+        "baseLatencyMs": 10,
+        "contextState": "running",
+        "currentTimeAdvances": true,
+        "detached": true,
+        "enteredWithActivation": true,
+        "firstRms": 0.007048,
+        "initialContext": "running",
+        "outputLatencyMs": 40,
+        "sampleRate": 48000
+      },
+      "audit": {
+        "detachedSeenByMain": false,
+        "hasNode": false,
+        "isolatedMarkerVisible": false,
+        "mainWorldBeforeAuthor": false
+      }
+    }
+  },
+  "preloadFrames": {
+    "mainFrame": 64,
+    "childFrame": 0
+  },
+  "fileRoute": {
+    "initialContext": "running",
+    "enteredWithActivation": true,
+    "firstRms": 0.007048,
+    "currentTimeAdvances": true,
+    "contextState": "running",
+    "sampleRate": 48000,
+    "baseLatencyMs": 10,
+    "outputLatencyMs": 40,
+    "detached": true,
+    "events": [
+      {
+        "audible": true,
+        "ms": 102,
+        "poll": true
+      },
+      {
+        "audible": false,
+        "ms": 226,
+        "poll": false
+      }
+    ],
+    "consoleMessages": [],
+    "cpuPercent": 0.28
+  },
+  "chrome": {
+    "addressWidth": [
+      814.1875,
+      814.1875,
+      814.1875
+    ],
+    "frameTimes": [
+      {
+        "material": "glass",
+        "medianMs": 16.7,
+        "p95Ms": 16.8,
+        "maxMs": 33.2
+      },
+      {
+        "material": "glass blur",
+        "medianMs": 16.7,
+        "p95Ms": 16.7,
+        "maxMs": 16.8
+      },
+      {
+        "material": "glass solid",
+        "medianMs": 16.6,
+        "p95Ms": 16.8,
+        "maxMs": 16.8
+      }
+    ],
+    "panelBottom": 304,
+    "webViewTop": 310
+  },
+  "publicPages": {
+    "MDN audio example": {
+      "media": 0,
+      "initialPlaying": false,
+      "emeApi": true,
+      "hlsLibraryCapable": null
+    },
+    "MDN audio player": {
+      "media": 0,
+      "initialPlaying": false,
+      "emeApi": true,
+      "hlsLibraryCapable": null
+    },
+    "MDN public audio sample": {
+      "error": "electronApplication.evaluate: Error: ERR_FAILED (-2) loading 'https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3'"
+    },
+    "YouTube public clip": {
+      "media": 1,
+      "initialPlaying": false,
+      "emeApi": true,
+      "hlsLibraryCapable": null
+    },
+    "hls.js demo": {
+      "media": 1,
+      "initialPlaying": false,
+      "emeApi": true,
+      "hlsLibraryCapable": true
+    },
+    "Shaka DRM demo": {
+      "media": 0,
+      "initialPlaying": false,
+      "emeApi": true,
+      "hlsLibraryCapable": null
+    }
+  }
+}

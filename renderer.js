@@ -2179,6 +2179,9 @@ function renderSettingsPage() {
   buttonSetting('Start page', 'Choose wallpaper, shortcuts, and local widgets.', 'Open start page', () => run(window.browser.openInternal('home')));
   addUnavailableSetting('Tab strip and toolbar buttons', 'Vertical tabs and button visibility are not implemented yet.');
 
+  const soundSettings = section('sound', 'Sound', 'Equalizer, playback, and output preferences.');
+  window.DinoSoundUi?.mountSettings(soundSettings);
+
   section('privacy', 'Privacy and security', 'Control local data and Shields.');
   buttonSetting('Shields', 'Manage request blocking, exceptions, and local counters.', 'Open Shields settings', () => run(window.browser.openInternal('shields')));
   addSetting('Website data', 'Website cookies and storage are temporary for this browser session unless extensions are enabled. Passwords are not saved.');

@@ -32,6 +32,7 @@ function createPrivateWindowController(deps) {
     malwareGuard,
     getPrimaryLocale,
     registerPrivacyPreload,
+    soundManager,
     configurePermissionPolicy,
     handleShortcut,
     showBrowserMenu,
@@ -126,6 +127,7 @@ function createPrivateWindowController(deps) {
       fullscreenChromeVisible,
       isPrivate: true,
     });
+    soundManager.refresh(win);
   }
 
   function sendError(message) {
@@ -219,7 +221,7 @@ function createPrivateWindowController(deps) {
     getNavigationService: () => navigationService,
     getToolbarHeight: () => getToolbarHeight(win, fullscreenChromeVisible, findBarOpen),
     getSettings: () => store?.state?.settings || {},
-    isUiBlocked: () => Boolean(findBarOpen),
+    isUiBlocked: () => Boolean(findBarOpen || soundManager.panelOpen(win)),
     snapshotStore,
     overlayManager: gestureOverlayManager,
   });
@@ -308,6 +310,7 @@ function createPrivateWindowController(deps) {
     }
     view.setBackgroundColor(getWindowBackgroundColor());
     tabsByWebContentsId.set(contents.id, tab);
+    soundManager.attach(contents, win, () => activeTabId === tab.id, () => tab.view === view, true);
     contents.on('before-input-event', (event, input) => handleShortcut(event, input, contents, controller));
     contents.on('context-menu', (_e, params) => showPageContextMenu(contents, params));
     contents.setWindowOpenHandler(({ url }) => {
@@ -594,6 +597,7 @@ function createPrivateWindowController(deps) {
     navigateActiveTab,
     sendState,
     sendError,
+    updateSoundBounds: updateViewBounds,
     setFullscreenChromeVisible(visible) {
       fullscreenChromeVisible = Boolean(visible);
       updateViewBounds();

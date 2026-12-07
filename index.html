@@ -11,6 +11,7 @@
     <link rel="icon" type="image/png" href="assets/browser-icon.png">
     <link rel="stylesheet" href="tokens.css">
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="audio/sound.css">
   </head>
   <body>
     <header class="browser-chrome">
@@ -37,6 +38,7 @@
             aria-label="Search or enter an address"
           >
         </div>
+        <div class="sound-slot"><button id="sound-capsule" class="icon-button sound-capsule" type="button" aria-label="Sound" aria-expanded="false" aria-controls="sound-dock" disabled><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg><span>Sound</span><span class="sound-mini" aria-hidden="true"></span></button></div>
         <button id="bookmark" class="icon-button bookmark-button" type="button" aria-label="Bookmark this page" aria-haspopup="dialog" aria-expanded="false" title="Bookmark this page"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg></button>
         <button id="shields-button" class="icon-button shields-button" type="button" aria-label="Shields" aria-haspopup="menu" aria-expanded="false" title="Shields"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.5 8.4-8 10-4.5-1.6-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg><span id="shields-count" class="shields-count" hidden>0</span></button>
         <button id="extensions-button" class="icon-button" type="button" aria-label="Extensions" aria-haspopup="menu" aria-expanded="false" title="Extensions"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5A2.5 2.5 0 1 1 14 4.5V7h4a1 1 0 0 1 1 1v4h-2.5a2.5 2.5 0 1 0 0 5H19v3a1 1 0 0 1-1 1h-4v-2.5a2.5 2.5 0 1 0-5 0V21H6a1 1 0 0 1-1-1v-4H2.5a2.5 2.5 0 1 1 0-5H5V8a1 1 0 0 1 1-1h3V4.5Z"/></svg></button>
@@ -52,12 +54,15 @@
         <button id="find-next" class="secondary-button" type="button" aria-label="Next match" title="Next match">↓</button>
         <button id="find-close" class="secondary-button" type="button" aria-label="Close find bar" title="Close">×</button>
       </div>
+      <section id="sound-dock" class="sound-dock" aria-label="Sound controls" hidden></section>
     </header>
     <main id="internal-page" class="internal-page" hidden></main>
     <div id="gesture-stage" class="gesture-stage" aria-hidden="true" hidden></div>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     <script src="navigation-gestures/gesture-physics.js"></script>
     <script src="gesture-stage.js"></script>
+    <script src="audio/dsp.js"></script>
+    <script src="audio/sound-ui.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

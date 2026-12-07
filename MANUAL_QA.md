@@ -105,6 +105,11 @@ pass. Note: `npm start` inside a restricted Windows sandbox exits with
 - [ ] Run `node test/privacy/perf-benchmark.js` and record cold parse, warm cache deserialize, and match latency.
 - [ ] Review Electron sandbox, context isolation, CSP, safe navigation allowlists, isolated `cosmetic-preload.js`, `shields-panel` IPC checks, and DPAPI storage after each code change.
 
+## Sound
+
+- Follow the [Sound hardware checklist](docs/audio/MANUAL_QA.md) for speaker, headphone, Bluetooth and protected-stream checks.
+- Run `npm run test:audio-offline` and `node test/audio/sound-e2e.js` for generated-signal and browser regressions.
+
 ## Current Electron gaps
 
 Tor network windows (explicitly out of scope in Electron), cloud Safe Browsing APIs, native Chrome per-site permission grant prompts (permissions stay denied quietly except page fullscreen), tab groups, vertical tabs, extension action popups, cross-window tab movement, and browser sync are not implemented. The extension manager is limited to unpacked local folders and Electron's supported extension APIs.

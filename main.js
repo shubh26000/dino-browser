@@ -33,6 +33,8 @@ const { NavigationService, createNavState } = require('./navigation-gestures/nav
 const { SnapshotStore } = require('./navigation-gestures/snapshot-store');
 const { GestureController } = require('./navigation-gestures/gesture-controller');
 const { createGestureOverlayManager } = require('./navigation-gestures/gesture-overlay');
+const { createSoundManager } = require('./audio/manager');
+const { normalizeSound } = require('./audio/config');
 const { deriveOriginSeed } = require('./privacy/farbling');
 const { isYouTubeHostOrUrl } = require('./privacy/youtube-shields');
 const { attachSessionPipeline } = require('./privacy/request-pipeline');
@@ -137,6 +139,15 @@ let privacyListsManager = null;
 let privacyMalwareGuard = null;
 let privacyBreakageReporter = null;
 const privateWindowControllers = new Map();
+const soundDockHeights = new WeakMap();
+const soundManager = createSoundManager({
+  getStore: () => store,
+  save: () => persistAndSendLibrary({ errorMessage: 'Sound settings could not be saved.' }),
+  getWindowForUi: (event) => {
+    const priv = assertTrustedUiSender(event);
+    return { win: priv?.win || browserWindow, privateWindow: Boolean(priv) };
+  },
+});
 const SESSION_FARBLE_SECRET = randomBytes(32);
 const bypassedMalwareHosts = new Set();
 const registeredPreloadSessions = new WeakSet();
@@ -232,7 +243,7 @@ function getToolbarHeight() {
   const compact = store?.state.settings.density === 'compact';
   const hasBookmarks = (store?.state.bookmarks || []).some((entry) => (entry.folder || 'bar') === 'bar');
   const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false && hasBookmarks;
-  return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (findBarOpen ? 42 : 0);
+  return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (findBarOpen ? 42 : 0) + (soundDockHeights.get(browserWindow) || 0);
 }
 
 function setFullscreenChromeVisible(visible) {
@@ -517,6 +528,11 @@ function registerPrivacyPreload(targetSession) {
         id: 'dino-gesture-preload',
         type: 'frame',
         filePath: path.join(__dirname, 'privacy', 'gesture-preload.js'),
+      });
+      targetSession.registerPreloadScript({
+        id: 'dino-sound-preload',
+        type: 'frame',
+        filePath: path.join(__dirname, 'audio', 'dsp.js'),
       });
     } catch (error) {
       console.error('Unable to register privacy preload script:', error);
@@ -925,6 +941,7 @@ const gestureController = new GestureController({
   getSettings: () => store?.state?.settings || {},
   isUiBlocked: () => Boolean(
     findBarOpen
+    || soundManager.panelOpen(browserWindow)
     || (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible())
     || (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible())
   ),
@@ -959,6 +976,7 @@ function sendState() {
   if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
     syncShieldsPanelData();
   }
+  soundManager.refresh(browserWindow);
 }
 
 function toastAppearance() {
@@ -1325,6 +1343,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
   applyWebRtcPolicy(contents, initialTargetUrl);
   view.setBackgroundColor(getWindowBackgroundColor());
   tabsByWebContentsId.set(contents.id, tab);
+  soundManager.attach(contents, browserWindow, () => activeTabId === tab.id, () => tab.view === view);
   contents.on('before-input-event', (event, input) => handleShortcut(event, input, contents));
   contents.setZoomMode('isolated');
   contents.on('did-finish-load', () => {
@@ -2600,6 +2619,7 @@ function openPrivateWindow() {
     privacyListsManager,
     getPrimaryLocale,
     registerPrivacyPreload,
+    soundManager,
     configurePermissionPolicy,
     handleShortcut,
     showBrowserMenu: showBrowserToolbarMenu,
@@ -2610,7 +2630,7 @@ function openPrivateWindow() {
       const compact = store?.state.settings.density === 'compact';
       const hasBookmarks = (store?.state.bookmarks || []).some((entry) => (entry.folder || 'bar') === 'bar');
       const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false && hasBookmarks;
-      return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (fbOpen ? 42 : 0);
+      return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (fbOpen ? 42 : 0) + (soundDockHeights.get(_win) || 0);
     },
     getWindowBackgroundColor,
     onPipelineError: () => { pipelineErrorCount += 1; },
@@ -2619,6 +2639,19 @@ function openPrivateWindow() {
 }
 
 function handleShortcut(event, input, sourceContents, controller = null) {
+  if (input.type === 'keyDown' && !input.isAutoRepeat && input.alt && input.shift && !input.control && !input.meta
+    && input.code === (store?.state.sound?.shortcut ?? 'KeyS')) {
+    const win = controller?.win || browserWindow;
+    if (win && !win.isDestroyed()) {
+      event.preventDefault();
+      if (win.isFullScreen()) {
+        if (controller) controller.setFullscreenChromeVisible(true);
+        else setFullscreenChromeVisible(true);
+      }
+      win.webContents.send('browser:sound-open');
+    }
+    return;
+  }
   const shortcut = resolveBrowserShortcut(input);
   if (!shortcut) return;
   if (controller) {
@@ -3537,6 +3570,8 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
 ipcMain.handle('browser:reset-settings', async (event) => {
   assertTrustedUiSender(event);
   store.resetSettings();
+  store.state.sound = normalizeSound();
+  soundManager.clearSites();
   privacyFilterEngine?.updateFromSettings(store.state.settings);
   privacyMalwareGuard?.reload(store.state.settings);
   applyDnsSettings();
@@ -3693,6 +3728,7 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
   if (!Object.values(selected).some(Boolean)) throw new TypeError('Select at least one type of browsing data to clear.');
   gestureController.clearPreviews();
   for (const controller of privateWindowControllers.values()) controller.gestureController.clearPreviews();
+  soundManager.clearSites();
   if (selected.history) {
     const durations = { hour: 60 * 60 * 1000, day: 24 * 60 * 60 * 1000, week: 7 * 24 * 60 * 60 * 1000, month: 30 * 24 * 60 * 60 * 1000 };
     if (timeRange === 'all') {
@@ -3722,6 +3758,19 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
   }
   sendLibrary();
   return true;
+});
+ipcMain.handle('browser:sound-panel', (event, state) => {
+  const priv = assertTrustedUiSender(event);
+  if (!state || typeof state.open !== 'boolean' || typeof state.hold !== 'boolean') throw new TypeError('Invalid sound panel state.');
+  const win = priv?.win || browserWindow;
+  const height = state.open ? Math.min(344, Math.max(106, Math.floor(win.getContentBounds().height * 0.48))) : 0;
+  if (soundDockHeights.get(win) !== height) {
+    soundDockHeights.set(win, height);
+    if (priv) priv.updateSoundBounds();
+    else updateViewBounds();
+  }
+  soundManager.panel(win, state.open, state.hold);
+  return height;
 });
 ipcMain.handle('browser:minimize', (event) => {
   const priv = assertTrustedUiSender(event);

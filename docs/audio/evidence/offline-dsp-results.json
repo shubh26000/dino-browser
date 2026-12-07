@@ -1,0 +1,25 @@
+{
+  "profiles": 18,
+  "measurements": 180,
+  "maxGainErrorDb": 0.14400578213038584,
+  "worstFrequency": 31,
+  "hotPeak": 0.8544044494628906,
+  "bypassMaxSampleError": 0,
+  "smoothedChangeMaxSampleStep": 0.0033327341079711914,
+  "stereoWidthBalanced": true,
+  "crossfeedRightChannel": 0.007274661586903215,
+  "stereoOffRightChannel": 0,
+  "surroundPass": [
+    {
+      "channels": 6,
+      "minSignal": 0.024999616636487376,
+      "maxLeakage": 1.180971626805175e-8
+    },
+    {
+      "channels": 8,
+      "minSignal": 0.024999616636487376,
+      "maxLeakage": 1.6623441607988905e-8
+    }
+  ],
+  "digitalDelayMs": 6
+}

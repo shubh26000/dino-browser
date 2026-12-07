@@ -195,6 +195,7 @@ async function runP1E2E() {
   try {
     const ui = await app.firstWindow();
     await ui.waitForFunction(() => Boolean(window.browser));
+    await ui.waitForSelector('.tab.active');
 
     // Configure P1 settings
     await ui.evaluate(() => window.browser.updateSettings({

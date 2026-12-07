@@ -31,6 +31,9 @@ jobs:
       - name: Run unit and fuzz tests
         run: npm test
 
+      - name: Render and check offline audio DSP
+        run: npm run test:audio-offline
+
       - name: Run theme contrast checks
         run: npm run check:theme-contrast
 
@@ -46,4 +49,5 @@ jobs:
           node test/privacy/ui-ux-e2e.js
           node test/gestures/navigation-e2e.js
           node test/gestures/gesture-e2e.js
+          node test/audio/sound-e2e.js
           node test/privacy/perf-benchmark.js

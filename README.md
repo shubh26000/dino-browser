@@ -61,6 +61,12 @@ Open **Settings → Appearance → Set up gestures** and try two swipes in each 
 
 **Horizontal mouse wheel** is a separate option, off by default. Dedicated mouse Back and Forward buttons and Alt+Left/Right always use the same browser history. Drivers report scroll units or navigation commands. Multiple wheel events from a mouse can resemble a touchpad swipe.
 
+### Sound
+
+The Sound toolbar button appears when a tab plays audio. You can also open **Settings → Sound** or press **Alt+Shift+S**. Choose **Enable EQ**, then **Use EQ on this site**. Use the 10-band curve, presets, Speakers and Headphones profiles, or **Hold to compare**. Choose **Remember curve for this site** to edit a separate curve and output profile for that origin. Site exclusions and remembered curves are encrypted and cleared by **Clear browsing data**.
+
+Eligible media uses a reversible audio route. Protected streams, calls, unsupported frames and page-owned Web Audio keep their original playback. Stereo width and headphone crossfeed use software processing. Virtual surround and output layouts depend on verified capabilities. The browser links to Windows Sound settings for system spatial audio.
+
 ## Privacy at a glance
 
 - **Encrypted browser library:** History, bookmarks, settings, extension metadata, and start-page preferences use Windows DPAPI encryption. The app is designed to fail closed if encryption is unavailable.
@@ -100,6 +106,10 @@ Dino Browser checks GitHub Releases 15 seconds after startup and every hour whil
 ## Patch history
 
 Patches 8–10 are source updates on GitHub. For Windows installers and in-app updates, see the versioned releases below.
+
+### Patch 9 — Sound equalizer
+
+Added an opt-in, per-site 10-band equalizer with presets, speaker and headphone profiles, and a hold-to-compare control. Eligible playback recovers after audio output changes and preserves decoded surround channels. See the [Sound architecture notes](docs/audio/ARCHITECTURE.md) for compatibility and routing details.
 
 ### Patch 8 — Windows navigation gestures
 
