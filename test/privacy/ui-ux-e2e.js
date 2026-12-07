@@ -30,6 +30,16 @@ async function waitForPage(app, needle, timeoutMs = 8000) {
   throw new Error(`Timed out waiting for ${parts.join(' & ')}`);
 }
 
+async function waitForChromeColor(ui, color) {
+  try {
+    await ui.waitForFunction((expected) =>
+      window.getComputedStyle(document.querySelector('.toolbar')).backgroundColor === expected, color, { timeout: 5000 });
+  } catch (error) {
+    const actual = await ui.locator('.toolbar').evaluate((toolbar) => window.getComputedStyle(toolbar).backgroundColor);
+    throw new Error(`Expected toolbar to settle at ${color}, got ${actual}`, { cause: error });
+  }
+}
+
 async function runUiUxE2E() {
   const cert = generateSelfSignedCert('darksite.example');
   let httpsPort = 0;
@@ -57,14 +67,25 @@ async function runUiUxE2E() {
       res.end(png);
       return;
     }
-    if (pathname === '/light') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(`<!doctype html><html><head>
+    if (pathname === '/light' || pathname === '/slow-light') {
+      const sendLightPage = () => {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<!doctype html><html><head>
         <title>Light Search</title>
         <meta name="theme-color" content="#ffffff">
         <link rel="shortcut icon" href="/broken.ico">
         <link rel="icon" type="image/png" href="/favicon.png">
       </head><body><h1>Light Site</h1></body></html>`);
+      };
+      if (pathname === '/slow-light') setTimeout(sendLightPage, 550);
+      else sendLightPage();
+      return;
+    }
+    if (pathname === '/painted' || pathname === '/unpainted') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(pathname === '/painted'
+        ? '<!doctype html><body style="background: #527c56"><h1>CSS-painted page</h1>'
+        : '<!doctype html><h1>Unpainted page</h1>');
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -112,6 +133,31 @@ async function runUiUxE2E() {
     assert.equal(statsLayout.cardCount, 1);
     assert.deepEqual(statsLayout.labels, ['Trackers & ads blocked', 'Bandwidth saved (est.)', 'Time saved (est.)']);
     assert.equal(statsLayout.hasWeekChart, true);
+    const home = ui.locator('#start-page');
+    await home.getByRole('searchbox', { name: 'Search the web or enter an address' }).waitFor();
+    await home.getByRole('button', { name: 'Search', exact: true }).waitFor();
+    assert.equal(await home.getByRole('combobox', { name: /search engine/i, includeHidden: true }).count(), 0);
+    await home.getByRole('search', { name: 'Google search' }).locator('img[src="assets/google-g.png"]').waitFor();
+    await home.getByRole('button', { name: 'Wallpapers', exact: true }).click();
+    const gallery = home.getByRole('dialog', { name: 'Customize start page' });
+    const lake = gallery.getByRole('button', { name: 'Alpine Lake', exact: true });
+    await lake.click();
+    await ui.waitForFunction(() => document.querySelector('[data-start-wallpaper="alpine-lake"]')?.getAttribute('aria-pressed') === 'true'
+      && document.querySelector('.start-wallpaper.is-loaded')?.getAttribute('src') === 'assets/wallpapers/alpine-lake.jpg');
+    await gallery.getByRole('button', { name: 'Done', exact: true }).click();
+    await ui.evaluate(() => window.browser.openInternal('settings'));
+    const engine = ui.locator('[data-setting-key="searchEngine"]');
+    await engine.selectOption('bing');
+    await ui.waitForFunction(async () => (await window.browser.getLibrary()).settings.searchEngine === 'bing');
+    await ui.evaluate(() => window.browser.openInternal('home'));
+    await home.getByRole('search', { name: 'Web search' }).waitFor();
+    assert.equal(await home.locator('img[src="assets/google-g.png"]').count(), 0);
+    assert.equal(await home.getAttribute('data-wallpaper'), 'alpine-lake');
+    await ui.evaluate(() => window.browser.openInternal('settings'));
+    await engine.selectOption('google');
+    await ui.waitForFunction(async () => (await window.browser.getLibrary()).settings.searchEngine === 'google');
+    await ui.evaluate(() => window.browser.openInternal('home'));
+    await home.getByRole('button', { name: 'Search', exact: true }).waitFor();
 
     // 3. Open + new tab -> verify + stays after last tab even when first tab is active -> trigger hover card (>500ms) -> close it -> verify address bar is HTCLIENT
     await ui.click('#new-tab');
@@ -197,17 +243,10 @@ foreach ($p in $pts) {
     await ui.keyboard.type(`https://darksite.example:${httpsPort}/dark`);
     await ui.keyboard.press('Enter');
     await waitForPage(app, ['darksite.example', '/dark']);
-    await sleep(400);
+    await waitForChromeColor(ui, 'rgb(22, 27, 38)');
 
     // 4. Site-reactive immersive chrome (dark site -> + -> close -> still reactive & #address focus transfers from WebContentsView)
-    const darkThemeState = await ui.evaluate(() => ({
-      reactive: document.body.classList.contains('site-reactive'),
-      bg: document.body.style.getPropertyValue('--site-bg'),
-      fg: document.body.style.getPropertyValue('--site-fg'),
-    }));
-    assert.equal(darkThemeState.reactive, true, 'Toolbar must adapt to site theme-color');
-    assert.equal(darkThemeState.bg, 'rgb(22 27 38)');
-    assert.equal(darkThemeState.fg, '#f3f6fc');
+    assert.equal(await ui.locator('body').evaluate((body) => body.classList.contains('site-reactive')), true);
 
     // Re-test + tab open & close while a WebContentsView web tab is underneath!
     await ui.click('#new-tab');
@@ -222,29 +261,67 @@ foreach ($p in $pts) {
         focusedContents: webContents.getFocusedWebContents()?.getURL(), windows: BrowserWindow.getAllWindows().map((entry) => entry.webContents.getURL()) };
     });
     assert.equal(chromeFocus.focused, true, `Clicking the address bar after closing a tab must transfer focus to browser chrome: ${JSON.stringify(chromeFocus)}`);
-    await ui.keyboard.press('Control+a');
-    await ui.keyboard.type(`https://lightsite.example:${httpsPort}/light`);
-    await ui.keyboard.press('Enter');
-    await waitForPage(app, ['lightsite.example', '/light']);
-    await sleep(300);
-
-    const lightThemeState = await ui.evaluate(() => {
-      const activeTitle = document.querySelector('.tab.active .tab-title');
-      const inactiveTitle = document.querySelector('.tab:not(.active) .tab-title');
-      return {
-        reactive: document.body.classList.contains('site-reactive'),
-        bg: document.body.style.getPropertyValue('--site-bg'),
-        fg: document.body.style.getPropertyValue('--site-fg'),
-        activeTitleColor: activeTitle ? window.getComputedStyle(activeTitle).color : null,
-        inactiveTitleColor: inactiveTitle ? window.getComputedStyle(inactiveTitle).color : null,
-        hasTabFavicon: Boolean(document.querySelector('.tab.active img.tab-favicon')),
-      };
+    await waitForChromeColor(ui, 'rgb(22, 27, 38)');
+    await ui.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      function rgb(color) {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      }
+      const trace = { frames: [], running: true };
+      window.chromeColorTrace = trace;
+      function sample() {
+        if (!trace.running) return;
+        const css = (selector) => window.getComputedStyle(document.querySelector(selector));
+        const colors = {
+          toolbar: css('.toolbar').backgroundColor,
+          strip: css('.tab-strip').backgroundColor,
+          address: css('.address-wrap').backgroundColor,
+          title: css('.tab.active .tab-title').color,
+          activeTab: css('.tab.active').backgroundColor,
+          bookmarks: css('.bookmarks-bar').backgroundColor,
+        };
+        trace.frames.push(Object.fromEntries(Object.entries(colors).map(([key, color]) => [key, rgb(color)])));
+        requestAnimationFrame(sample);
+      }
+      sample();
     });
-    assert.equal(lightThemeState.reactive, true);
-    assert.equal(lightThemeState.bg, 'rgb(255 255 255)');
-    assert.equal(lightThemeState.fg, '#121622');
-    assert.equal(lightThemeState.activeTitleColor, 'rgb(18, 22, 34)', 'Active tab text must turn dark on white site-reactive tabs');
-    assert.equal(lightThemeState.hasTabFavicon, true, 'Active tab must render fetched site favicon');
+    await ui.keyboard.press('Control+a');
+    await ui.keyboard.type(`https://lightsite.example:${httpsPort}/slow-light`);
+    await ui.keyboard.press('Enter');
+    await ui.waitForSelector('#reload[aria-label="Stop loading"]');
+    await sleep(230);
+    assert.equal(await ui.locator('.toolbar').evaluate((toolbar) => window.getComputedStyle(toolbar).backgroundColor),
+      'rgb(22, 27, 38)', 'A loading page must retain the previous palette');
+    await waitForPage(app, ['lightsite.example', '/slow-light']);
+    await waitForChromeColor(ui, 'rgb(255, 255, 255)');
+    await ui.locator('.tab.active img.tab-favicon').waitFor();
+    const frames = await ui.evaluate(() => {
+      window.chromeColorTrace.running = false;
+      return window.chromeColorTrace.frames;
+    });
+    const intermediate = frames.filter(({ toolbar: [red] }) => red > 32 && red < 245);
+    assert.ok(new Set(intermediate.map(({ toolbar: [red] }) => red)).size >= 4, 'Chrome must animate through distinct intermediate colors');
+    const drift = frames.find(({ toolbar, activeTab, bookmarks }) =>
+      toolbar.some((channel, index) => Math.abs(channel - activeTab[index]) > 2 || Math.abs(channel - bookmarks[index]) > 2));
+    assert.equal(drift, undefined, 'The toolbar, bookmarks and active tab must stay in sync');
+    const dip = frames.findIndex(({ toolbar: [red] }, index) => index > 0 && red < frames[index - 1].toolbar[0] - 1);
+    assert.equal(dip, -1, `Adaptive chrome must not flash the base palette: ${JSON.stringify(frames.slice(Math.max(0, dip - 1), dip + 2))}`);
+    assert.ok(intermediate.some(({ strip: [strip], address: [address] }) =>
+      strip > 24 && strip < 230 && address > 62 && address < 222), 'Tab strip and address backgrounds must blend too');
+    assert.deepEqual(frames.at(-1).title, [0, 0, 0], 'Active tab text must turn dark on white');
+    const luminance = (rgb) => rgb.map((channel) => {
+      const value = channel / 255;
+      return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+    }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+    assert.ok(intermediate.every(({ toolbar, title }) => {
+      const [dark, light] = [luminance(toolbar), luminance(title)].sort((a, b) => a - b);
+      return (light + .05) / (dark + .05) >= 4.45;
+    }), 'Tab titles must stay readable during the transition');
 
     // 4b. Chrome-style Bookmark Popover ("Bookmark added" -> Name, Folder type, Done, favicon on bar, Edit/Other bookmarks, Remove)
     await ui.click('#bookmark');
@@ -459,7 +536,40 @@ foreach ($p in $pts) {
     await sleep(600);
     assert.ok((await ui.inputValue('#address')).includes('/light'), 'Two-finger swipe left (deltaX > 0) must navigate Forward');
 
-    // 7. Closing the only remaining tab must close the browser window
+    // 7. CSS-sampled sites, ordinary-theme fallback and reduced motion.
+    const baseChromeColor = await ui.locator('.browser-chrome').evaluate((chrome) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--bg-toolbar)';
+      chrome.append(probe);
+      const color = window.getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    await ui.evaluate((u) => window.browser.navigate(u), `https://lightsite.example:${httpsPort}/painted`);
+    await waitForPage(app, ['lightsite.example', '/painted']);
+    await waitForChromeColor(ui, 'rgb(82, 124, 86)');
+    await ui.evaluate((u) => window.browser.navigate(u), `https://lightsite.example:${httpsPort}/unpainted`);
+    await waitForPage(app, ['lightsite.example', '/unpainted']);
+    await waitForChromeColor(ui, baseChromeColor);
+
+    const plainTabId = await ui.locator('.tab.active').getAttribute('data-tab-id');
+    await ui.evaluate((u) => window.browser.newTab(u), `https://darksite.example:${httpsPort}/dark`);
+    await waitForPage(app, ['darksite.example', '/dark']);
+    await waitForChromeColor(ui, 'rgb(22, 27, 38)');
+    await ui.evaluate((id) => window.browser.switchTab(id), plainTabId);
+    await ui.waitForFunction(() => document.querySelector('.browser-chrome').getAnimations()
+      .some(({ transitionProperty }) => transitionProperty === '--chrome-paint'));
+    await waitForChromeColor(ui, baseChromeColor);
+
+    await ui.emulateMedia({ reducedMotion: 'reduce' });
+    await ui.waitForSelector('body.reduce-motion');
+    await ui.evaluate((u) => window.browser.navigate(u), `https://darksite.example:${httpsPort}/dark`);
+    await waitForPage(app, ['darksite.example', '/dark']);
+    await waitForChromeColor(ui, 'rgb(22, 27, 38)');
+    assert.equal(await ui.locator('.browser-chrome').evaluate((chrome) =>
+      chrome.getAnimations().some(({ transitionProperty }) => transitionProperty === '--chrome-paint')), false);
+
+    // 8. Closing the only remaining tab must close the browser window
     while ((await ui.locator('.tab').count()) > 1) {
       await ui.click('.tab.active .tab-close');
       await sleep(150);

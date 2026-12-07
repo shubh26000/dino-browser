@@ -17,6 +17,7 @@ const {
 } = require('./privacy/policy-store');
 const { isValidHttpsListUrl, validateCustomFilterLines } = require('./privacy/lists-manager');
 const { normalizeSound } = require('./audio/config');
+const { photos, colors, defaultId: DEFAULT_START_WALLPAPER } = require('./assets/wallpapers/catalog');
 
 const HISTORY_LIMIT = 1000;
 const BOOKMARK_LIMIT = 500;
@@ -24,7 +25,7 @@ const DOWNLOAD_LIMIT = 200;
 const ENCRYPTED_FILE_HEADER = 'ChromiumBrowserEncrypted:v1\n';
 const SEARCH_ENGINES = new Set(['google', 'bing', 'duckduckgo']);
 const THEMES = new Set(['system', 'light', 'dark', 'daylight', 'night', 'aurora', 'ember', 'green', 'high-contrast']);
-const START_PAGE_WALLPAPERS = new Set(['aurora', 'sunset', 'forest', 'ocean', 'dune', 'time', 'custom']);
+const START_PAGE_WALLPAPERS = new Set([...photos, ...colors].map(({ id }) => id).concat('custom'));
 const START_PAGE_WIDGETS = new Set(['quote', 'bookmarks', 'recent', 'todo', 'notes']);
 const BOOKMARK_FOLDERS = new Set(['bar', 'other', 'reading', 'quick']);
 const BOOKMARK_FAVICON_MAX_LEN = 65536;
@@ -142,7 +143,7 @@ function defaultState() {
     lastSession: { tabs: [], activeIndex: 0 },
     shieldsStats: { ads: 0, trackers: 0, custom: 0, daily: [] },
     startPage: {
-      wallpaper: 'aurora',
+      wallpaper: DEFAULT_START_WALLPAPER,
       wallpaperPath: null,
       wallpaperDim: 18,
       wallpaperBlur: 0,

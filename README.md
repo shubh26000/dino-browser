@@ -16,7 +16,7 @@
   </p>
 </div>
 
-Dino Browser brings everyday browsing into a focused Windows desktop app: a custom tab bar, a flexible start page, DPAPI-encrypted browser-library data, and built-in privacy controls.
+Dino Browser combines a customizable start page, adaptive browser colors, touchpad navigation, and per-site sound controls with built-in privacy settings and a DPAPI-encrypted browser library.
 
 ## At a glance
 
@@ -33,7 +33,7 @@ Dino Browser brings everyday browsing into a focused Windows desktop app: a cust
 
 | **Browse your way** | **Make the start page yours** |
 |---|---|
-| Tabs, address/search bar, back and forward, reload and stop, downloads manager (`Ctrl+J`), page source (`Ctrl+U`), page find, zoom, print, save page, and DevTools. | Offline backgrounds, local wallpaper, shortcuts, greeting and clock, plus local widgets for bookmarks, recent pages, tasks, and notes. |
+| Tabs, address/search bar, back and forward, reload and stop, downloads manager (`Ctrl+J`), page source (`Ctrl+U`), page find, zoom, print, save page, and DevTools. | A built-in wallpaper gallery, custom photos, shortcuts, a clock, and optional widgets for bookmarks, recent pages, tasks, and notes. |
 
 | **Keep control** | **Use the keyboard** |
 |---|---|
@@ -54,6 +54,12 @@ Dino Browser brings everyday browsing into a focused Windows desktop app: a cust
 | Reload / hard reload / stop | F5 or Ctrl+R / Ctrl+Shift+R / Escape |
 | Zoom in / out / reset | Ctrl++ / Ctrl+- / Ctrl+0 |
 | Toggle full screen | F11 |
+
+### Start page and adaptive colors
+
+Open **Wallpapers** on the start page to choose a built-in photo, a gradient, or your own image. Use **Settings** to change the default search engine. The start-page search shows the Google mark when Google is selected. See the [wallpaper credits](assets/wallpapers/CREDITS.md).
+
+As you visit sites or switch tabs, the tab strip, toolbar, and address bar blend into the new site palette together. Reduce Motion applies the palette immediately. Sites without a usable color use your browser theme.
 
 ### Touchpad navigation
 
@@ -106,6 +112,10 @@ Dino Browser checks GitHub Releases 15 seconds after startup and every hour whil
 ## Patch history
 
 Patches 8–10 are source updates on GitHub. For Windows installers and in-app updates, see the versioned releases below.
+
+### Patch 10 — Start page and adaptive colors
+
+Redesigned the start page around search, shortcuts, and a wallpaper gallery. Moved search-engine selection into Settings. Smoothed site-driven chrome colors across navigation and tab switches, and fixed a timing issue that could discard colors sampled from website stylesheets.
 
 ### Patch 9 — Sound equalizer
 

@@ -360,7 +360,7 @@ function createPrivateWindowController(deps) {
       gestureController.scheduleIdleCapture(tab, 260);
       sendState();
     });
-    contents.on('did-start-navigation', (_e, navUrl, _inPlace, isMainFrame) => {
+    contents.on('did-start-navigation', (_e, navUrl, isInPlace, isMainFrame) => {
       if (!isMainFrame) return;
       tab.topLevelUrl = navUrl;
       tab.blockedRequestCount = 0;
@@ -368,7 +368,7 @@ function createPrivateWindowController(deps) {
       tab.blockedDomains = new Set();
       tab.youtubeBlockedCount = 0;
       tab.deniedPermissions = new Set();
-      if (tab.kind === 'web') {
+      if (tab.kind === 'web' && !isInPlace) {
         tab.themeColor = null;
         tab.metaThemeColor = null;
       }

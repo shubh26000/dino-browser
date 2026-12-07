@@ -388,7 +388,7 @@ test('fills appearance defaults when loading settings saved by an older version'
   assert.equal(loaded.settings.httpsFirst, true);
   assert.equal(loaded.settings.urlCleaning, true);
   assert.equal(loaded.startPage.layout, 'clean');
-  assert.equal(loaded.startPage.wallpaper, 'aurora');
+  assert.equal(loaded.startPage.wallpaper, 'waterfall');
   assert.deepEqual(loaded.shieldsStats.daily, []);
   assert.equal(loaded.startPage.wallpaperDim, 18);
   assert.equal(loaded.startPage.wallpaperBlur, 0);

@@ -16,6 +16,7 @@ const menuButton = document.querySelector('#browser-menu-button');
 const internalPage = document.querySelector('#internal-page');
 const bookmarksBar = document.querySelector('#bookmarks-bar');
 const toast = document.querySelector('#toast');
+const wallpaperCatalog = window.DinoWallpapers;
 const ICONS = {
   add: '<path d="M12 5v14M5 12h14"/>',
   close: '<path d="m7 7 10 10M17 7 7 17"/>',
@@ -532,22 +533,12 @@ function renderHomePage() {
   root.className = 'start-page';
   internalPage.append(root);
   renderStartPageContent(true);
-  if (isPrivateWindow && !root.querySelector('.private-home-notice')) {
-    const notice = document.createElement('section');
-    notice.className = 'private-home-notice';
-    const title = document.createElement('strong');
-    title.textContent = 'Private Window';
-    const body = document.createElement('p');
-    body.textContent = 'Pages you browse in this window are not saved to History, and cookies/site data stay in memory until this window closes. This is not a Tor window and does not hide your IP address from websites or your ISP.';
-    notice.append(title, body);
-    root.append(notice);
-  }
   renderCustomizeDrawer();
 }
 
 function startPageValues() {
   return library.startPage || {
-    wallpaper: 'aurora', wallpaperUrl: null, wallpaperDim: 18, wallpaperBlur: 0, cardOpacity: 13, layout: 'clean', greetingName: '',
+    wallpaper: wallpaperCatalog.defaultId, wallpaperUrl: null, wallpaperDim: 18, wallpaperBlur: 0, cardOpacity: 13, layout: 'clean', greetingName: '',
     showGreeting: true, showClock: true, use24Hour: false, showPrivacyStats: true,
     showShortcuts: true, widgets: [], widgetSizes: {}, shortcuts: [], todoItems: [], notes: '',
   };
@@ -581,10 +572,9 @@ function buildStartPageStats() {
 
   const headerRow = document.createElement('div');
   headerRow.className = 'privacy-stats-header';
-  const heading = document.createElement('span');
-  heading.className = 'privacy-stats-kicker';
-  heading.textContent = 'Stats';
-  headerRow.append(heading);
+  const heading = document.createElement('h2');
+  heading.textContent = 'Privacy activity';
+  headerRow.append(makeIcon('shield'), heading);
 
   const metricsRow = document.createElement('div');
   metricsRow.className = 'privacy-stats-metrics';
@@ -1025,6 +1015,21 @@ function moveStartWidget(sourceId, targetId) {
   run(window.browser.updateStartPage({ widgets }));
 }
 
+function syncHomeSearchProvider(provider) {
+  if (!provider || provider.dataset.engine === library.settings.searchEngine) return;
+  provider.dataset.engine = library.settings.searchEngine;
+  const google = provider.dataset.engine === 'google';
+  provider.closest('form').setAttribute('aria-label', google ? 'Google search' : 'Web search');
+  if (google) {
+    const logo = document.createElement('img');
+    logo.src = 'assets/google-g.png';
+    logo.alt = '';
+    provider.replaceChildren(logo);
+  } else {
+    provider.replaceChildren(makeIcon('search'));
+  }
+}
+
 function renderStartPageContent(focusSearch = false) {
   const root = document.querySelector('#start-page');
   if (!root) return;
@@ -1039,6 +1044,8 @@ function renderStartPageContent(focusSearch = false) {
   root.dataset.entrancePlayed = 'true';
   bindStartPageParallax(root);
   const settings = startPageValues();
+  const photo = wallpaperCatalog.photos.find(({ id }) => id === settings.wallpaper);
+  const wallpaperSource = photo?.image || (settings.wallpaper === 'custom' ? settings.wallpaperUrl : null);
   root.dataset.wallpaper = settings.wallpaper;
   root.dataset.layout = settings.layout;
   updateTimeWallpaper(root);
@@ -1055,87 +1062,121 @@ function renderStartPageContent(focusSearch = false) {
     root.prepend(contentHost);
   }
   contentHost.replaceChildren();
-  root.querySelector('.start-wallpaper')?.remove();
-  if (settings.wallpaperUrl) {
-    const wallpaper = document.createElement('img');
-    wallpaper.className = 'start-wallpaper';
-    wallpaper.alt = '';
-    wallpaper.addEventListener('load', () => wallpaper.classList.add('is-loaded'), { once: true });
-    wallpaper.src = settings.wallpaperUrl;
-    wallpaper.addEventListener('error', () => wallpaper.remove(), { once: true });
-    root.prepend(wallpaper);
+  let backdrop = root.querySelector('.start-backdrop');
+  if (!backdrop) {
+    backdrop = document.createElement('div');
+    backdrop.className = 'start-backdrop';
+    backdrop.setAttribute('aria-hidden', 'true');
+    root.prepend(backdrop);
+  }
+  if ((backdrop.firstElementChild?.getAttribute('src') || null) !== wallpaperSource) {
+    backdrop.replaceChildren();
+    if (wallpaperSource) {
+      const wallpaper = document.createElement('img');
+      wallpaper.className = 'start-wallpaper';
+      wallpaper.alt = '';
+      wallpaper.addEventListener('load', () => wallpaper.classList.add('is-loaded'), { once: true });
+      wallpaper.addEventListener('error', () => wallpaper.remove(), { once: true });
+      wallpaper.src = wallpaperSource;
+      backdrop.append(wallpaper);
+    }
   }
   const content = document.createElement('div');
   content.className = 'start-content';
-  const startHeading = document.createElement('h1');
-  startHeading.className = 'sr-only';
-  startHeading.textContent = 'Start page';
-  content.append(startHeading);
-  if (settings.showPrivacyStats) content.append(buildStartPageStats());
   const center = document.createElement('section');
   center.className = 'start-center';
+  const overview = document.createElement('div');
+  overview.className = 'start-overview';
+  const greeting = document.createElement('h1');
   if (settings.showGreeting) {
-    const greeting = document.createElement('p');
     greeting.className = 'start-greeting';
     const hour = new Date().getHours();
     const salutation = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     greeting.textContent = `${salutation}${settings.greetingName ? `, ${settings.greetingName}` : ''}`;
-    center.append(greeting);
+  } else {
+    greeting.className = 'sr-only';
+    greeting.textContent = 'Start page';
   }
+  overview.append(greeting);
   if (settings.showClock) {
+    const time = document.createElement('div');
+    time.className = 'start-time';
     const clock = document.createElement('time');
     clock.id = 'start-clock';
     clock.className = 'start-clock';
-    const date = document.createElement('span');
+    const date = document.createElement('time');
     date.id = 'start-date';
     date.className = 'start-date';
-    center.append(clock, date);
+    time.append(clock, date);
+    overview.prepend(time);
   }
+  content.append(settings.showGreeting || settings.showClock ? overview : greeting);
   const form = document.createElement('form');
   form.className = 'home-search';
-  const engine = document.createElement('select');
-  engine.className = 'home-search-engine';
-  engine.setAttribute('aria-label', 'Search engine');
-  for (const [value, label] of [['google', 'Google'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']]) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    engine.append(option);
-  }
-  engine.value = library.settings.searchEngine;
-  engine.addEventListener('change', () => run(window.browser.updateSettings({ searchEngine: engine.value })));
+  form.setAttribute('role', 'search');
   const search = document.createElement('input');
   search.className = 'home-search-input';
   search.type = 'search';
   search.autocomplete = 'off';
-  search.placeholder = 'Search or type a URL';
+  search.placeholder = 'Search the web or enter an address';
   search.value = previousSearchValue;
-  search.setAttribute('aria-label', 'Search or type a URL');
+  search.setAttribute('aria-label', search.placeholder);
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  submit.className = 'home-search-submit';
+  submit.textContent = 'Search';
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const query = search.value.trim();
     if (query) run(window.browser.navigate(query));
   });
-  form.append(engine, search);
+  const provider = document.createElement('span');
+  provider.className = 'home-search-provider';
+  provider.setAttribute('aria-hidden', 'true');
+  form.append(provider, search, submit);
+  syncHomeSearchProvider(provider);
   center.append(form);
   content.append(center);
+
+  if (isPrivateWindow) {
+    const notice = document.createElement('section');
+    notice.className = 'private-home-notice';
+    const title = document.createElement('strong');
+    title.textContent = 'Private Window';
+    const body = document.createElement('p');
+    body.textContent = 'Pages you browse in this window are not saved to History, and cookies/site data stay in memory until this window closes. This is not a Tor window and does not hide your IP address from websites or your ISP.';
+    notice.append(title, body);
+    content.append(notice);
+  }
 
   if (settings.showShortcuts) {
     const shortcutSection = document.createElement('section');
     shortcutSection.className = 'start-shortcuts';
-    shortcutSection.setAttribute('aria-label', 'Shortcuts');
+    shortcutSection.setAttribute('aria-labelledby', 'start-shortcuts-heading');
+    const header = document.createElement('div');
+    header.className = 'start-shortcuts-header';
+    const heading = document.createElement('h2');
+    heading.id = 'start-shortcuts-heading';
+    heading.textContent = 'Shortcuts';
     const customEntries = settings.shortcuts.map((shortcut) => ({ ...shortcut, custom: true }));
     const customUrls = new Set(settings.shortcuts.map((shortcut) => shortcut.url));
     const topSites = getStartPageTopSites()
       .filter((entry) => !customUrls.has(entry.url))
       .slice(0, Math.max(0, 10 - customEntries.length));
-    for (const entry of [...customEntries, ...topSites]) shortcutSection.append(buildShortcut(entry, entry.custom));
     const add = document.createElement('button');
     add.className = 'start-shortcut-add';
     add.type = 'button';
-    add.textContent = '+ Add shortcut';
+    add.append(makeIcon('add'), 'Add shortcut');
     add.addEventListener('click', () => openShortcutDialog());
-    shortcutSection.append(add);
+    header.append(heading, add);
+    shortcutSection.append(header);
+    const entries = [...customEntries, ...topSites];
+    if (entries.length) {
+      const grid = document.createElement('div');
+      grid.className = 'start-shortcut-grid';
+      for (const entry of entries) grid.append(buildShortcut(entry, entry.custom));
+      shortcutSection.append(grid);
+    }
     content.append(shortcutSection);
   }
 
@@ -1149,12 +1190,27 @@ function renderStartPageContent(focusSearch = false) {
     }
     content.append(widgets);
   }
+  if (photo || settings.showPrivacyStats) {
+    const footer = document.createElement('div');
+    footer.className = 'start-footer';
+    if (photo) {
+      const credit = document.createElement('button');
+      credit.className = 'start-photo-credit';
+      credit.type = 'button';
+      credit.textContent = `Photo by ${photo.credit}`;
+      credit.title = 'Open the photo source and license';
+      credit.addEventListener('click', () => run(window.browser.newTab(photo.source)));
+      footer.append(credit);
+    }
+    if (settings.showPrivacyStats) footer.append(buildStartPageStats());
+    content.append(footer);
+  }
   contentHost.append(content);
   if (playEntrance) {
     const centerChildren = [...center.children];
     const entranceItems = [
-      ...[...content.children].filter((child) => child !== center),
       ...centerChildren,
+      ...[...content.children].filter((child) => child !== center),
     ];
     entranceItems.forEach((item, index) => {
       item.classList.add('start-entrance-item');
@@ -1173,7 +1229,9 @@ function renderStartPageContent(focusSearch = false) {
       if (!clock || !date) return;
       const now = new Date();
       clock.textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !settings.use24Hour });
-      date.textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+      clock.dateTime = now.toTimeString().slice(0, 5);
+      date.textContent = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+      date.dateTime = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
     };
     updateClock();
     clockTimer = window.setInterval(updateClock, 1000);
@@ -1228,8 +1286,10 @@ function renderCustomizeDrawer() {
   const customize = document.createElement('button');
   customize.className = 'start-customize-button';
   customize.type = 'button';
-  customize.textContent = 'Customize';
+  customize.append(makeIcon('appearance'), 'Wallpapers');
   customize.setAttribute('aria-expanded', 'false');
+  customize.setAttribute('aria-controls', 'customize-drawer');
+  customize.setAttribute('aria-haspopup', 'dialog');
   const backdrop = document.createElement('button');
   backdrop.className = 'customize-backdrop';
   backdrop.type = 'button';
@@ -1250,24 +1310,41 @@ function renderCustomizeDrawer() {
   const heading = document.createElement('h2');
   heading.textContent = 'Customize';
   drawer.append(close, heading);
-  const backgroundTitle = document.createElement('h3');
-  backgroundTitle.textContent = 'Background';
-  const backgrounds = document.createElement('div');
-  backgrounds.className = 'wallpaper-presets';
-  const presetNames = [
-    ['aurora', 'Aurora'], ['sunset', 'Sunset'], ['forest', 'Forest'], ['ocean', 'Ocean'], ['dune', 'Dune'], ['time', 'Time of day'],
-  ];
-  for (const [id, label] of presetNames) {
-    const button = document.createElement('button');
-    button.className = 'wallpaper-preset';
-    button.type = 'button';
-    button.dataset.wallpaper = id;
-    button.dataset.startWallpaper = id;
-    button.setAttribute('aria-label', `${label} background`);
-    button.title = label;
-    button.addEventListener('click', () => run(window.browser.updateStartPage({ wallpaper: id, wallpaperPath: null })));
-    backgrounds.append(button);
+  for (const [name, wallpapers] of [['Photo wallpapers', wallpaperCatalog.photos], ['Gradients', wallpaperCatalog.colors]]) {
+    const title = document.createElement('h3');
+    title.textContent = name;
+    const gallery = document.createElement('div');
+    gallery.className = wallpapers === wallpaperCatalog.photos ? 'wallpaper-presets wallpaper-photos' : 'wallpaper-presets';
+    for (const { id, name: label, image } of wallpapers) {
+      const button = document.createElement('button');
+      button.className = 'wallpaper-preset';
+      button.type = 'button';
+      button.dataset.startWallpaper = id;
+      const thumbnail = document.createElement('span');
+      thumbnail.className = 'wallpaper-thumbnail';
+      thumbnail.dataset.wallpaper = id;
+      if (image) {
+        const preview = document.createElement('img');
+        preview.src = image;
+        preview.alt = '';
+        thumbnail.append(preview);
+      }
+      const caption = document.createElement('span');
+      caption.textContent = label;
+      button.append(thumbnail, caption);
+      button.addEventListener('click', () => run(window.browser.updateStartPage({ wallpaper: id, wallpaperPath: null })));
+      gallery.append(button);
+    }
+    drawer.append(title, gallery);
   }
+  const customWallpaper = document.createElement('button');
+  customWallpaper.className = 'secondary-button';
+  customWallpaper.type = 'button';
+  customWallpaper.textContent = 'Use your own image…';
+  customWallpaper.addEventListener('click', () => run(window.browser.pickWallpaper().then((result) => {
+    if (result) showToast('Wallpaper updated.');
+  })));
+  drawer.append(customWallpaper);
   const dim = makeStartRange('wallpaperDim', 'Background dim', 0, 65, '%', 'Darken the wallpaper to keep text readable.');
   addDrawerSetting(drawer, 'Background dim', 'Darken the wallpaper to keep text readable.', dim);
   const blur = makeStartRange('wallpaperBlur', 'Wallpaper blur', 0, 8, 'px', 'Blur stays off when Reduce effects is enabled.');
@@ -1275,14 +1352,6 @@ function renderCustomizeDrawer() {
   addDrawerSetting(drawer, 'Wallpaper blur', 'Soften the wallpaper behind the page content.', blur);
   const cardOpacity = makeStartRange('cardOpacity', 'Card opacity', 8, 45, '%', 'Adjust privacy and widget card surfaces.');
   addDrawerSetting(drawer, 'Card opacity', 'Adjust privacy and widget card surfaces.', cardOpacity);
-  const customWallpaper = document.createElement('button');
-  customWallpaper.className = 'secondary-button';
-  customWallpaper.type = 'button';
-  customWallpaper.textContent = 'Choose image…';
-  customWallpaper.addEventListener('click', () => run(window.browser.pickWallpaper().then((result) => {
-    if (result) showToast('Wallpaper updated.');
-  })));
-  drawer.append(backgroundTitle, backgrounds, customWallpaper);
 
   const savedTheme = library.settings.theme === 'dark' ? 'night'
     : library.settings.theme === 'light' ? 'daylight' : library.settings.theme;
@@ -1360,7 +1429,7 @@ function renderCustomizeDrawer() {
       message: 'This restores the wallpaper and layout, and removes custom shortcuts, tasks, and notes.',
       confirmLabel: 'Reset start page',
       onConfirm: () => run(window.browser.updateStartPage({
-        wallpaper: 'aurora', wallpaperPath: null, layout: 'clean', greetingName: '',
+        wallpaper: wallpaperCatalog.defaultId, wallpaperPath: null, layout: 'clean', greetingName: '',
         wallpaperDim: 18, wallpaperBlur: 0, cardOpacity: 13,
         showGreeting: true, showClock: true, use24Hour: false, showPrivacyStats: true,
         showShortcuts: true, widgets: [], widgetSizes: {}, shortcuts: [], todoItems: [], notes: '',
@@ -3474,60 +3543,62 @@ function parseColorRgb(rawColor) {
   return null;
 }
 
-function applySiteReactiveTheme(activeTab) {
-  const settings = library.settings;
-  const highContrast = settings.highContrast || settings.theme === 'high-contrast';
-  const enabled = settings.adaptiveTheme !== false && !highContrast && activeTab && !activeTab.internalPage && !activeTab.error;
-  const rgb = enabled ? parseColorRgb(activeTab.themeColor) : null;
+let sitePaletteKey = null;
+let sitePaletteResetTimer = null;
+
+function setSitePalette(rgb) {
+  const key = rgb?.join(' ') ?? null;
+  if (key === sitePaletteKey) return;
+  sitePaletteKey = key;
+  document.body.classList.toggle('site-reactive', Boolean(rgb));
+  const style = browserChrome.style;
   if (!rgb) {
-    document.body.classList.remove('site-reactive');
-    for (const prop of [
-      '--site-bg',
-      '--site-fg',
-      '--site-fg-muted',
-      '--site-input',
-      '--site-border',
-      '--site-tab-active',
-      '--site-strip-bg',
-      '--site-strip-fg',
-      '--site-strip-fg-muted',
-      '--site-strip-hover',
-    ]) {
-      document.body.style.removeProperty(prop);
-    }
+    style.removeProperty('--site-bg');
+    style.removeProperty('--site-strip-bg');
+    style.removeProperty('--site-address-bg');
     return;
   }
-  const relativeLuminance = (channels) => channels
-    .map((v) => {
-      const c = v / 255;
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+
+  const luminance = rgb
+    .map((channel) => {
+      const value = channel / 255;
+      return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
     })
-    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-  const [r, g, b] = rgb;
-  const darkSite = relativeLuminance(rgb) < 0.32;
-  const baseRgb = `rgb(${r} ${g} ${b})`;
-  const stripChannels = darkSite
-    ? [Math.max(0, r - 8), Math.max(0, g - 8), Math.max(0, b - 8)]
-    : [Math.max(0, r - 20), Math.max(0, g - 17), Math.max(0, b - 14)];
-  const darkStrip = relativeLuminance(stripChannels) < 0.32;
-  const stripRgb = `rgb(${stripChannels[0]} ${stripChannels[1]} ${stripChannels[2]})`;
-  document.body.classList.add('site-reactive');
-  document.body.style.setProperty('--site-bg', baseRgb);
-  document.body.style.setProperty('--site-tab-active', baseRgb);
-  document.body.style.setProperty('--site-fg', darkSite ? '#f3f6fc' : '#121622');
-  document.body.style.setProperty('--site-fg-muted', darkSite ? 'rgb(243 246 252 / 76%)' : 'rgb(18 22 34 / 74%)');
-  document.body.style.setProperty('--site-input', darkSite ? 'rgb(255 255 255 / 12%)' : 'rgb(0 0 0 / 8%)');
-  document.body.style.setProperty('--site-border', darkSite ? 'rgb(255 255 255 / 14%)' : 'rgb(0 0 0 / 12%)');
-  document.body.style.setProperty('--site-strip-bg', stripRgb);
-  document.body.style.setProperty('--site-strip-fg', darkStrip ? '#f3f6fc' : '#121622');
-  document.body.style.setProperty('--site-strip-fg-muted', darkStrip ? 'rgb(243 246 252 / 78%)' : 'rgb(18 22 34 / 76%)');
-  document.body.style.setProperty('--site-strip-hover', darkStrip ? 'rgb(255 255 255 / 12%)' : 'rgb(0 0 0 / 8%)');
+    .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+  const darkSite = luminance < .32;
+  const stripTint = darkSite ? [8, 8, 8] : [20, 17, 14];
+  const strip = rgb.map((channel, index) => Math.max(0, channel - stripTint[index])).join(' ');
+  style.setProperty('--site-bg', `rgb(${key})`);
+  style.setProperty('--site-strip-bg', `rgb(${strip})`);
+  style.setProperty('--site-address-bg', darkSite
+    ? 'color-mix(in srgb, white 12%, var(--site-bg))'
+    : 'color-mix(in srgb, black 8%, var(--site-bg))');
 }
+
+function applySiteReactiveTheme(activeTab) {
+  const { adaptiveTheme, highContrast, theme } = library.settings;
+  const eligible = adaptiveTheme !== false && !highContrast && theme !== 'high-contrast'
+    && activeTab && !activeTab.internalPage && !activeTab.error;
+  const rgb = eligible ? parseColorRgb(activeTab.themeColor) : null;
+  if (eligible && !rgb && !activeTab.isLoading && sitePaletteKey) {
+    // A load-stop update can arrive just ahead of a page's sampled color.
+    sitePaletteResetTimer ??= window.setTimeout(() => {
+      sitePaletteResetTimer = null;
+      setSitePalette(null);
+    }, 120);
+    return;
+  }
+
+  window.clearTimeout(sitePaletteResetTimer);
+  sitePaletteResetTimer = null;
+  // Keep the last visible palette until a navigating web tab provides its own.
+  if (!eligible || rgb || !activeTab.isLoading) setSitePalette(rgb);
+}
+
 
 async function updateWallpaperAccent() {
   const wallpaper = library.startPage;
-  const builtInAccents = { aurora: '#45cfc1', sunset: '#fb8761', forest: '#57bd79', ocean: '#45a7dc', dune: '#d49a56', time: '#7b6cff' };
-  let accent = builtInAccents[wallpaper.wallpaper] || '#7b6cff';
+  let accent = [...wallpaperCatalog.photos, ...wallpaperCatalog.colors].find(({ id }) => id === wallpaper.wallpaper)?.accent || '#7b6cff';
   if (wallpaper.wallpaper === 'custom' && wallpaper.wallpaperUrl?.startsWith('file:')) {
     try {
       const image = new Image();
@@ -3572,6 +3643,7 @@ function setLibrary(data) {
     downloadsPayload = { ...downloadsPayload, downloads: data.downloads };
   }
   applyAppearance(previousLibrary.settings.theme !== library.settings.theme);
+  applySiteReactiveTheme(browserState.tabs.find((tab) => tab.id === browserState.activeTabId));
   renderBookmarksBar();
   updatePrivacyStats();
   renderShieldsButton();
@@ -3617,9 +3689,8 @@ function setLibrary(data) {
   if (browserState.internalPage === 'home') {
     applyStartPageVisualSettings(library.startPage);
     syncStartPageControls();
+    syncHomeSearchProvider(document.querySelector('.home-search-provider'));
   }
-  const homeEngine = document.querySelector('.home-search-engine');
-  if (homeEngine) homeEngine.value = library.settings.searchEngine;
 }
 
 function syncSettingsControls() {

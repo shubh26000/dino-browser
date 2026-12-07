@@ -1340,6 +1340,8 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
   recordTabSiteOrigin(tab, initialTargetUrl);
 
   const contents = view.webContents;
+  let themeNavigation = 0;
+  let sampledThemeColor = null;
   applyWebRtcPolicy(contents, initialTargetUrl);
   view.setBackgroundColor(getWindowBackgroundColor());
   tabsByWebContentsId.set(contents.id, tab);
@@ -1354,10 +1356,9 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
       }
     });
     if (!tab.metaThemeColor && tab.kind === 'web') {
+      const sampledNavigation = themeNavigation;
       void contents.executeJavaScript(`(() => {
         try {
-          const meta = document.querySelector('meta[name="theme-color"]')?.getAttribute('content');
-          if (meta && meta.trim()) return meta.trim();
           const els = [document.querySelector('header'), document.querySelector('nav'), document.body, document.documentElement];
           for (const el of els) {
             if (!el) continue;
@@ -1367,9 +1368,13 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
         } catch {}
         return null;
       })()`).then((sampled) => {
-        if (!contents.isDestroyed() && tab.kind === 'web' && sampled && typeof sampled === 'string' && !tab.metaThemeColor) {
-          tab.themeColor = sampled.slice(0, 64);
-          sendState();
+        if (!contents.isDestroyed() && tab.view === view && sampledNavigation === themeNavigation
+          && tab.kind === 'web' && typeof sampled === 'string' && sampled) {
+          sampledThemeColor = sampled.slice(0, 64);
+          if (!tab.metaThemeColor) {
+            tab.themeColor = sampledThemeColor;
+            sendState();
+          }
         }
       }).catch(() => {});
     }
@@ -1377,7 +1382,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
   contents.on('did-change-theme-color', (_event, color) => {
     if (tab.kind !== 'web') return;
     tab.metaThemeColor = typeof color === 'string' && color.trim() ? color.trim() : null;
-    tab.themeColor = tab.metaThemeColor;
+    tab.themeColor = tab.metaThemeColor || sampledThemeColor;
     sendState();
   });
   contents.on('page-favicon-updated', (_event, favicons) => {
@@ -1480,6 +1485,8 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     tab.youtubeBlockedCount = 0;
     tab.deniedPermissions = new Set();
     if (tab.kind === 'web' && !preserveInPlaceMeta) {
+      themeNavigation += 1;
+      sampledThemeColor = null;
       tab.themeColor = null;
       tab.metaThemeColor = null;
       tab.favicon = null;
