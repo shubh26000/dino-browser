@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('browser', {
   restoreClosedTab: () => ipcRenderer.invoke('browser:restore-closed-tab'),
   back: () => ipcRenderer.invoke('browser:back'),
   forward: () => ipcRenderer.invoke('browser:forward'),
+  getNavEntries: (direction) => ipcRenderer.invoke('browser:nav-entries', direction),
+  goToHistoryIndex: (index) => ipcRenderer.invoke('browser:go-to-history-index', index),
+  showNavHistoryMenu: (direction, position) => ipcRenderer.invoke('browser:show-nav-history-menu', direction, position),
   reload: () => ipcRenderer.invoke('browser:reload'),
   stop: () => ipcRenderer.invoke('browser:stop'),
   openHttpFallback: () => ipcRenderer.invoke('browser:open-http-fallback'),
@@ -73,6 +76,17 @@ contextBridge.exposeInMainWorld('browser', {
   showToast: (message) => ipcRenderer.invoke('browser:show-toast', message),
   perfGetSnapshot: () => ipcRenderer.invoke('perf:get-snapshot'),
   perfStopArtifacts: () => ipcRenderer.invoke('perf:stop-artifacts'),
+  sendGestureWheel: (sample) => ipcRenderer.send('browser:gesture-wheel', sample),
+  sendGestureStageReady: () => ipcRenderer.send('gesture:stage-ready'),
+  setGestureCalibration: (enabled) => ipcRenderer.invoke('browser:set-gesture-calibration', enabled),
+  measureGestureCalibration: (sample) => ipcRenderer.send('browser:measure-gesture-calibration', sample),
+  onGestureFrame: (callback) => ipcRenderer.on('browser:gesture-frame', (_event, frame) => callback(frame)),
+  onGestureCalibration: (callback) => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on('browser:gesture-calibration', listener);
+    return () => ipcRenderer.removeListener('browser:gesture-calibration', listener);
+  },
+  onGestureStats: (callback) => ipcRenderer.on('browser:gesture-stats', (_event, stats) => callback(stats)),
   onState: (callback) => {
     ipcRenderer.on('browser:state', (_event, state) => callback(state));
   },

@@ -342,7 +342,10 @@ test('persists accessible settings and restores only safe web tabs', async (cont
   const filePath = path.join(directory, 'browser-data.enc');
   const store = new BrowserStore(filePath, makeEncryption());
   await store.load();
-  store.updateSettings({ showBookmarksBar: false, highContrast: true, startupBehavior: 'continue' });
+  store.updateSettings({
+    showBookmarksBar: false, highContrast: true, startupBehavior: 'continue',
+    swipeNavigationEnabled: false, swipeLegacyLineScroll: true, swipeMouseWheelNavigation: true, swipeSensitivity: 'low',
+  });
   store.setLastSession(['https://one.example/', 'file:///private.txt', 'https://two.example/'], 1);
   store.addBookmark('https://one.example/', 'One');
   await store.save();
@@ -352,10 +355,15 @@ test('persists accessible settings and restores only safe web tabs', async (cont
   assert.equal(snapshot.settings.showBookmarksBar, false);
   assert.equal(snapshot.settings.highContrast, true);
   assert.equal(snapshot.settings.startupBehavior, 'continue');
+  assert.equal(snapshot.settings.swipeNavigationEnabled, false);
+  assert.equal(snapshot.settings.swipeLegacyLineScroll, true);
+  assert.equal(snapshot.settings.swipeMouseWheelNavigation, true);
+  assert.equal(snapshot.settings.swipeSensitivity, 'low');
   assert.deepEqual(snapshot.lastSession.tabs, [{ url: 'https://one.example/' }, { url: 'https://two.example/' }]);
   assert.equal(snapshot.lastSession.activeIndex, 1);
   assert.equal(loaded.addBookmark('https://one.example/', 'Duplicate'), false);
   assert.throws(() => loaded.updateSettings({ startupBehavior: 'restore-any-file' }), /Invalid browser setting/);
+  assert.throws(() => loaded.updateSettings({ swipeMouseWheelNavigation: 'true' }), /Invalid browser setting/);
 });
 
 test('fills appearance defaults when loading settings saved by an older version', async (context) => {
@@ -375,6 +383,7 @@ test('fills appearance defaults when loading settings saved by an older version'
   assert.equal(loaded.settings.density, 'comfortable');
   assert.equal(loaded.settings.roundness, 'default');
   assert.equal(loaded.settings.reduceEffects, false);
+  assert.equal(loaded.settings.swipeMouseWheelNavigation, false);
   assert.equal(loaded.settings.shieldsEnabled, true);
   assert.equal(loaded.settings.httpsFirst, true);
   assert.equal(loaded.settings.urlCleaning, true);

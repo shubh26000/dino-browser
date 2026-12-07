@@ -2161,6 +2161,21 @@ function renderSettingsPage() {
   roundness.dataset.settingKey = 'roundness';
   addSetting('Corner roundness', 'Adjust the shape of controls and cards.', roundness);
   toggleSetting('showBookmarksBar', 'Bookmarks bar', library.settings.showBookmarksBar, 'Show or hide the bookmarks bar below the toolbar.');
+  toggleSetting('swipeNavigationEnabled', 'Two-finger swipe to go back/forward', library.settings.swipeNavigationEnabled !== false, 'Use two-finger horizontal trackpad swipes to navigate Back and Forward.');
+  toggleSetting('swipeLegacyLineScroll', 'Legacy touchpad compatibility', library.settings.swipeLegacyLineScroll === true, 'Accept a continuous swipe from older drivers that send line-based scroll.');
+  toggleSetting('swipeMouseWheelNavigation', 'Horizontal mouse wheel', library.settings.swipeMouseWheelNavigation === true, 'Let a horizontal wheel step go Back or Forward. Dedicated mouse buttons work with this setting off.');
+  const sensitivitySelect = makeSelect(
+    [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']],
+    library.settings.swipeSensitivity || 'normal',
+    (swipeSensitivity) => saveSetting({ swipeSensitivity }),
+    'Swipe sensitivity',
+  );
+  sensitivitySelect.dataset.settingKey = 'swipeSensitivity';
+  addSetting('Swipe sensitivity', 'Adjust horizontal travel and axis lock thresholds for trackpad swipes.', sensitivitySelect);
+  toggleSetting('swipeShowPreview', 'Show page preview while swiping', library.settings.swipeShowPreview !== false, 'Display cached in-memory page previews behind the active page during a swipe gesture.');
+  toggleSetting('animateHistoryNavigation', 'Animate back/forward from buttons and keys', library.settings.animateHistoryNavigation !== false, 'Play a quick transition when navigating history via toolbar buttons or keyboard shortcuts.');
+  addSetting('Swipe direction', 'Swipe right to go back, swipe left to go forward. Independent of OS natural scrolling.');
+  buttonSetting('Gesture setup', 'Try four swipes and review the suggested sensitivity and compatibility settings.', 'Set up gestures…', () => openGestureTestDialog());
   buttonSetting('Start page', 'Choose wallpaper, shortcuts, and local widgets.', 'Open start page', () => run(window.browser.openInternal('home')));
   addUnavailableSetting('Tab strip and toolbar buttons', 'Vertical tabs and button visibility are not implemented yet.');
 
@@ -3683,6 +3698,216 @@ window.browser.onScrollInternal((anchorId) => {
   if (!anchorId) return;
   document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
+
+const gestureStage = typeof window.createDinoGestureStage === 'function'
+  ? window.createDinoGestureStage(document.querySelector('#gesture-stage'))
+  : null;
+window.browser.onGestureFrame?.((frame) => {
+  gestureStage?.update(frame);
+});
+window.browser.onGestureStats?.((stats) => {
+  if (stats && typeof stats === 'object') {
+    window.__dinoGestureStats = stats;
+  }
+});
+
+let internalLastKeyAt = 0;
+let internalComposing = false;
+let internalMouseDown = false;
+internalPage.addEventListener('keydown', (event) => {
+  if (event.isTrusted && !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key)) {
+    internalLastKeyAt = Date.now();
+  }
+}, { passive: true });
+internalPage.addEventListener('compositionstart', () => { internalComposing = true; }, { passive: true });
+internalPage.addEventListener('compositionend', () => { internalComposing = false; internalLastKeyAt = Date.now(); }, { passive: true });
+internalPage.addEventListener('mousedown', () => { internalMouseDown = true; }, { passive: true });
+window.addEventListener('mouseup', () => { internalMouseDown = false; }, { passive: true });
+internalPage.addEventListener('wheel', (event) => {
+  const { deltaMode } = event;
+  if (browserState.internalPage !== 'home' || !event.isTrusted || deltaMode > 1) return;
+  if (Math.abs(event.deltaX) < 1 && Math.abs(event.deltaY) < 1) return;
+  if (document.querySelector('dialog[open]')) return;
+  window.browser.sendGestureWheel?.({
+    t: Date.now(),
+    dx: event.deltaX,
+    dy: event.deltaY,
+    deltaMode,
+    pointerY: Math.max(0, event.clientY - internalPage.getBoundingClientRect().top),
+    viewWidth: internalPage.clientWidth || window.innerWidth,
+    ctrl: Boolean(event.ctrlKey),
+    shift: Boolean(event.shiftKey),
+    alt: Boolean(event.altKey),
+    meta: Boolean(event.metaKey),
+    isTrusted: true,
+    defaultPrevented: Boolean(event.defaultPrevented),
+    pageConsumed: false,
+    composing: internalComposing,
+    lastKeyAt: internalLastKeyAt,
+    mouseDown: internalMouseDown,
+    fullscreen: false,
+    hasSensitiveInput: false,
+  });
+}, { passive: true });
+
+function openGestureTestDialog() {
+  const existing = document.querySelector('dialog.gesture-test-dialog');
+  if (existing?.open) {
+    existing.querySelector('.gesture-test-pad')?.focus();
+    return;
+  }
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'modal-dialog gesture-test-dialog';
+  dialog.setAttribute('aria-labelledby', 'gesture-setup-title');
+  const title = document.createElement('h2');
+  title.id = 'gesture-setup-title';
+  title.textContent = 'Set up gestures';
+  const desc = document.createElement('p');
+  desc.className = 'modal-description';
+  desc.textContent = 'Try four comfortable two-finger swipes over the pad. Dino will suggest settings you can review before saving.';
+
+  const pad = document.createElement('div');
+  pad.className = 'gesture-test-pad';
+  pad.tabIndex = 0;
+  pad.setAttribute('aria-label', 'Gesture test pad');
+  pad.setAttribute('aria-describedby', 'gesture-setup-direction');
+  const direction = document.createElement('strong');
+  direction.id = 'gesture-setup-direction';
+  direction.setAttribute('aria-live', 'polite');
+  const progress = document.createElement('span');
+  progress.className = 'gesture-setup-progress';
+  pad.append(progress, direction);
+
+  const feedback = document.createElement('p');
+  feedback.className = 'gesture-test-telemetry';
+  feedback.setAttribute('role', 'status');
+  const help = document.createElement('p');
+  help.className = 'modal-description';
+  help.textContent = 'If the pad detects nothing, check your Windows touchpad settings. Mouse Back and Forward buttons and Alt+Left or Alt+Right still work.';
+  let recommendation = null;
+  let accepting = false;
+  let closed = false;
+  let requestVersion = 0;
+
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'secondary-button';
+  closeBtn.type = 'button';
+  closeBtn.textContent = 'Close';
+  const resetBtn = document.createElement('button');
+  resetBtn.className = 'secondary-button';
+  resetBtn.type = 'button';
+  resetBtn.textContent = 'Start over';
+  const applyBtn = document.createElement('button');
+  applyBtn.className = 'primary-button';
+  applyBtn.type = 'button';
+  applyBtn.textContent = 'Apply recommendation';
+  applyBtn.hidden = true;
+
+  const inputLabels = {
+    pixel: 'Precise scroll detected.',
+    line: 'Line-based scroll detected.',
+    command: 'Back or Forward command detected.',
+    page: 'Page-based scroll detected.',
+  };
+  const feedbackLabels = {
+    modifier: 'Release any modifier keys and try again.',
+    unsupported: 'This scroll input cannot drive the swipe animation.',
+    horizontal: 'Try swiping more horizontally.',
+    direction: 'Try swiping in the direction shown above.',
+    longer: 'Try a slightly longer, continuous swipe.',
+    'too-long': 'Lift your fingers, pause, and try a shorter swipe.',
+  };
+
+  function showStatus(status) {
+    if (!dialog.open || !status) return;
+    progress.textContent = `${status.trialCount} of ${status.totalTrials} swipes detected`;
+    accepting = Boolean(status.direction);
+    recommendation = status.recommendation;
+    applyBtn.hidden = !recommendation;
+    if (status.direction) {
+      direction.textContent = status.direction === 'back' ? 'Swipe right for Back →' : '← Swipe left for Forward';
+      feedback.textContent = [inputLabels[status.lastInput], feedbackLabels[status.feedback]].filter(Boolean).join(' ')
+        || 'Waiting for input…';
+    } else if (recommendation) {
+      const levels = { low: 'Low', normal: 'Normal', high: 'High' };
+      direction.textContent = `Recommended sensitivity: ${levels[recommendation.swipeSensitivity]}`;
+      feedback.textContent = recommendation.swipeLegacyLineScroll
+        ? 'Enable Legacy touchpad compatibility for the line-based input you used.'
+        : 'Use standard two-finger swipe input with the recommended sensitivity.';
+    } else {
+      direction.textContent = status.commandOnly ? 'Back and Forward commands work' : 'No single sensitivity fit all four swipes';
+      feedback.textContent = status.commandOnly
+        ? 'Your input sends navigation commands. No settings changes are needed.'
+        : 'Try again using one input device and four swipes at your normal speed.';
+    }
+  }
+
+  async function restart() {
+    const version = ++requestVersion;
+    accepting = false;
+    recommendation = null;
+    applyBtn.hidden = true;
+    progress.textContent = '';
+    direction.textContent = 'Getting the test pad ready…';
+    feedback.textContent = '';
+    try {
+      const status = await window.browser.setGestureCalibration(true);
+      if (closed || version !== requestVersion) return;
+      showStatus(status);
+      pad.focus();
+    } catch {
+      direction.textContent = 'Gesture setup could not start';
+      feedback.textContent = 'Close this dialog and try again.';
+    }
+  }
+
+  pad.addEventListener('wheel', (event) => {
+    if (!accepting || !event.isTrusted) return;
+    const { deltaMode, deltaX, deltaY } = event;
+    event.preventDefault();
+    window.browser.measureGestureCalibration({
+      deltaMode, dx: deltaX, dy: deltaY,
+      viewWidth: window.innerWidth,
+      ctrl: event.ctrlKey, shift: event.shiftKey, alt: event.altKey, meta: event.metaKey,
+      isTrusted: true,
+    });
+  }, { passive: false });
+
+  const actions = document.createElement('div');
+  actions.className = 'dialog-actions';
+  actions.append(closeBtn, resetBtn, applyBtn);
+  dialog.append(title, desc, pad, feedback, help, actions);
+  document.body.append(dialog);
+
+  const removeStatusListener = window.browser.onGestureCalibration(showStatus);
+  dialog.addEventListener('close', () => {
+    closed = true;
+    removeStatusListener();
+    void window.browser.setGestureCalibration(false).catch(() => {});
+    dialog.remove();
+  }, { once: true });
+  closeBtn.addEventListener('click', () => dialog.close());
+  resetBtn.addEventListener('click', () => void restart());
+  applyBtn.addEventListener('click', async () => {
+    if (!recommendation || applyBtn.disabled) return;
+    applyBtn.disabled = true;
+    resetBtn.disabled = true;
+    try {
+      await saveSetting(recommendation);
+      dialog.close();
+    } catch {
+      if (!closed) {
+        feedback.textContent = 'Dino could not save the recommendation. Try again.';
+        applyBtn.disabled = false;
+        resetBtn.disabled = false;
+      }
+    }
+  });
+
+  dialog.showModal();
+  void restart();
+}
 tabsElement.addEventListener('wheel', (event) => {
   if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
     tabsElement.scrollLeft += event.deltaY;
@@ -3773,8 +3998,51 @@ document.addEventListener('keydown', (event) => {
     return;
   }
 });
-backButton.addEventListener('click', () => run(window.browser.back()));
-forwardButton.addEventListener('click', () => run(window.browser.forward()));
+function bindNavHistoryButton(button, direction, action) {
+  let holdTimer = null;
+  let suppressClick = false;
+  const openMenu = () => {
+    const rect = button.getBoundingClientRect();
+    run(window.browser.showNavHistoryMenu(direction, {
+      x: Math.round(rect.left),
+      y: Math.round(rect.bottom + 2),
+    }));
+  };
+  button.addEventListener('mousedown', (event) => {
+    if (event.button !== 0 || button.disabled) return;
+    suppressClick = false;
+    window.clearTimeout(holdTimer);
+    holdTimer = window.setTimeout(() => {
+      holdTimer = null;
+      suppressClick = true;
+      openMenu();
+    }, 380);
+  });
+  const clearHold = () => {
+    if (holdTimer) {
+      window.clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  };
+  button.addEventListener('mouseup', clearHold);
+  button.addEventListener('mouseleave', clearHold);
+  button.addEventListener('contextmenu', (event) => {
+    if (button.disabled) return;
+    event.preventDefault();
+    clearHold();
+    openMenu();
+  });
+  button.addEventListener('click', () => {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    run(action());
+  });
+}
+
+bindNavHistoryButton(backButton, 'back', () => window.browser.back());
+bindNavHistoryButton(forwardButton, 'forward', () => window.browser.forward());
 document.querySelector('#reload').addEventListener('click', () => {
   const activeTab = browserState.tabs.find((tab) => tab.id === browserState.activeTabId);
   run(activeTab?.isLoading ? window.browser.stop() : window.browser.reload());

@@ -128,6 +128,12 @@ function defaultState() {
       startupBehavior: 'home',
       downloadPath: null,
       askDownloadLocation: false,
+      swipeNavigationEnabled: true,
+      swipeLegacyLineScroll: false,
+      swipeMouseWheelNavigation: false,
+      swipeSensitivity: 'normal',
+      swipeShowPreview: true,
+      animateHistoryNavigation: true,
     },
     downloads: [],
     extensions: [],
@@ -761,6 +767,10 @@ class BrowserStore {
         next.highContrast = value;
       } else if (key === 'startupBehavior' && ['home', 'continue'].includes(value)) {
         next.startupBehavior = value;
+      } else if (['swipeNavigationEnabled', 'swipeLegacyLineScroll', 'swipeMouseWheelNavigation', 'swipeShowPreview', 'animateHistoryNavigation'].includes(key) && typeof value === 'boolean') {
+        next[key] = value;
+      } else if (key === 'swipeSensitivity' && ['low', 'normal', 'high'].includes(value)) {
+        next.swipeSensitivity = value;
       } else if (key === 'downloadPath' && (value === null || (typeof value === 'string' && value.length > 0 && value.length <= 4096 && path.isAbsolute(value)))) {
         next.downloadPath = value;
       } else if (key === 'askDownloadLocation' && typeof value === 'boolean') {
@@ -907,12 +917,57 @@ class BrowserStore {
     return true;
   }
 
-  setLastSession(urls, activeIndex = 0) {
-    if (!Array.isArray(urls) || urls.length > 20 || !Number.isInteger(activeIndex)) {
+  setLastSession(items, activeIndex = 0) {
+    if (!Array.isArray(items) || items.length > 20 || !Number.isInteger(activeIndex)) {
       throw new TypeError('Saved session information is invalid.');
     }
-    const tabs = urls.filter((url) => typeof url === 'string' && isAllowedNavigation(url) && url.length <= 4096)
-      .map((url) => ({ url }));
+    const tabs = [];
+    for (const item of items) {
+      if (typeof item === 'string') {
+        if (isAllowedNavigation(item) && item.length <= 4096) {
+          tabs.push({ url: item });
+        }
+        continue;
+      }
+      if (!isRecord(item)) continue;
+      if (Array.isArray(item.entries) && item.entries.length > 0) {
+        const cleanEntries = [];
+        for (const e of item.entries.slice(0, 50)) {
+          if (!isRecord(e)) continue;
+          if (e.kind === 'internal' && e.page === 'home') {
+            cleanEntries.push({
+              kind: 'internal',
+              page: 'home',
+              url: '',
+              title: typeof e.title === 'string' ? e.title.slice(0, 500) : 'New tab',
+            });
+          } else if (e.kind === 'web' && typeof e.url === 'string' && e.url.length <= 4096 && isAllowedNavigation(e.url)) {
+            cleanEntries.push({
+              kind: 'web',
+              url: e.url,
+              title: typeof e.title === 'string' ? e.title.slice(0, 500) : e.url,
+              wcIndex: Number.isInteger(e.wcIndex) && e.wcIndex >= 0 ? e.wcIndex : cleanEntries.filter((x) => x.kind === 'web').length,
+            });
+          }
+        }
+        if (cleanEntries.length > 0) {
+          const cursor = Number.isInteger(item.cursor)
+            ? Math.max(0, Math.min(cleanEntries.length - 1, item.cursor))
+            : cleanEntries.length - 1;
+          const active = cleanEntries[cursor];
+          tabs.push({
+            url: active.kind === 'web' ? active.url : '',
+            title: typeof item.title === 'string' ? item.title.slice(0, 500) : active.title,
+            cursor,
+            entries: cleanEntries,
+          });
+        }
+        continue;
+      }
+      if (typeof item.url === 'string' && item.url.length <= 4096 && isAllowedNavigation(item.url)) {
+        tabs.push({ url: item.url });
+      }
+    }
     this.state.lastSession = {
       tabs,
       activeIndex: tabs.length ? Math.min(Math.max(0, activeIndex), tabs.length - 1) : 0,
@@ -1037,6 +1092,12 @@ function parseState(text) {
   const startupBehavior = saved.settings.startupBehavior ?? 'home';
   const downloadPath = saved.settings.downloadPath ?? null;
   const askDownloadLocation = saved.settings.askDownloadLocation ?? false;
+  const swipeNavigationEnabled = saved.settings.swipeNavigationEnabled ?? true;
+  const swipeLegacyLineScroll = saved.settings.swipeLegacyLineScroll ?? false;
+  const swipeMouseWheelNavigation = saved.settings.swipeMouseWheelNavigation ?? false;
+  const swipeSensitivity = saved.settings.swipeSensitivity ?? 'normal';
+  const swipeShowPreview = saved.settings.swipeShowPreview ?? true;
+  const animateHistoryNavigation = saved.settings.animateHistoryNavigation ?? true;
   const downloads = validateDownloads(saved.downloads ?? []);
   const lastSession = saved.lastSession ?? { tabs: [], activeIndex: 0 };
   validateEntries(saved.history, 'history');
@@ -1068,6 +1129,12 @@ function parseState(text) {
     || typeof allowFacebookEmbeds !== 'boolean'
     || typeof allowTwitterEmbeds !== 'boolean'
     || typeof allowLinkedinEmbeds !== 'boolean'
+    || typeof swipeNavigationEnabled !== 'boolean'
+    || typeof swipeLegacyLineScroll !== 'boolean'
+    || typeof swipeMouseWheelNavigation !== 'boolean'
+    || !['low', 'normal', 'high'].includes(swipeSensitivity)
+    || typeof swipeShowPreview !== 'boolean'
+    || typeof animateHistoryNavigation !== 'boolean'
     || typeof youtubeAdBlocking !== 'boolean'
     || typeof malwareProtection !== 'boolean'
     || typeof blockAutoplay !== 'boolean'
@@ -1121,12 +1188,22 @@ function parseState(text) {
     || !Number.isInteger(lastSession.activeIndex)
     || lastSession.activeIndex < 0
     || (lastSession.tabs.length > 0 && lastSession.activeIndex >= lastSession.tabs.length)
-    || lastSession.tabs.some((tab) => (
-      !isRecord(tab)
-      || typeof tab.url !== 'string'
-      || tab.url.length > 4096
-      || !isAllowedNavigation(tab.url)
-    ))
+    || lastSession.tabs.some((tab) => {
+      if (!isRecord(tab) || typeof tab.url !== 'string' || tab.url.length > 4096) return true;
+      if (Array.isArray(tab.entries)) {
+        if (tab.entries.length < 1 || tab.entries.length > 50) return true;
+        if (!Number.isInteger(tab.cursor) || tab.cursor < 0 || tab.cursor >= tab.entries.length) return true;
+        const badEntry = tab.entries.some((e) => (
+          !isRecord(e)
+          || !['internal', 'web'].includes(e.kind)
+          || (e.kind === 'internal' && e.page !== 'home')
+          || (e.kind === 'web' && (typeof e.url !== 'string' || e.url.length > 4096 || !isAllowedNavigation(e.url)))
+        ));
+        if (badEntry) return true;
+        return tab.url !== '' && !isAllowedNavigation(tab.url);
+      }
+      return !isAllowedNavigation(tab.url);
+    })
     || !isRecord(shieldsStats)
     || ['ads', 'trackers', 'custom'].some((key) => !Number.isSafeInteger(shieldsStats[key]) || shieldsStats[key] < 0)
     || !Array.isArray(shieldsStats.daily)
@@ -1216,6 +1293,12 @@ function parseState(text) {
       startupBehavior,
       downloadPath,
       askDownloadLocation,
+      swipeNavigationEnabled,
+      swipeLegacyLineScroll,
+      swipeMouseWheelNavigation,
+      swipeSensitivity,
+      swipeShowPreview,
+      animateHistoryNavigation,
     },
     extensions: extensions.map((extension) => ({
       ...extension,

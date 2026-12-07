@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const { BreakageReporter, MAX_BREAKAGE_REPORTS } = require('../../privacy/breakage-reporter');
 const { BrowserStore } = require('../../browser-store');
-const { isHorizontalSwipeAllowedAtTarget } = require('../../privacy/cosmetic-preload');
+const { isHorizontalSwipeAllowedAtTarget } = require('../../privacy/gesture-preload');
 
 test('P3 BreakageReporter records host-only local reports, caps at 200, persists atomically, and clears', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p3-breakage-'));

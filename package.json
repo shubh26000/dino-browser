@@ -10,9 +10,10 @@
     "check:theme-contrast": "node docs/design/check-theme-contrast.js",
     "build:win": "electron-builder --win nsis",
     "lint": "eslint .",
-    "test": "node --test *.test.js test/fuzz/*.test.js test/privacy/*.test.js",
+    "test": "node --test *.test.js test/fuzz/*.test.js test/privacy/*.test.js test/gestures/*.test.js",
     "bench:youtube": "node bench/runner.js",
-    "bench:interactive": "node bench/interactive.js"
+    "bench:interactive": "node bench/interactive.js",
+    "bench:gestures": "node test/gestures/gesture-e2e.js --soak"
   },
   "build": {
     "appId": "com.shubh26000.dinobrowser",
@@ -35,6 +36,10 @@
       "toolbar-panel.html",
       "toolbar-panel.js",
       "toolbar-panel.css",
+      "gesture-overlay-preload.js",
+      "gesture-overlay.html",
+      "gesture-overlay.js",
+      "gesture-stage.js",
       "renderer.js",
       "browser-store.js",
       "extension-manager.js",
@@ -45,6 +50,7 @@
       "styles.css",
       "tokens.css",
       "navigation.js",
+      "navigation-gestures/**",
       "assets/**",
       "MANUAL_QA.md",
       "PRIVACY.md",

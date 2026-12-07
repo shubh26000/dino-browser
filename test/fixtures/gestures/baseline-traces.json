@@ -1,0 +1,67 @@
+{
+  "name": "intentional-swipes-and-guards",
+  "source": "synthetic-calibrated-precision-touchpad-model",
+  "traces": [
+    {
+      "id": "must-nav-slow-back",
+      "expectAction": "commit",
+      "expectDirection": "back",
+      "events": [
+        { "t": 1000, "dx": -12, "dy": 0, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 1016, "dx": -22, "dy": 1, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 1032, "dx": -38, "dy": -1, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 1048, "dx": -48, "dy": 0, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 1064, "dx": -56, "dy": 1, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 1080, "dx": -62, "dy": 0, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 1096, "dx": -58, "dy": 0, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 }
+      ],
+      "releaseAt": 1230
+    },
+    {
+      "id": "must-nav-fast-flick-forward",
+      "expectAction": "commit",
+      "expectDirection": "forward",
+      "events": [
+        { "t": 2000, "dx": 24, "dy": 0, "canGoBack": true, "canGoForward": true, "viewWidth": 1280 },
+        { "t": 2010, "dx": 42, "dy": 2, "canGoBack": true, "canGoForward": true, "viewWidth": 1280 },
+        { "t": 2020, "dx": 48, "dy": 0, "canGoBack": true, "canGoForward": true, "viewWidth": 1280 }
+      ],
+      "releaseAt": 2150
+    },
+    {
+      "id": "must-not-vertical-scroll-drift",
+      "expectAction": "none",
+      "expectDirection": null,
+      "events": [
+        { "t": 3000, "dx": -4, "dy": 20, "canGoBack": true, "canGoForward": true, "viewWidth": 1280 },
+        { "t": 3016, "dx": -35, "dy": 30, "canGoBack": true, "canGoForward": true, "viewWidth": 1280 },
+        { "t": 3032, "dx": -90, "dy": 15, "canGoBack": true, "canGoForward": true, "viewWidth": 1280 },
+        { "t": 3048, "dx": -120, "dy": 0, "canGoBack": true, "canGoForward": true, "viewWidth": 1280 }
+      ],
+      "releaseAt": 3190
+    },
+    {
+      "id": "must-not-momentum-tail",
+      "expectAction": "none",
+      "expectDirection": null,
+      "events": [
+        { "t": 4000, "dx": -40, "dy": 0, "momentumPhase": "stationary", "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 4016, "dx": -60, "dy": 0, "momentumPhase": "mayBegin", "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 4032, "dx": -80, "dy": 0, "momentumPhase": "active", "canGoBack": true, "canGoForward": false, "viewWidth": 1280 }
+      ],
+      "releaseAt": 4200
+    },
+    {
+      "id": "must-not-retract-cancel",
+      "expectAction": "cancel",
+      "expectDirection": "back",
+      "events": [
+        { "t": 5000, "dx": -30, "dy": 0, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 5016, "dx": -70, "dy": 0, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 5032, "dx": -60, "dy": 0, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 },
+        { "t": 5048, "dx": 55, "dy": 0, "canGoBack": true, "canGoForward": false, "viewWidth": 1280 }
+      ],
+      "releaseAt": 5180
+    }
+  ]
+}

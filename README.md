@@ -44,6 +44,7 @@ Dino Browser brings everyday browsing into a focused Windows desktop app: a cust
 | Action | Shortcut |
 |---|---|
 | Focus the address bar | Ctrl+L or Alt+D |
+| Back / forward history | Alt+Left / Alt+Right, 2-finger swipe right/left, or long-press Back/Forward |
 | New / close / restore a tab | Ctrl+T / Ctrl+W / Ctrl+Shift+T |
 | Move between tabs | Ctrl+Tab / Ctrl+Shift+Tab |
 | Search open and recent tabs | Ctrl+Shift+A |
@@ -54,6 +55,12 @@ Dino Browser brings everyday browsing into a focused Windows desktop app: a cust
 | Zoom in / out / reset | Ctrl++ / Ctrl+- / Ctrl+0 |
 | Toggle full screen | F11 |
 
+### Touchpad navigation
+
+Open **Settings → Appearance → Set up gestures** and try two swipes in each direction. Dino measures the input and recommends a sensitivity. If it sees line-based scroll, setup can also recommend **Legacy touchpad compatibility**. Settings are saved when you choose **Apply recommendation**.
+
+**Horizontal mouse wheel** is a separate option, off by default. Dedicated mouse Back and Forward buttons and Alt+Left/Right always use the same browser history. Drivers report scroll units or navigation commands. Multiple wheel events from a mouse can resemble a touchpad swipe.
+
 ## Privacy at a glance
 
 - **Encrypted browser library:** History, bookmarks, settings, extension metadata, and start-page preferences use Windows DPAPI encryption. The app is designed to fail closed if encryption is unavailable.
@@ -61,7 +68,7 @@ Dino Browser brings everyday browsing into a focused Windows desktop app: a cust
 - **Extensions change that choice:** Local extension support requires a persistent session and retains cookies and site data between launches. Turning extension support off clears that profile.
 - **No saved website passwords:** Password saving is not implemented.
 - **Local Shields:** A small bundled set of ad and analytics hosts can be blocked. You can turn Shields off, add site exceptions, or add hostname rules.
-- **No remote filter updates:** The browser does not fetch filter lists. Search queries go to your selected search engine; extension code may make its own network requests.
+- **Optional filter updates:** Remote filter lists are off by default. Search queries go to your selected search engine.
 
 Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not protect against. Downloaded files and wallpaper image files themselves are not encrypted by the browser.
 
@@ -92,7 +99,11 @@ Dino Browser checks GitHub Releases 15 seconds after startup and every hour whil
 
 ## Patch history
 
-Every version shipped on GitHub Releases corresponds to a numbered patch:
+Patches 8–10 are source updates on GitHub. For Windows installers and in-app updates, see the versioned releases below.
+
+### Patch 8 — Windows navigation gestures
+
+Refined two-finger back and forward swipes, added setup for precision and legacy touchpad input, and kept horizontal mouse-wheel gestures optional. The edge feedback tracks the swipe and eases out when it ends. Back and Forward stay aligned with Chromium history during search and in-page navigation.
 
 ### Patch 7.5 — `1.0.8` ([`v1.0.8`](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.8))
 *Two-finger trackpad back/forward swipe gestures across standard and Private Windows.*
@@ -159,10 +170,10 @@ Interactive Windows checks are tracked in [MANUAL_QA.md](MANUAL_QA.md). The chec
 
 This is an early Electron browser build, and it does not implement every Chromium feature.
 
-- Private windows and multiple browser windows are not implemented.
+- Private Windows use an isolated temporary session. The browser does not offer multiple regular windows.
 - Native page permissions, tab groups, vertical tabs, tab hover cards, and moving tabs between windows are not implemented.
 - Extensions are experimental and limited to user-selected unpacked Manifest V2/V3 folders. There is no Chrome Web Store, CRX, extension action popup, or full Chrome extension API support.
-- Shields uses a small starter list. It does not include cosmetic filtering, scriptlets, fingerprint defenses, remote lists, or ABP/uBlock rule syntax.
+- Shields includes cosmetic filtering, optional remote lists and custom ABP-style rules. Coverage and compatibility vary by site.
 - Start-page bandwidth and time savings are estimates, not measurements.
 - Automatic updates require an installed, packaged build and a published GitHub release; `npm start` development runs do not update.
 
@@ -172,6 +183,7 @@ See [MANUAL_QA.md](MANUAL_QA.md) for the broader gap list and outstanding manual
 
 - [Privacy notes](PRIVACY.md)
 - [Manual QA checklist](MANUAL_QA.md)
+- [Gesture navigation architecture](docs/gestures/ARCHITECTURE.md) and [Touchpad manual QA](docs/gestures/MANUAL_QA.md)
 - [Build and source](https://github.com/shubh26000/dino-browser)
 
 ---

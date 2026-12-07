@@ -1,0 +1,24 @@
+# Phase 1: Gesture design and Windows spike results
+
+Measured on 7 December 2026. Dino Browser 1.0.8, Electron 45.5.0, temporary profiles and loopback fixtures. Reproduce with `node spikes/check-native-overscroll.js` and `node spikes/run-all-spikes.js`.
+
+| Spike | Evidence | Decision |
+| --- | --- | --- |
+| A · Chromium overscroll | Two isolated runs stayed on the second page after six synthetic precise horizontal wheel samples, with the candidate Chromium flags enabled and Dino's swipe preload removed. An earlier run went Back with Dino's preload still registered, so that result cannot be attributed to Chromium. Physical native overscroll and any native indicator are UNVERIFIED. | Use Dino's own recognition and call its browser history model. |
+| B · Input | Electron delivered 30 main-process input events. Observed objects contained type and modifiers, without deltas or momentum phase. Five page wheel events had trusted pixel deltas and no accompanying key or app command in the isolated run. The existing 6 December Yoga recording contains 2,048 events, including 254 web gesture samples and no Alt+Arrow or app-command records. That is evidence from the existing capture, with new capture and live replay still pending. | Take pixel deltas from a dedicated web preload with async IPC. Preserve Alt+Arrow and app-command as distinct inputs. Test overlap rather than assuming every driver emits the same sequence. |
+| C · Page consumption | The 500-iteration scroll-ancestor microbenchmark was below its timer resolution at p50 and p95. It did not measure full dispatch, cross-origin frames, maps, or actual scroll latching. | Use passive capture and post-dispatch checks, scrollable ancestors and conservative interactive-surface guards. Test real pages and cross-origin frames separately. |
+| D · Capture | At 100%, 150%, and 200% forced scale, web capture p95 was 34.21, 34.20 and 33.81 ms. Start Page capture medians were 66.89, 31.83 and 18.16 ms. Half-size JPEGs were 8.1–11.7 KB for the web fixture and 21.4–36.8 KB for Start Page. | Keep capture off the gesture path. Use a bounded in-memory cache and a wave or placeholder when previews are absent. |
+| E · Composition | Shell animation baseline measured 16.70 ms median, 16.80 ms p95 and zero gaps over 20 ms. Moving the live view had a 31.68 ms gap p95. Overlay creation measured 1.43 ms, with no measurement of its full animation path. The existing Yoga worklog records that hiding the web view cut off the wheel stream. | Leave the live web view visible during tracking and validate a click-through overlay above it. Measure the actual gesture implementation independently of the shell baseline. |
+| F · Back/forward cache | Cached loopback Back took 12.15 ms to navigate and 16.34 ms to stop loading. The no-store load stopped in 13.89 ms. The cached load reported `pageshow.persisted: false`. | Treat Chromium back/forward cache hits as optional. Real-site navigation and form/scroll restoration remain UNVERIFIED. |
+
+## Start Page history
+
+Use an explicit internal entry in the shared navigation model for the first implementation. The Start Page already lives in trusted shell DOM with its own preload, theme and library state. A real document in each tab would require a new internal protocol and a separate origin-scoped bridge for this UI. Virtual entries preserve the existing trust boundary and keep Chromium responsible for real web entries. The cost is explicit forward truncation, reconciliation with redirects and same-document history, and reconstruction on session restore. Those paths require regression tests.
+
+Rightward content pull at the left edge means Back. Leftward content pull at the right edge means Forward. The physical rule is independent of UI mirroring. This run confirmed the Electron synthetic delta sign conversion only. Windows natural scrolling settings, RTL pages, and physical-device behavior remain UNVERIFIED.
+
+## Capture a new hardware trace
+
+From an interactive Windows terminal run `node spikes/record-gestures.js --out=local-yoga-gestures.json`. This launches a temporary profile on a loopback fixture. Try slow and fast swipes in both directions, a short twitch, vertical drift, horizontal box scrolling, pinch and Shift+wheel. Type dummy text in the test field and swipe immediately afterward. Press Enter in the terminal to explicitly save. The trace contains input metadata and timestamps. The recorder does not copy typed characters or page text. Keep the local trace outside commits until reviewed.
+
+Version-specific API reference: [Electron 45.5.0 NavigationHistory](https://raw.githubusercontent.com/electron/electron/v45.5.0/docs/api/navigation-history.md). The installed Electron 45.5.0 declarations were used for `sendInputEvent`, `capturePage` and `WebContentsView`.

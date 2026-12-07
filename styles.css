@@ -3191,3 +3191,125 @@ body.high-contrast.density-compact .tab.active {
   font-size: 11px;
   white-space: nowrap;
 }
+
+.gesture-overlay-root,
+.gesture-overlay-body {
+  background: transparent;
+  overflow: hidden;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gesture-stage {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 94px;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
+}
+
+.gesture-stage.overlay-mode {
+  top: 0;
+}
+
+.gesture-edge-shadow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 72px;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gesture-edge-shadow.right-side {
+  left: auto;
+  right: 0;
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0));
+}
+
+.gesture-wave-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.gesture-wave-path {
+  fill: var(--accent, #496fe8);
+  fill-opacity: 0.86;
+  transition: fill-opacity 120ms ease;
+}
+
+.gesture-wave-path.ready {
+  fill-opacity: 0.96;
+}
+
+.gesture-wave-arrow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  background: rgba(15, 21, 35, 0.35);
+  opacity: 0;
+  will-change: transform, opacity;
+  pointer-events: none;
+  transition: background-color 110ms ease-out;
+}
+
+.gesture-wave-arrow.ready {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+:root[data-high-contrast="true"] .gesture-wave-path {
+  fill: Highlight;
+  stroke: HighlightText;
+  stroke-width: 2px;
+}
+
+:root[data-high-contrast="true"] .gesture-wave-arrow {
+  background: ButtonFace;
+  color: ButtonText;
+  border: 2px solid HighlightText;
+}
+
+.gesture-test-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  min-height: 104px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--border);
+  background: var(--surface-1);
+  margin-top: 8px;
+}
+
+.gesture-test-telemetry {
+  font-size: 13px;
+  color: var(--text-secondary);
+  min-height: 1.5em;
+}
+
+.gesture-setup-progress {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.gesture-test-dialog .dialog-actions {
+  flex-wrap: wrap;
+}

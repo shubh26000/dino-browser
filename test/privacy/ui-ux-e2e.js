@@ -216,8 +216,12 @@ foreach ($p in $pts) {
     await sleep(250);
     await ui.click('#address');
     await sleep(150);
-    const chromeFocusedAfterWeb = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.isFocused());
-    assert.equal(chromeFocusedAfterWeb, true, 'Clicking #address after closing + tab back to a web tab must focus browser chrome WebContents');
+    const chromeFocus = await app.evaluate(({ BrowserWindow, webContents }) => {
+      const win = BrowserWindow.getAllWindows().find((entry) => entry.webContents.getURL().endsWith('/index.html'));
+      return { focused: win.webContents.isFocused(), windowFocused: win.isFocused(),
+        focusedContents: webContents.getFocusedWebContents()?.getURL(), windows: BrowserWindow.getAllWindows().map((entry) => entry.webContents.getURL()) };
+    });
+    assert.equal(chromeFocus.focused, true, `Clicking the address bar after closing a tab must transfer focus to browser chrome: ${JSON.stringify(chromeFocus)}`);
     await ui.keyboard.press('Control+a');
     await ui.keyboard.type(`https://lightsite.example:${httpsPort}/light`);
     await ui.keyboard.press('Enter');

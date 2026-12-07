@@ -72,6 +72,10 @@ function isTrustedUiUrl(address, trustedUrl) {
   return address === trustedUrl;
 }
 
+function isCanceledNavigation(error) {
+  return error?.code === 'ERR_ABORTED' || error?.errno === -3;
+}
+
 function describeNavigationError(errorCode, errorDescription, url) {
   const knownErrors = {
     [-106]: ['You’re offline', 'Check your internet connection, then try again.'],
@@ -99,6 +103,7 @@ module.exports = {
   getHomeUrl,
   isAllowedNavigation,
   isAllowedViewSource,
+  isCanceledNavigation,
   isTrustedUiUrl,
   normalizeAddress,
 };
