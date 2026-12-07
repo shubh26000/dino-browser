@@ -24,7 +24,7 @@ const ICONS = {
   starFilled: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z" fill="currentColor" stroke="none"/>',
   maximize: '<rect x="6" y="6" width="12" height="12" rx="1"/>',
   restore: '<path d="M8 8V5h11v11h-3M5 8h11v11H5z"/>',
-  reload: '<path d="M20 7v5h-5M19 12a7 7 0 1 1-2-4.9L20 12"/>',
+  reload: '<path d="M20 13a8 8 0 1 1-2.3-6.7L20 8.6M20 4.5v4.1h-4.1"/>',
   stop: '<path d="M7 7h10v10H7z"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -559,6 +559,16 @@ function getStartPageTopSites() {
     .slice(0, 10);
 }
 
+function getStartShortcutFavicons() {
+  const icons = new Map();
+  for (const entry of [...browserState.tabs, ...library.bookmarks, ...library.history]) {
+    if (!entry.favicon) continue;
+    const origin = URL.parse(entry.url)?.origin;
+    if (origin && !icons.has(origin)) icons.set(origin, entry.favicon);
+  }
+  return icons;
+}
+
 function buildStartPageStats() {
   const stats = library.shieldsStats || { ads: 0, trackers: 0, custom: 0 };
   const totalBlocked = stats.ads + stats.trackers + stats.custom;
@@ -651,10 +661,10 @@ function renderPrivacyWeekChart(chart, stats) {
   chart.append(columns);
 }
 
-function buildShortcut(entry, isCustom = false) {
+function buildShortcut(entry, faviconUrl) {
   const tile = document.createElement('article');
   tile.className = 'start-shortcut';
-  const shortcutId = isCustom ? entry.id : null;
+  const shortcutId = entry.custom ? entry.id : null;
   if (shortcutId) {
     tile.dataset.shortcutId = shortcutId;
     tile.draggable = true;
@@ -668,17 +678,27 @@ function buildShortcut(entry, isCustom = false) {
   const favicon = document.createElement('span');
   favicon.className = 'start-shortcut-icon';
   favicon.setAttribute('aria-hidden', 'true');
-  favicon.textContent = (entry.title || entry.url).trim().slice(0, 1).toUpperCase();
+  const initial = document.createTextNode((entry.title || entry.url).trim().slice(0, 1).toUpperCase());
+  favicon.append(initial);
   const shortcutColors = ['#28385d', '#264253', '#3d315c', '#3f3545', '#31503f', '#4a3830', '#29465a', '#34424d'];
   const shortcutHash = [...(entry.url || entry.title || '')].reduce((hash, character) => ((hash * 31) + character.charCodeAt(0)) >>> 0, 7);
   favicon.style.setProperty('--shortcut-color', shortcutColors[shortcutHash % shortcutColors.length]);
+  if (faviconUrl) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.draggable = false;
+    image.addEventListener('load', () => initial.remove(), { once: true });
+    image.addEventListener('error', () => image.remove(), { once: true });
+    favicon.append(image);
+    image.src = faviconUrl;
+  }
   const label = document.createElement('span');
   label.className = 'start-shortcut-label';
   label.textContent = entry.title || entry.url;
   open.append(favicon, label);
   open.addEventListener('click', () => run(window.browser.navigate(entry.url)));
   tile.append(open);
-  if (isCustom) {
+  if (shortcutId) {
     const actions = document.createElement('details');
     actions.className = 'start-shortcut-actions';
     const summary = document.createElement('summary');
@@ -1061,6 +1081,8 @@ function renderStartPageContent(focusSearch = false) {
     contentHost.className = 'start-content-layer';
     root.prepend(contentHost);
   }
+  const previousScrollTop = contentHost.querySelector('.start-content')?.scrollTop || 0;
+  const previousPageScrollTop = contentHost.scrollTop;
   contentHost.replaceChildren();
   let backdrop = root.querySelector('.start-backdrop');
   if (!backdrop) {
@@ -1152,31 +1174,29 @@ function renderStartPageContent(focusSearch = false) {
   if (settings.showShortcuts) {
     const shortcutSection = document.createElement('section');
     shortcutSection.className = 'start-shortcuts';
-    shortcutSection.setAttribute('aria-labelledby', 'start-shortcuts-heading');
-    const header = document.createElement('div');
-    header.className = 'start-shortcuts-header';
-    const heading = document.createElement('h2');
-    heading.id = 'start-shortcuts-heading';
-    heading.textContent = 'Shortcuts';
+    shortcutSection.setAttribute('aria-label', 'Shortcuts');
     const customEntries = settings.shortcuts.map((shortcut) => ({ ...shortcut, custom: true }));
     const customUrls = new Set(settings.shortcuts.map((shortcut) => shortcut.url));
     const topSites = getStartPageTopSites()
       .filter((entry) => !customUrls.has(entry.url))
       .slice(0, Math.max(0, 10 - customEntries.length));
     const add = document.createElement('button');
-    add.className = 'start-shortcut-add';
+    add.className = 'start-shortcut-open start-shortcut-add';
     add.type = 'button';
-    add.append(makeIcon('add'), 'Add shortcut');
+    const addIcon = document.createElement('span');
+    addIcon.className = 'start-shortcut-icon';
+    addIcon.append(makeIcon('add'));
+    const addLabel = document.createElement('span');
+    addLabel.className = 'start-shortcut-label';
+    addLabel.textContent = 'Add shortcut';
+    add.append(addIcon, addLabel);
     add.addEventListener('click', () => openShortcutDialog());
-    header.append(heading, add);
-    shortcutSection.append(header);
-    const entries = [...customEntries, ...topSites];
-    if (entries.length) {
-      const grid = document.createElement('div');
-      grid.className = 'start-shortcut-grid';
-      for (const entry of entries) grid.append(buildShortcut(entry, entry.custom));
-      shortcutSection.append(grid);
+    const icons = getStartShortcutFavicons();
+    for (const entry of [...customEntries, ...topSites]) {
+      const origin = URL.parse(entry.url)?.origin;
+      shortcutSection.append(buildShortcut(entry, entry.favicon || icons.get(origin)));
     }
+    shortcutSection.append(add);
     content.append(shortcutSection);
   }
 
@@ -1190,6 +1210,7 @@ function renderStartPageContent(focusSearch = false) {
     }
     content.append(widgets);
   }
+  contentHost.append(content);
   if (photo || settings.showPrivacyStats) {
     const footer = document.createElement('div');
     footer.className = 'start-footer';
@@ -1203,9 +1224,10 @@ function renderStartPageContent(focusSearch = false) {
       footer.append(credit);
     }
     if (settings.showPrivacyStats) footer.append(buildStartPageStats());
-    content.append(footer);
+    contentHost.append(footer);
   }
-  contentHost.append(content);
+  content.scrollTop = previousScrollTop;
+  contentHost.scrollTop = previousPageScrollTop;
   if (playEntrance) {
     const centerChildren = [...center.children];
     const entranceItems = [
@@ -1241,7 +1263,7 @@ function renderStartPageContent(focusSearch = false) {
     searchInput
     && (focusSearch || shouldRefocusSearch)
     && !document.querySelector('#customize-drawer:not([hidden])')
-  ) searchInput.focus();
+  ) searchInput.focus({ preventScroll: !focusSearch });
   else if (focusedShortcutId) {
     root.querySelector(`[data-shortcut-id="${CSS.escape(focusedShortcutId)}"] .start-shortcut-open`)?.focus();
   } else if (focusedWidgetId) {
@@ -3683,7 +3705,8 @@ function setLibrary(data) {
     syncSettingsControls();
     syncDownloadFolderSetting();
   }
-  if (browserState.internalPage === 'home' && changedStartPageDisplay) {
+  const changedShortcuts = library.startPage?.showShortcuts && (changedHistory || changedBookmarks);
+  if (browserState.internalPage === 'home' && (changedStartPageDisplay || changedShortcuts)) {
     renderStartPageContent(!previousLibrary.startPage);
   }
   if (browserState.internalPage === 'home') {

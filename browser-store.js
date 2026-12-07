@@ -20,6 +20,7 @@ const { normalizeSound } = require('./audio/config');
 const { photos, colors, defaultId: DEFAULT_START_WALLPAPER } = require('./assets/wallpapers/catalog');
 
 const HISTORY_LIMIT = 1000;
+const HISTORY_FAVICON_LIMIT = 40;
 const BOOKMARK_LIMIT = 500;
 const DOWNLOAD_LIMIT = 200;
 const ENCRYPTED_FILE_HEADER = 'ChromiumBrowserEncrypted:v1\n';
@@ -506,6 +507,16 @@ class BrowserStore {
     const entry = this.state.history.find((item) => item.url === url);
     if (!entry || typeof title !== 'string' || !title) return false;
     entry.title = title.slice(0, 500);
+    return true;
+  }
+
+  updateHistoryFavicon(url, favicon) {
+    const entry = this.state.history.find((item) => item.url === url);
+    const safeFavicon = sanitizeBookmarkFavicon(favicon);
+    if (!entry || !safeFavicon || entry.favicon === safeFavicon) return false;
+    entry.favicon = safeFavicon;
+    const withIcons = this.state.history.filter((item) => item.favicon);
+    for (const old of withIcons.slice(HISTORY_FAVICON_LIMIT)) delete old.favicon;
     return true;
   }
 
@@ -1225,8 +1236,18 @@ function parseState(text) {
     throw new TypeError('Saved browser settings are invalid.');
   }
 
+  let historyIcons = 0;
+  const history = saved.history.slice(0, HISTORY_LIMIT).map(({ favicon, ...entry }) => {
+    const safeFavicon = sanitizeBookmarkFavicon(favicon);
+    if (safeFavicon && historyIcons < HISTORY_FAVICON_LIMIT) {
+      entry.favicon = safeFavicon;
+      historyIcons += 1;
+    }
+    return entry;
+  });
+
   return {
-    history: saved.history.slice(0, HISTORY_LIMIT),
+    history,
     sound: normalizeSound(saved.sound),
     bookmarks: saved.bookmarks.slice(0, BOOKMARK_LIMIT).map((entry) => ({
       ...entry,

@@ -41,6 +41,31 @@ test('persists settings, history, and bookmarks across loads', async (context) =
   assert.equal(state.settings.ambient, false);
 });
 
+test('keeps a bounded set of shortcut favicons with encrypted history', async (context) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-history-favicons-'));
+  context.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, 'browser-data.enc');
+  const encryption = makeEncryption();
+  const store = new BrowserStore(filePath, encryption);
+  const favicon = 'data:image/png;base64,aWNvbg==';
+
+  for (let index = 0; index < 41; index += 1) {
+    const url = `https://site-${index}.example/`;
+    store.recordVisit(url, String(index), index + 1);
+    assert.equal(store.updateHistoryFavicon(url, favicon), true);
+  }
+  assert.equal(store.updateHistoryFavicon('https://site-40.example/', 'https://example.com/icon.png'), false);
+  await store.save();
+
+  const reloaded = new BrowserStore(filePath, encryption);
+  const { history } = await reloaded.load();
+  assert.equal(history[0].favicon, favicon);
+  assert.equal(history.at(-1).favicon, undefined);
+  assert.equal(history.filter((entry) => entry.favicon).length, 40);
+  reloaded.clearHistory();
+  assert.deepEqual(reloaded.snapshot().history, []);
+});
+
 test('migrates plaintext browser data to encryption before removing the old file', async (context) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chromium-browser-migration-'));
   context.after(() => fs.rm(directory, { recursive: true, force: true }));

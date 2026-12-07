@@ -4,7 +4,7 @@
   <p><strong>A lightweight Windows desktop browser built with Electron and Chromium.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white" alt="Platform: Windows" />
-    <img src="https://img.shields.io/badge/version-1.0.9-5B6CFF" alt="Version 1.0.9" />
+    <img src="https://img.shields.io/badge/version-2.0.0-5B6CFF" alt="Version 2.0.0" />
     <img src="https://img.shields.io/badge/engine-Electron%20%2B%20Chromium-47848F?logo=electron&logoColor=white" alt="Electron and Chromium" />
   </p>
   <p>
@@ -23,9 +23,9 @@ Dino Browser combines a customizable start page, adaptive browser colors, touchp
 | | |
 |---|---|
 | **Platform** | Windows desktop |
-| **App identity** | **Dino Browser** (`Dino Browser.exe` / `Dino-Browser-Setup-1.0.9.exe`) |
+| **App identity** | **Dino Browser** (`Dino Browser.exe` / `Dino-Browser-Setup-2.0.0.exe`) |
 | **Built with** | Electron and its bundled Chromium engine |
-| **Latest release** | [1.0.9 (Patches 8–10)](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.9) |
+| **Latest release** | [2.0.0](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.0) |
 | **Data storage** | Browser library encrypted with Windows DPAPI; website storage is temporary by default |
 | **Project status** | Early build; see the [manual QA checklist](MANUAL_QA.md) for verification status and known gaps |
 
@@ -88,7 +88,7 @@ Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not prote
 
 ### Quick install (recommended — no terminal required)
 
-1. Download **`Dino-Browser-Setup-1.0.9.exe`** from the [Latest GitHub Release](https://github.com/shubh26000/dino-browser/releases/latest).
+1. Download **`Dino-Browser-Setup-2.0.0.exe`** from the [Latest GitHub Release](https://github.com/shubh26000/dino-browser/releases/latest).
 2. Double-click the downloaded `.exe` and follow the Windows setup wizard (you can keep the default per-user folder or choose another directory — no administrator rights or terminal needed).
 3. Launch **Dino Browser** from the Desktop shortcut or Start Menu.
 
@@ -111,7 +111,13 @@ Dino Browser checks GitHub Releases 15 seconds after startup and every hour whil
 
 ## Patch history
 
-Dino Browser 1.0.9 bundles Patches 8–10 in one Windows installer and in-app update.
+### Patch 2.0 — 2.0.0
+
+- **Privacy activity:** The Start Page keeps the privacy panel visible while shortcuts and widgets scroll above it.
+- **Shortcuts:** Compact icon tiles show cached site favicons and retain their labels, editing controls, and keyboard shortcuts.
+- **Toolbar:** A redrawn reload arrow still switches to Stop during navigation.
+
+[Dino Browser 1.0.9](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.9) bundled Patches 8–10 in one Windows installer and in-app update.
 
 ### Patch 10 — Start page and adaptive colors
 

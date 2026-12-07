@@ -1455,6 +1455,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     const currentUrl = contents.getURL();
     if (!tab.failedNavigation) {
       store.recordVisit(currentUrl, tab.title);
+      if (tab.favicon) store.updateHistoryFavicon(currentUrl, tab.favicon);
       if (tab.favicon && store?.updateBookmarkFavicon(currentUrl, tab.favicon)) {
         void persistAndSendLibrary();
       } else {
@@ -1533,6 +1534,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     navigationService.reconcileStoppedLoad(tab, contents);
     gestureController.scheduleIdleCapture(tab, 260);
     store.recordVisit(currentUrl, tab.title);
+    if (tab.favicon) store.updateHistoryFavicon(currentUrl, tab.favicon);
     if (tab.favicon && store?.updateBookmarkFavicon(currentUrl, tab.favicon)) {
       void persistAndSendLibrary();
     } else {
@@ -2608,8 +2610,11 @@ async function updateTabFaviconFromPage(tab, favicons) {
     const matching = tab.nav.timeline.find((e) => e.kind === 'web' && e.url === currentUrl);
     if (matching) matching.favicon = dataUrl;
   }
+  const historyIconChanged = store?.updateHistoryFavicon(currentUrl, dataUrl);
   if (store?.updateBookmarkFavicon(currentUrl, dataUrl)) {
     void persistAndSendLibrary();
+  } else if (historyIconChanged) {
+    scheduleLibrarySave();
   }
 }
 

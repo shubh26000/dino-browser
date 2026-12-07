@@ -117,6 +117,7 @@ async function runUiUxE2E() {
     // 1. Browser opens maximized automatically
     const isMaximized = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized());
     assert.equal(isMaximized, true, 'Dino Browser should automatically open maximized on launch');
+    const reloadPath = await ui.locator('#reload svg path').getAttribute('d');
 
     // 2. Unified Start Page stats card check
     const statsLayout = await ui.evaluate(() => {
@@ -158,6 +159,43 @@ async function runUiUxE2E() {
     await ui.waitForFunction(async () => (await window.browser.getLibrary()).settings.searchEngine === 'google');
     await ui.evaluate(() => window.browser.openInternal('home'));
     await home.getByRole('button', { name: 'Search', exact: true }).waitFor();
+
+    // A full shortcut grid should scroll separately from Privacy activity.
+    const shortcuts = Array.from({ length: 20 }, (_, index) => ({
+      id: `layout-${index}`,
+      title: `Site ${index + 1}`,
+      url: `https://site-${index + 1}.example/`,
+    }));
+    await ui.evaluate((entries) => window.browser.updateStartPage({ shortcuts: entries }), shortcuts);
+    await ui.waitForFunction(() => document.querySelectorAll('.start-shortcut').length === 20);
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((entry) => entry.webContents.getURL().endsWith('/index.html'));
+      win.unmaximize();
+      win.setSize(860, 555);
+    });
+    await ui.waitForFunction(() => window.innerHeight <= 565 && window.innerWidth <= 875);
+    const compactLayout = await home.evaluate((root) => {
+      const content = root.querySelector('.start-content');
+      const privacy = root.querySelector('.privacy-stats-card');
+      const icon = root.querySelector('.start-shortcut-icon');
+      const before = privacy.getBoundingClientRect();
+      content.scrollTop = content.scrollHeight;
+      const after = privacy.getBoundingClientRect();
+      return {
+        scrolled: content.scrollTop > 0,
+        privacyVisible: before.top >= content.getBoundingClientRect().bottom && before.bottom <= root.getBoundingClientRect().bottom,
+        privacyStayedPut: before.top === after.top,
+        iconIsCompact: icon.offsetHeight === icon.offsetWidth && icon.offsetHeight <= 56,
+      };
+    });
+    assert.deepEqual(compactLayout, {
+      scrolled: true, privacyVisible: true, privacyStayedPut: true, iconIsCompact: true,
+    });
+    await ui.evaluate(() => window.browser.updateStartPage({ shortcuts: [] }));
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows().find((entry) => entry.webContents.getURL().endsWith('/index.html')).maximize();
+    });
+    await ui.waitForFunction(() => document.querySelector('#window-maximize').getAttribute('aria-label') === 'Restore window');
 
     // 3. Open + new tab -> verify + stays after last tab even when first tab is active -> trigger hover card (>500ms) -> close it -> verify address bar is HTCLIENT
     await ui.click('#new-tab');
@@ -294,12 +332,15 @@ foreach ($p in $pts) {
     await ui.keyboard.type(`https://lightsite.example:${httpsPort}/slow-light`);
     await ui.keyboard.press('Enter');
     await ui.waitForSelector('#reload[aria-label="Stop loading"]');
+    assert.notEqual(await ui.locator('#reload svg path').getAttribute('d'), reloadPath);
     await sleep(230);
     assert.equal(await ui.locator('.toolbar').evaluate((toolbar) => window.getComputedStyle(toolbar).backgroundColor),
       'rgb(22, 27, 38)', 'A loading page must retain the previous palette');
     await waitForPage(app, ['lightsite.example', '/slow-light']);
     await waitForChromeColor(ui, 'rgb(255, 255, 255)');
     await ui.locator('.tab.active img.tab-favicon').waitFor();
+    await ui.getByRole('button', { name: 'Reload page' }).waitFor();
+    assert.equal(await ui.locator('#reload svg path').getAttribute('d'), reloadPath);
     const frames = await ui.evaluate(() => {
       window.chromeColorTrace.running = false;
       return window.chromeColorTrace.frames;
@@ -568,6 +609,11 @@ foreach ($p in $pts) {
     await waitForChromeColor(ui, 'rgb(22, 27, 38)');
     assert.equal(await ui.locator('.browser-chrome').evaluate((chrome) =>
       chrome.getAnimations().some(({ transitionProperty }) => transitionProperty === '--chrome-paint')), false);
+
+    await ui.evaluate(() => window.browser.newTab());
+    const familiarSiteIcon = home.getByRole('button', { name: /^Light Search,/ }).first().locator('img');
+    await familiarSiteIcon.waitFor();
+    assert.match(await familiarSiteIcon.getAttribute('src'), /^data:image\//);
 
     // 8. Closing the only remaining tab must close the browser window
     while ((await ui.locator('.tab').count()) > 1) {
