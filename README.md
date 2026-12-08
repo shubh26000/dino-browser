@@ -4,9 +4,10 @@
   <p><strong>A lightweight Windows desktop browser built with Electron and Chromium.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white" alt="Platform: Windows" />
-    <img src="https://img.shields.io/badge/version-2.0.0-5B6CFF" alt="Version 2.0.0" />
+    <a href="https://github.com/shubh26000/dino-browser/releases/latest"><img src="https://img.shields.io/github/v/release/shubh26000/dino-browser?label=version&amp;color=5B6CFF" alt="Latest Dino Browser release" /></a>
     <img src="https://img.shields.io/badge/engine-Electron%20%2B%20Chromium-47848F?logo=electron&logoColor=white" alt="Electron and Chromium" />
   </p>
+  <p><a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>Download Dino Browser for Windows</strong></a></p>
   <p>
     <a href="#features">Features</a> ·
     <a href="#patch-history">Patch history</a> ·
@@ -23,9 +24,9 @@ Dino Browser combines a customizable start page, adaptive browser colors, touchp
 | | |
 |---|---|
 | **Platform** | Windows desktop |
-| **App identity** | **Dino Browser** (`Dino Browser.exe` / `Dino-Browser-Setup-2.0.0.exe`) |
+| **App identity** | **Dino Browser** (`Dino Browser.exe`) |
 | **Built with** | Electron and its bundled Chromium engine |
-| **Latest release** | [2.0.0](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.0) |
+| **Latest release** | [2.0.1](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.1) |
 | **Data storage** | Browser library encrypted with Windows DPAPI; website storage is temporary by default |
 | **Project status** | Early build; see the [manual QA checklist](MANUAL_QA.md) for verification status and known gaps |
 
@@ -86,17 +87,22 @@ Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not prote
 
 ## Install and update on Windows
 
-### Quick install (recommended — no terminal required)
+### First-time setup
 
-1. Download **`Dino-Browser-Setup-2.0.0.exe`** from the [Latest GitHub Release](https://github.com/shubh26000/dino-browser/releases/latest).
-2. Double-click the downloaded `.exe` and follow the Windows setup wizard (you can keep the default per-user folder or choose another directory — no administrator rights or terminal needed).
+1. Download the [Dino Browser 2.0.1 Windows installer](https://github.com/shubh26000/dino-browser/releases/download/v2.0.1/Dino-Browser-Setup-2.0.1.exe).
+2. Double-click the downloaded `.exe` and follow the Windows setup wizard. The default per-user installation works without administrator rights or a terminal.
 3. Launch **Dino Browser** from the Desktop shortcut or Start Menu.
 
 > **Upgrading from older Chromium Browser builds (`1.0.1`–`1.0.5`):** Because `1.0.6` completes the product rename from *Chromium Browser* to *Dino Browser*, download and run `Dino-Browser-Setup-1.0.6.exe` once. On first launch, Dino Browser automatically migrates your encrypted local library (`browser-data.enc`) if a previous `chromium-desktop-browser` profile exists.
 
 ### Automatic updates
 
-Dino Browser checks GitHub Releases 15 seconds after startup and every hour while open, then downloads updates in the background. **Restart to update** in **Settings → About** saves your session, installs the update without a setup wizard, and reopens Dino. Closing Dino applies a downloaded update in the background so the next launch uses the new version. Opening the standalone installer directly still shows the Windows setup wizard.
+Dino Browser checks for updates after startup and hourly while open. You can also go to **Settings → About → Check for updates**. Downloads run in the background.
+
+- **Restart to update** saves your session, installs the downloaded update silently, and reopens Dino.
+- **Close the last Dino window** to let a downloaded update install in the background. Your next launch uses the updated version.
+
+You can upgrade from 2.0.0 through **Settings → About** using the same steps.
 
 ### Build the installer from source (developers)
 
@@ -110,6 +116,14 @@ Dino Browser checks GitHub Releases 15 seconds after startup and every hour whil
 **Signing:** Current installers are unsigned. Update downloads come from GitHub over HTTPS and `electron-updater` verifies SHA-512 release metadata (`latest.yml`), though Windows SmartScreen warnings appear until an Authenticode certificate is configured.
 
 ## Patch history
+
+### Patch 2.0.1 · Silent Windows updates
+
+- In-app updates apply without a setup wizard when you restart or close Dino.
+- **Restart to update** saves your browser session before handing off to the installer.
+- The 2.0.1 installer supports silent upgrades initiated by Dino Browser 2.0.0.
+
+[Dino Browser 2.0.1 release and Windows download](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.1)
 
 ### Patch 2.0 — 2.0.0
 
