@@ -126,7 +126,8 @@ let activeTabId;
 let nextTabId = 1;
 let store;
 let storeReady;
-let savingOnQuit;
+let quitPhase = 'idle';
+let restartOnQuit = false;
 let extensionSupportRestartRequired = false;
 const extensionInstallTickets = new Map();
 const extensionRuntimeErrors = new Map();
@@ -202,7 +203,9 @@ function configureAutoUpdater() {
   }));
   autoUpdater.on('error', (error) => {
     console.error('Dino Browser update error:', error);
-    setUpdateStatus('error', { error: error.message || 'Update check failed.' });
+    const installing = updateStatus.state === 'installing';
+    if (installing) quitPhase = 'idle';
+    setUpdateStatus(installing ? 'install-error' : 'error', { error: error.message || 'Update failed.' });
   });
 
   updateCheckTimer = setTimeout(() => {
@@ -224,7 +227,7 @@ async function checkForBrowserUpdates() {
     setUpdateStatus('unsupported');
     return updateStatus;
   }
-  if (['checking', 'downloading', 'downloaded'].includes(updateStatus.state)) return updateStatus;
+  if (['checking', 'downloading', 'downloaded', 'installing'].includes(updateStatus.state)) return updateStatus;
 
   setUpdateStatus('checking', { error: null });
   try {
@@ -2300,10 +2303,14 @@ ipcMain.handle('toolbar-panel:install-extension', async (event) => {
     return false;
   }
 });
+function restartBrowser() {
+  restartOnQuit = true;
+  app.quit();
+}
+
 ipcMain.handle('toolbar-panel:restart', (event) => {
   assertTrustedToolbarPanelSender(event);
-  app.relaunch();
-  app.exit(0);
+  restartBrowser();
 });
 ipcMain.handle('toolbar-panel:action', async (event, { name, payload } = {}) => {
   assertTrustedToolbarPanelSender(event);
@@ -3227,7 +3234,7 @@ ipcMain.handle('browser:install-update', (event) => {
   if (!app.isPackaged || updateStatus.state !== 'downloaded') {
     throw new Error('There is no downloaded update ready to install.');
   }
-  autoUpdater.quitAndInstall(false, true);
+  restartBrowser();
   return true;
 });
 ipcMain.handle('browser:inspect-extension', async (event) => {
@@ -3296,8 +3303,7 @@ ipcMain.handle('browser:disable-extension-support', async (event) => {
 });
 ipcMain.handle('browser:restart', (event) => {
   assertTrustedUiSender(event);
-  app.relaunch();
-  app.quit();
+  restartBrowser();
 });
 ipcMain.handle('browser:import-bookmarks', async (event) => {
   assertTrustedUiSender(event);
@@ -4078,14 +4084,15 @@ app.on('window-all-closed', () => {
   }
 });
 app.on('before-quit', (event) => {
-  if (!storeReady || savingOnQuit) return;
+  if (!storeReady || quitPhase === 'ready') return;
   event.preventDefault();
-  savingOnQuit = true;
+  if (quitPhase === 'saving') return;
+  quitPhase = 'saving';
   snapshotStore.clearAll();
   clearTimeout(shieldsStatsSaveTimer);
   clearTimeout(librarySaveTimer);
   clearInterval(listUpdateTimer);
-  const flushTasks = [persistStore()];
+  const flushTasks = [];
   for (const [siteKey, pending] of pendingForgetTimers.entries()) {
     clearTimeout(pending.timer);
     pendingForgetTimers.delete(siteKey);
@@ -4104,8 +4111,9 @@ app.on('before-quit', (event) => {
   const s = store.state.settings;
   if (s.clearHistoryOnExit) {
     store.clearHistory();
-    flushTasks.unshift(persistStore());
   }
+  const savingProfile = persistStore();
+  flushTasks.push(savingProfile);
   const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
   if (s.clearCookiesOnExit) {
     flushTasks.push(browserSession.clearStorageData().catch(() => {}));
@@ -4115,5 +4123,22 @@ app.on('before-quit', (event) => {
   if (s.clearCacheOnExit) {
     flushTasks.push(browserSession.clearCache().catch(() => {}));
   }
-  void Promise.allSettled(flushTasks).finally(() => app.quit());
+  void Promise.allSettled(flushTasks).then(async () => {
+    const restart = restartOnQuit;
+    restartOnQuit = false;
+    const installUpdate = restart && app.isPackaged && updateStatus.state === 'downloaded';
+    if (installUpdate && !await savingProfile) {
+      quitPhase = 'idle';
+      setUpdateStatus('downloaded');
+      return;
+    }
+    quitPhase = 'ready';
+    if (installUpdate) {
+      setUpdateStatus('installing');
+      autoUpdater.quitAndInstall(true, true);
+      return;
+    }
+    if (restart) app.relaunch();
+    app.quit();
+  });
 });

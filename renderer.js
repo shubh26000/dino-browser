@@ -160,16 +160,19 @@ function renderUpdateStatus(status) {
     idle: 'Updates are checked automatically. You can also check now.',
     checking: 'Checking for updates…',
     downloading: `Downloading update${version}${percent}…`,
-    downloaded: `Update${version} is ready — restart now or close Dino Browser to install automatically.`,
+    downloaded: `Update${version} will install in the background when you restart or close Dino Browser.`,
+    installing: 'Installing the update and restarting Dino Browser…',
+    'install-error': 'Could not start the update. Check for updates and try again.',
     'not-available': 'Dino Browser is up to date.',
     unsupported: 'Updates are available in installed versions of Dino Browser.',
     error: 'Could not check for updates. Check your connection and try again.',
   };
   updateStatusLine.textContent = labels[status.state] || labels.idle;
   const busy = ['checking', 'downloading'].includes(status.state);
-  checkUpdateButton.disabled = busy || status.state === 'unsupported';
+  checkUpdateButton.disabled = busy || status.state === 'unsupported' || status.state === 'installing';
   checkUpdateButton.textContent = busy ? 'Checking…' : 'Check for updates';
   restartUpdateButton.hidden = status.state !== 'downloaded';
+  restartUpdateButton.disabled = status.state !== 'downloaded';
 }
 
 function isWebPageActive(state = browserState) {
@@ -2516,7 +2519,7 @@ function openSiteDataDialog() {
   restartUpdateButton.addEventListener('click', () => {
     restartUpdateButton.disabled = true;
     run(window.browser.installUpdate().then(() => {
-      updateStatusLine.textContent = 'Closing Dino Browser to install the update…';
+      updateStatusLine.textContent = 'Saving your session before restarting…';
     }).catch((error) => {
       restartUpdateButton.disabled = false;
       throw error;
@@ -2525,7 +2528,7 @@ function openSiteDataDialog() {
   updateControls.append(updateStatusLine, checkUpdateButton, restartUpdateButton);
   addSetting(
     'Updates',
-    'Dino Browser checks for releases and downloads updates in the background while you browse, then installs automatically when you restart or close the browser.',
+    'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
     updateControls,
   );
   window.browser.getUpdateStatus().then(renderUpdateStatus).catch(() => {});

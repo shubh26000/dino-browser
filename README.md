@@ -96,7 +96,7 @@ Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not prote
 
 ### Automatic updates
 
-Dino Browser checks GitHub Releases 15 seconds after startup and every hour while open, downloads updates automatically in the background, and installs them either immediately when you click **Restart to update** in **Settings → About** or automatically when you close Dino Browser.
+Dino Browser checks GitHub Releases 15 seconds after startup and every hour while open, then downloads updates in the background. **Restart to update** in **Settings → About** saves your session, installs the update without a setup wizard, and reopens Dino. Closing Dino applies a downloaded update in the background so the next launch uses the new version. Opening the standalone installer directly still shows the Windows setup wizard.
 
 ### Build the installer from source (developers)
 

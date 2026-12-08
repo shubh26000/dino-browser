@@ -2,17 +2,20 @@
 
 ## Self-updates (1.0.5+ packaged builds)
 
-- [ ] Install a prior version, install 1.0.5 once, then publish a higher version
-  as a public, non-draft GitHub release with generated `latest.yml` metadata.
+- [ ] On a disposable Windows profile, install the older build and make a higher
+  version available through an isolated test feed with generated `latest.yml` metadata.
 - [ ] Verify the packaged app checks for updates after startup and can also check
   from Settings → About; development runs should clearly report that updates
   require an installed build.
 - [ ] Verify a current install reports up to date, and an offline or unavailable
   release reports a recoverable error without interrupting browsing.
-- [ ] Confirm a newer installer downloads in the background, progress updates,
-  and the browser only installs after clicking “Restart to update”.
-- [ ] Confirm normal app close does not install an update automatically, and the
-  downloaded update installs successfully after the explicit restart action.
+- [ ] Confirm a newer installer downloads in the background and Settings → About
+  reports download progress.
+- [ ] Verify both install paths in separate runs. Click **Restart to update**
+  after a completed download, then repeat by closing the browser normally.
+  For a per-user install, verify that neither path shows the setup wizard.
+  The restart path reopens Dino itself. The close path applies the update
+  in the background for the next launch.
 - [ ] Verify browser data, bookmarks, and the existing per-user install survive
   an in-app update. Test an interrupted download and retry after reconnecting.
 - [ ] Confirm Windows SmartScreen/signing behavior for the current unsigned
