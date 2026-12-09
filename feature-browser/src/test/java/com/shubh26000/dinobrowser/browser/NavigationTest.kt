@@ -1,0 +1,35 @@
+package com.shubh26000.dinobrowser.browser
+
+import com.shubh26000.dinobrowser.data.SearchEngine
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class NavigationTest {
+    @Test
+    fun preservesWindowsNavigationVectors() {
+        val expected = listOf(
+            Triple("example.com/docs", SearchEngine.Google, "https://example.com/docs"),
+            Triple("http://localhost:8000", SearchEngine.Google, "http://localhost:8000/"),
+            Triple("localhost:8000", SearchEngine.Google, "https://localhost:8000/"),
+            Triple("student management", SearchEngine.Google, "https://www.google.com/search?q=student%20management"),
+            Triple("", SearchEngine.Google, "https://www.google.com"),
+            Triple("weather", SearchEngine.Bing, "https://www.bing.com/search?q=weather"),
+            Triple("", SearchEngine.DuckDuckGo, "https://duckduckgo.com"),
+            Triple("find \uD83D", SearchEngine.Bing, "https://www.bing.com/search?q=find%20%EF%BF%BD"),
+            Triple("\uDC00", SearchEngine.Google, "https://www.google.com/search?q=%EF%BF%BD"),
+            Triple("find 🦖", SearchEngine.Google, "https://www.google.com/search?q=find%20%F0%9F%A6%96"),
+            Triple("[::1]:8080", SearchEngine.Google, "https://[::1]:8080/"),
+            Triple("bücher.de:8443", SearchEngine.Google, "https://xn--bcher-kva.de:8443/"),
+            Triple("192.0.2.1:9000", SearchEngine.Google, "https://192.0.2.1:9000/")
+        )
+        expected.forEach { (input, engine, address) -> assertEquals(Destination.Web(address), Navigation.resolve(input, engine)) }
+    }
+
+    @Test
+    fun internalActionsAndUnsafeSchemesStayOutOfWebView() {
+        assertEquals(Destination.Internal(BrowserPage.Settings), Navigation.resolve("dino://settings", SearchEngine.Google))
+        assertEquals(Destination.Home, Navigation.resolve("dino://start", SearchEngine.Google))
+        listOf("file:///C:/Windows/win.ini", "javascript:alert(1)", "intent://example.com", "data:text/html,abc")
+            .forEach { assertEquals(Destination.Blocked, Navigation.resolve(it, SearchEngine.Google)) }
+    }
+}

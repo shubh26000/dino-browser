@@ -1,0 +1,78 @@
+package com.shubh26000.dinobrowser.browser
+
+import com.shubh26000.dinobrowser.data.SearchEngine
+import com.shubh26000.dinobrowser.data.isWebAddress
+import java.net.URLEncoder
+import java.util.Locale
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+internal enum class BrowserPage(val title: String) {
+    Browser("Browser"),
+    Tabs("Open tabs"),
+    Bookmarks("Bookmarks"),
+    History("History"),
+    Settings("Settings"),
+    Downloads("Downloads"),
+    About("About Dino")
+}
+
+internal sealed interface Destination {
+    data class Web(val url: String) : Destination
+    data class Internal(val page: BrowserPage) : Destination
+    data object Home : Destination
+    data object Blocked : Destination
+}
+
+internal object Navigation {
+    private val scheme = Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE)
+    private val localSuffix = Regex("^localhost(?::[0-9]+)?(?:[/?#].*)?$", RegexOption.IGNORE_CASE)
+    private val hostPort = Regex("^(?:[^/:?#]+[.][^/:?#]+):[0-9]+(?:[/?#].*)?$")
+
+    fun resolve(input: String, engine: SearchEngine): Destination {
+        val text = wellFormed(input.trim())
+        if (text.isEmpty()) return Destination.Web(engine.home)
+        if (text.startsWith("dino://", ignoreCase = true)) {
+            return when (text.trimEnd('/').lowercase(Locale.ROOT)) {
+                "dino://newtab", "dino://start" -> Destination.Home
+                "dino://settings" -> Destination.Internal(BrowserPage.Settings)
+                "dino://bookmarks" -> Destination.Internal(BrowserPage.Bookmarks)
+                "dino://history" -> Destination.Internal(BrowserPage.History)
+                "dino://downloads" -> Destination.Internal(BrowserPage.Downloads)
+                "dino://about" -> Destination.Internal(BrowserPage.About)
+                else -> Destination.Blocked
+            }
+        }
+        val explicitWeb = text.startsWith("http://", true) || text.startsWith("https://", true)
+        if (scheme.containsMatchIn(text) && !explicitWeb && !localSuffix.matches(text) && !hostPort.matches(text)) {
+            return Destination.Blocked
+        }
+        if (text.none(Char::isWhitespace)) {
+            val url = (if (explicitWeb) text else "https://" + text.removePrefix("//")).toHttpUrlOrNull()
+            if (url != null &&
+                url.username.isEmpty() &&
+                url.password.isEmpty() &&
+                (explicitWeb || url.host == "localhost" || '.' in url.host || ':' in url.host)
+            ) {
+                val canonical = url.toString()
+                if (isWebAddress(canonical)) return Destination.Web(canonical)
+            }
+        }
+        val encoded = URLEncoder.encode(text, "UTF-8").replace("+", "%20").replace("%7E", "~")
+        return Destination.Web(engine.searchUrl + encoded)
+    }
+
+    private fun wellFormed(text: String): String = buildString(text.length) {
+        var i = 0
+        while (i < text.length) {
+            val value = text[i++]
+            when {
+                value.isHighSurrogate() && i < text.length && text[i].isLowSurrogate() -> {
+                    append(value)
+                    append(text[i++])
+                }
+                value.isSurrogate() -> append('\uFFFD')
+                else -> append(value)
+            }
+        }
+    }
+}
