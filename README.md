@@ -7,7 +7,7 @@
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><img src="https://img.shields.io/github/v/release/shubh26000/dino-browser?label=version&amp;color=5B6CFF" alt="Latest Dino Browser release" /></a>
     <img src="https://img.shields.io/badge/engine-Electron%20%2B%20Chromium-47848F?logo=electron&logoColor=white" alt="Electron and Chromium" />
   </p>
-  <p><a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>Download Dino Browser for Windows</strong></a></p>
+  <p><a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>Download Dino Browser for Windows</strong></a> · <a href="#patch-202--settings-tabs-and-site-permissions">What's new in the 2.0.2 source</a></p>
   <p>
     <a href="#features">Features</a> ·
     <a href="#patch-history">Patch history</a> ·
@@ -26,7 +26,8 @@ Dino Browser combines a customizable start page, adaptive browser colors, touchp
 | **Platform** | Windows desktop |
 | **App identity** | **Dino Browser** (`Dino Browser.exe`) |
 | **Built with** | Electron and its bundled Chromium engine |
-| **Latest release** | [2.0.1](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.1) |
+| **Windows installer** | [2.0.1](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.1) |
+| **Source on `main`** | 2.0.2 · Windows installer pending |
 | **Data storage** | Browser library encrypted with Windows DPAPI; website storage is temporary by default |
 | **Project status** | Early build; see the [manual QA checklist](MANUAL_QA.md) for verification status and known gaps |
 
@@ -62,15 +63,21 @@ Open **Wallpapers** on the start page to choose a built-in photo, a gradient, or
 
 As you visit sites or switch tabs, the tab strip, toolbar, and address bar blend into the new site palette together. Reduce Motion applies the palette immediately. Sites without a usable color use your browser theme.
 
+### Tabs and Settings
+
+In 2.0.2, right-click a website tab to pin it or add it to a group. Click the group name to collapse or expand the group. Right-click the name to rename it. Pinned and grouped tabs reopen on startup. **Continue where you left off** also restores other tabs. Dino saves up to 20 tabs and prioritizes the active tab and pins. Private-window groups and pins last for that window's session.
+
+Settings keeps search and section navigation within reach as you scroll. Search can find individual options such as Bing and Equalizer. The **Gestures** section contains touchpad setup and mouse controls.
+
 ### Touchpad navigation
 
-Open **Settings → Appearance → Set up gestures** and try two swipes in each direction. Dino measures the input and recommends a sensitivity. If it sees line-based scroll, setup can also recommend **Legacy touchpad compatibility**. Settings are saved when you choose **Apply recommendation**.
+Open **Settings → Gestures → Set up gestures** in 2.0.2 and try two swipes in each direction. In 2.0.1, find setup under **Appearance**. Dino measures the input and recommends a sensitivity. If it sees line-based scroll, setup can also recommend **Legacy touchpad compatibility**. Settings are saved when you choose **Apply recommendation**.
 
 **Horizontal mouse wheel** is a separate option, off by default. Dedicated mouse Back and Forward buttons and Alt+Left/Right always use the same browser history. Drivers report scroll units or navigation commands. Multiple wheel events from a mouse can resemble a touchpad swipe.
 
 ### Sound
 
-The Sound toolbar button appears when a tab plays audio. You can also open **Settings → Sound** or press **Alt+Shift+S**. Choose **Enable EQ**, then **Use EQ on this site**. Use the 10-band curve, presets, Speakers and Headphones profiles, or **Hold to compare**. Choose **Remember curve for this site** to edit a separate curve and output profile for that origin. Site exclusions and remembered curves are encrypted and cleared by **Clear browsing data**.
+The Sound toolbar button appears while a tab plays audio. In 2.0.2, its floating panel sits above the page and keeps the page at its original size. Open **Settings → Sound** or press **Alt+Shift+S** to access the 10-band curve, presets, speaker and headphone profiles, and **Hold to compare**. Choose **Use EQ on this site** to start processing supported audio, or **Remember curve for this site** to keep a separate curve. Site exclusions and remembered curves are encrypted and cleared by **Clear browsing data**.
 
 Eligible media uses a reversible audio route. Protected streams, calls, unsupported frames and page-owned Web Audio keep their original playback. Stereo width and headphone crossfeed use software processing. Virtual surround and output layouts depend on verified capabilities. The browser links to Windows Sound settings for system spatial audio.
 
@@ -82,6 +89,7 @@ Eligible media uses a reversible audio route. Protected streams, calls, unsuppor
 - **No saved website passwords:** Password saving is not implemented.
 - **Local Shields:** A small bundled set of ad and analytics hosts can be blocked. You can turn Shields off, add site exceptions, or add hostname rules.
 - **Optional filter updates:** Remote filter lists are off by default. Search queries go to your selected search engine.
+- **Camera and microphone in 2.0.2:** A secure top-level page in the active tab can request access. **Block** is the default, and **Allow once** expires when you reload or leave the page.
 
 Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not protect against. Downloaded files and wallpaper image files themselves are not encrypted by the browser.
 
@@ -89,7 +97,7 @@ Read [PRIVACY.md](PRIVACY.md) for details, including what Shields does not prote
 
 ### First-time setup
 
-1. Download the [Dino Browser 2.0.1 Windows installer](https://github.com/shubh26000/dino-browser/releases/download/v2.0.1/Dino-Browser-Setup-2.0.1.exe).
+1. Download the Windows setup executable from the [latest Dino Browser release](https://github.com/shubh26000/dino-browser/releases/latest).
 2. Double-click the downloaded `.exe` and follow the Windows setup wizard. The default per-user installation works without administrator rights or a terminal.
 3. Launch **Dino Browser** from the Desktop shortcut or Start Menu.
 
@@ -104,6 +112,8 @@ Dino Browser checks for updates after startup and hourly while open. You can als
 
 You can upgrade from 2.0.0 through **Settings → About** using the same steps.
 
+Starting with 2.0.2, the updater restores the saved session once when it opens the new version, then returns to your usual startup preference.
+
 ### Build the installer from source (developers)
 
 1. Install [Node.js](https://nodejs.org/) and npm.
@@ -113,9 +123,21 @@ You can upgrade from 2.0.0 through **Settings → About** using the same steps.
    - `node node_modules/electron/install.js`
    - `npm run build:win`
 
-**Signing:** Current installers are unsigned. Update downloads come from GitHub over HTTPS and `electron-updater` verifies SHA-512 release metadata (`latest.yml`), though Windows SmartScreen warnings appear until an Authenticode certificate is configured.
+### Windows release signing
+
+The published 2.0.1 installer is unsigned. The [release workflow](.github/workflows/release-windows.yml) for 2.0.2 verifies Authenticode signatures on the app and installer and checks the updater's expected publisher before publishing. Signed release builds require a configured publisher credential. Local builds can be produced for development with `npm run build:win -- --publish never`.
 
 ## Patch history
+
+### Patch 2.0.2 · Settings, tabs, and site permissions
+
+Available in the repository source. The latest published Windows installer is 2.0.1.
+
+- Redesigned Settings with pinned search, a dedicated Gestures section, and searchable Sound controls.
+- Added pinned tabs, named collapsible groups, and startup restoration.
+- Added page-scoped camera and microphone prompts for secure sites.
+- Fixed Sound panel layering and teardown, private-window menu routing, and Back and Forward history regressions.
+- Added post-update session restoration and release checks for signature, installer, and update behavior.
 
 ### Patch 2.0.1 · Silent Windows updates
 
@@ -211,7 +233,7 @@ Interactive Windows checks are tracked in [MANUAL_QA.md](MANUAL_QA.md). The chec
 This is an early Electron browser build, and it does not implement every Chromium feature.
 
 - Private Windows use an isolated temporary session. The browser does not offer multiple regular windows.
-- Native page permissions, tab groups, vertical tabs, tab hover cards, and moving tabs between windows are not implemented.
+- Site permission prompts in 2.0.2 cover camera and microphone. The tab strip is horizontal and each tab stays in its original window.
 - Extensions are experimental and limited to user-selected unpacked Manifest V2/V3 folders. There is no Chrome Web Store, CRX, extension action popup, or full Chrome extension API support.
 - Shields includes cosmetic filtering, optional remote lists and custom ABP-style rules. Coverage and compatibility vary by site.
 - Start-page bandwidth and time savings are estimates, not measurements.

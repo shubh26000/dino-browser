@@ -98,11 +98,12 @@ test('swipe tracking follows irregular samples without overshooting and settles 
   }, 'commit', 1), { depth: 0, waveOpacity: 0, shadowOpacity: 0, arrowOpacity: 0 });
 });
 
-test('Phase 4/5 isInteractiveSwipeTarget rejects canvas/video/input/contenteditable cleanly', () => {
+test('a swipe over video can navigate while native controls, canvas and editors retain their input', () => {
   assert.equal(isInteractiveSwipeTarget({ nodeType: 1, tagName: 'INPUT' }), true);
   assert.equal(isInteractiveSwipeTarget({ nodeType: 1, tagName: 'TEXTAREA' }), true);
   assert.equal(isInteractiveSwipeTarget({ nodeType: 1, tagName: 'CANVAS' }), true);
-  assert.equal(isInteractiveSwipeTarget({ nodeType: 1, tagName: 'VIDEO' }), true);
+  assert.equal(isInteractiveSwipeTarget({ nodeType: 1, tagName: 'VIDEO', controls: false }), false);
+  assert.equal(isInteractiveSwipeTarget({ nodeType: 1, tagName: 'VIDEO', controls: true }), true);
   assert.equal(isInteractiveSwipeTarget({ nodeType: 1, tagName: 'DIV', isContentEditable: true }), true);
   assert.equal(isInteractiveSwipeTarget({ nodeType: 1, tagName: 'DIV', getAttribute: (k) => (k === 'role' ? 'slider' : null) }), true);
   assert.equal(isInteractiveSwipeTarget({ nodeType: 1, tagName: 'ARTICLE', getAttribute: () => null }), false);

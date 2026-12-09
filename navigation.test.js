@@ -27,6 +27,12 @@ test('uses Google search for words and invalid input', () => {
   assert.equal(getHomeUrl('toString'), 'https://www.google.com');
 });
 
+test('searches pasted text containing unmatched UTF-16 surrogates', () => {
+  assert.equal(normalizeAddress('find \uD83D', 'bing'), 'https://www.bing.com/search?q=find%20%EF%BF%BD');
+  assert.equal(normalizeAddress('\uDC00'), 'https://www.google.com/search?q=%EF%BF%BD');
+  assert.equal(normalizeAddress('find 🦖'), 'https://www.google.com/search?q=find%20%F0%9F%A6%96');
+});
+
 test('blocks unsafe navigation protocols', () => {
   assert.equal(isAllowedNavigation('https://example.com'), true);
   assert.equal(isAllowedNavigation('javascript:alert(1)'), false);

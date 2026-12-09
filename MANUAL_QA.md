@@ -18,8 +18,8 @@
   in the background for the next launch.
 - [ ] Verify browser data, bookmarks, and the existing per-user install survive
   an in-app update. Test an interrupted download and retry after reconnecting.
-- [ ] Confirm Windows SmartScreen/signing behavior for the current unsigned
-  installer; configure Authenticode signing before treating releases as trusted.
+- [ ] Confirm Authenticode and SmartScreen behavior with the production publisher.
+  The release workflow verifies the app and installer signatures and the updater's publisher configuration.
 
 ## Run status
 
@@ -53,11 +53,16 @@ pass. Note: `npm start` inside a restricted Windows sandbox exits with
   the address in a new tab.
 - [ ] Ctrl+D and Ctrl+Shift+D bookmark the current page and all open web tabs.
 - [ ] Ctrl+F, Ctrl+G, and Ctrl+Shift+G find text and move through matches.
+- [ ] Find on a private page uses only that page, keeps the regular window
+  untouched, and closes with Escape.
+- [ ] Open the three-dot menu, Shields and bookmark star from a private window
+  while the regular window displays another site. Confirm each panel uses the
+  private page. A private Shields change expires when that window closes.
 - [ ] Ctrl+P, Ctrl+S, F12/Ctrl+Shift+I, Ctrl+Plus/Minus/0, F11, Ctrl+Shift+B,
   Ctrl+H, Ctrl+J, Ctrl+Shift+Delete, Ctrl+Shift+O, and Ctrl+, perform their
   documented actions.
-- [ ] Ctrl+N and Ctrl+Shift+N clearly report that multiple and private windows
-  are not supported. Ctrl+U opens a `view-source:` tab for HTTP/HTTPS pages.
+- [ ] Ctrl+Shift+N opens an isolated Private Window. Ctrl+N reports the current
+  regular-window limit. Ctrl+U opens a `view-source:` tab for HTTP/HTTPS pages.
 
 ## Pointer, touchpad, and tabs
 
@@ -71,8 +76,7 @@ pass. Note: `npm start` inside a restricted Windows sandbox exits with
 - [ ] Ctrl-click/Shift-click links, middle-click links, and two-finger back/forward
   behave acceptably on Windows touchpads.
 - [ ] Pinch zoom works between 100% and 300%; touch long-press opens the page menu.
-- [ ] Dragging links/files onto tabs, dragging tabs between windows, and tab groups
-  are documented as unsupported.
+- [ ] Reorder pinned tabs, move tabs between groups with the tab context menu, and restore collapsed groups on startup.
 
 ## Accessibility and display
 
@@ -93,10 +97,16 @@ pass. Note: `npm start` inside a restricted Windows sandbox exits with
 
 - [ ] Default startup opens the start page. "Continue where you left off" restores
   up to 20 HTTP/HTTPS tabs and the selected web tab.
+- [ ] With session restore enabled, open a website, enable extension support from
+  the toolbar, and select **Restart browser**. Verify that the tab reopens.
 - [ ] Default website cookies, Service Workers, IndexedDB, LocalStorage, and CacheStorage remain ephemeral (cleared at startup and exit unless extension support is enabled), while **Keep HTTP & script cache across restarts** (`persistentHttpCache`, ON by default) and **Allow network prediction & preconnect** (`speculativePreconnect`, ON by default) can both be toggled OFF in Settings → Privacy and security.
 - [ ] Disabling `persistentHttpCache` and `extensionSupportEnabled` clears cookies, site data, auth cache, and HTTP cache before returning to the memory-only `browser-session`.
 - [ ] History, bookmarks, settings, site overrides, and extension metadata remain
   encrypted with Windows DPAPI.
+- [ ] Import a Chrome-style bookmark export with a wide folder and a blank title
+  on a long URL. Confirm the URL is preserved and relaunch with that profile.
+- [ ] In a Private Window, open a link via the page context menu and check that
+  both the new tab and its history stay in the private session.
 - [ ] Clear-data checkbox, **Clear on exit** toggles, **Forget this site when I close it**,
   and **Manage cookies & site data** per-site clearing preserve bookmarks and settings while clearing selected origins/cookies.
 - [ ] Check offline navigation, DNS failure, connection reset, certificate failure,
@@ -115,4 +125,4 @@ pass. Note: `npm start` inside a restricted Windows sandbox exits with
 
 ## Current Electron gaps
 
-Tor network windows (explicitly out of scope in Electron), cloud Safe Browsing APIs, native Chrome per-site permission grant prompts (permissions stay denied quietly except page fullscreen), tab groups, vertical tabs, extension action popups, cross-window tab movement, and browser sync are not implemented. The extension manager is limited to unpacked local folders and Electron's supported extension APIs.
+Current limits include Tor network windows, cloud Safe Browsing APIs, permission prompts beyond camera and microphone, vertical tabs, extension action popups, cross-window tab movement, and browser sync. The extension manager supports unpacked local folders and Electron's supported extension APIs.

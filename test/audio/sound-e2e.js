@@ -50,6 +50,12 @@ async function pageReady(app, url) {
   throw new Error(`Fixture failed to finish loading: ${url}`);
 }
 
+function waitForSoundPanel(app) {
+  return app.waitForEvent('window', { timeout: 8000,
+    predicate: (page) => page.waitForURL('**/audio/sound-panel.html', { timeout: 2500 }).then(() => true, () => false),
+  });
+}
+
 function sampleSoundCpu(app, url) {
   return app.evaluate(async ({ app, BrowserWindow, webContents }, url) => {
     const shell = BrowserWindow.getAllWindows().find((win) => win.webContents.getURL().endsWith('/index.html'));
@@ -84,6 +90,7 @@ async function main() {
     res.end('<!doctype html><title>Sound regression fixture</title><audio id="sound-test" controls loop src="/tone.wav"></audio>');
   });
   let browser;
+  let step = 'launch';
   try {
     browser = await launchBrowser({ packaged: process.argv.includes('--packaged'), logName: 'sound-e2e',
       extraArgs: scale ? [`--force-device-scale-factor=${scale}`] : [] });
@@ -120,19 +127,42 @@ async function main() {
     assert.deepEqual(await ui.locator('#address').boundingBox(), initialAddress, 'The reserved capsule slot cannot move the address field');
     if (measurePower) console.log(JSON.stringify({ stage: 'direct', cpuPercent: await sampleSoundCpu(app, fixture.origin + '/') }));
 
+    const panelGeometry = () => app.evaluate(({ BrowserWindow }) => {
+      const parent = BrowserWindow.getAllWindows().find((win) => win.webContents.getURL().includes('/index.html'));
+      const page = parent.contentView.children.find((view) => view.webContents?.getURL().startsWith('http:'));
+      const panel = parent.getChildWindows().find((win) => win.webContents.getURL().endsWith('/sound-panel.html'));
+      return { page: page.getBounds(), panel: panel?.getBounds(), parent: parent.getContentBounds() };
+    });
+    const before = await panelGeometry();
+    const animated = await capsule.locator('.sound-mini i').first().evaluate((bar) => bar.getAnimations().some((animation) => animation.playState === 'running'));
+    assert.equal(animated, true, 'Direct playback should animate the activity bars before EQ is enabled');
+    step = 'open floating Sound';
+    const pendingPanel = waitForSoundPanel(app);
     await capsule.click();
-    const dock = ui.locator('#sound-dock');
+    const panel = await pendingPanel;
+    const dock = panel.locator('#sound-dock');
     await dock.waitFor({ state: 'visible' });
-    const dockBox = await dock.boundingBox();
-    assert.equal(await ui.locator('.browser-chrome').evaluate((element) => element.scrollTop), 0, 'Opening Sound cannot scroll window controls out of the header');
-    assert.ok(dockBox.y >= initialAddress.y + initialAddress.height, 'The dock should appear below the address field');
-    const webTop = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
-      .find((win) => win.webContents.getURL().includes('/index.html')).contentView.children
-      .filter((view) => view.webContents && view.webContents.getURL().startsWith('http:')).at(-1)?.getBounds().y ?? 0);
-    assert.ok(webTop >= Math.floor(dockBox.y + dockBox.height) - 1, `Dock bottom ${dockBox.y + dockBox.height} exceeds page top ${webTop}`);
-    await dock.getByLabel('Enable EQ').check();
+    const displayed = await panelGeometry();
+    assert.deepEqual(displayed.page, before.page, 'Opening Sound must preserve the website viewport');
+    assert.ok(displayed.panel.y < displayed.parent.y + displayed.page.y + displayed.page.height
+      && displayed.panel.y + displayed.panel.height > displayed.parent.y + displayed.page.y, 'Sound must overlap the webpage');
     await dock.getByRole('button', { name: 'Use EQ on this site' }).click();
     await dock.getByText('Equalizer is processing this tab.', { exact: true }).waitFor({ timeout: 9000 });
+    step = 'route EQ and compare output peak';
+    const outputLevel = dock.locator('meter');
+    await outputLevel.waitFor({ state: 'visible' });
+    const cleanLevel = await outputLevel.evaluate((node) => node.value);
+    await dock.getByLabel('Volume boost').focus();
+    await panel.keyboard.press('End');
+    await panel.waitForFunction((baseline) => document.querySelector('meter').value > baseline * 1.5, cleanLevel);
+    const boostedLevel = await outputLevel.evaluate((node) => node.value);
+    await dock.getByRole('button', { name: 'Hold to compare' }).focus();
+    await panel.keyboard.down('Space');
+    await panel.waitForFunction((baseline) => document.querySelector('meter').value <= baseline + 1, cleanLevel);
+    await panel.keyboard.up('Space');
+    await panel.waitForFunction((baseline) => document.querySelector('meter').value > baseline * 1.5, cleanLevel);
+    await dock.getByLabel('Volume boost').focus();
+    await panel.keyboard.press('Home');
     if (measurePower) console.log(JSON.stringify({ stage: 'eq-with-dock', cpuPercent: await sampleSoundCpu(app, fixture.origin + '/') }));
     const frameGaps = await ui.evaluate(async () => {
       const times = [];
@@ -144,20 +174,20 @@ async function main() {
     });
     if (evidence) {
       await fs.mkdir(evidence, { recursive: true });
-      if (scale) await ui.screenshot({ path: path.join(evidence, `sound-scale-${scale}.png`) });
+      if (scale) await panel.screenshot({ path: path.join(evidence, `sound-scale-${scale}.png`) });
       else {
         for (const theme of ['night', 'daylight', 'aurora', 'ember', 'green', 'high-contrast']) {
           await ui.evaluate((theme) => window.browser.updateSettings({ theme, highContrast: theme === 'high-contrast' }), theme);
           await ui.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-          await ui.screenshot({ path: path.join(evidence, `sound-${theme}.png`) });
+          await panel.screenshot({ path: path.join(evidence, `sound-${theme}.png`) });
         }
         await ui.evaluate(() => window.browser.updateSettings({ theme: 'night', highContrast: false, reduceEffects: true }));
         await ui.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        await ui.screenshot({ path: path.join(evidence, 'sound-reduce-effects.png') });
+        await panel.screenshot({ path: path.join(evidence, 'sound-reduce-effects.png') });
         await ui.evaluate(() => window.browser.updateSettings({ reduceEffects: false }));
-        await ui.emulateMedia({ forcedColors: 'active' });
-        await ui.screenshot({ path: path.join(evidence, 'sound-forced-colors.png') });
-        await ui.emulateMedia({ forcedColors: null });
+        await panel.emulateMedia({ forcedColors: 'active' });
+        await panel.screenshot({ path: path.join(evidence, 'sound-forced-colors.png') });
+        await panel.emulateMedia({ forcedColors: null });
         const previous = await app.evaluate(({ BrowserWindow }) => {
           const win = BrowserWindow.getAllWindows().find((candidate) => candidate.webContents.getURL().includes('/index.html'));
           const maximized = win.isMaximized();
@@ -183,6 +213,7 @@ async function main() {
         .find((item) => item.getURL().startsWith(origin)).executeJavaScript(code, true), { origin: fixture.origin, code });
     }
     assert.equal(await media('document.querySelector("#sound-test").muted'), true, 'The verified parallel stream has taken over');
+    step = 'output change';
     const deviceSwap = await media(`(() => {
       navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
       const player = document.querySelector('#sound-test');
@@ -194,12 +225,13 @@ async function main() {
       window.browser.onSoundState((value) => { globalThis.latestSoundState = value; });
     });
     await ui.waitForFunction(() => Array.isArray(globalThis.latestSoundState?.spectrum));
+    step = 'battery policy and reopen';
     await app.evaluate(({ powerMonitor }) => {
       globalThis.restoreSoundTestPower = powerMonitor.isOnBatteryPower;
       powerMonitor.isOnBatteryPower = () => true;
     });
     try {
-      await ui.keyboard.press('Escape');
+      await panel.keyboard.press('Escape');
       await ui.waitForFunction(() => !globalThis.latestSoundState?.panel
         && globalThis.latestSoundState?.routed && globalThis.latestSoundState.spectrum === null);
       assert.equal(await media('document.querySelector("#sound-test").muted'), true, 'Battery policy must keep the active audio route');
@@ -212,14 +244,16 @@ async function main() {
         delete globalThis.restoreSoundTestPower;
       });
     }
+    step = 'comparison control';
     const compare = dock.getByRole('button', { name: 'Hold to compare' });
     await compare.focus();
-    await ui.keyboard.down('Space');
+    await panel.keyboard.down('Space');
     await dock.getByText('Comparing the unprocessed audio.', { exact: true }).waitFor({ timeout: 5000 });
     assert.equal(await media('document.querySelector("#sound-test").muted'), true, 'A/B must keep the verified stream and crossfade inside the graph');
-    await ui.keyboard.up('Space');
+    await panel.keyboard.up('Space');
     await dock.getByText('Equalizer is processing this tab.', { exact: true }).waitFor({ timeout: 8000 });
 
+    step = 'source compatibility';
     await dock.getByLabel('Enable EQ').uncheck();
     await dock.getByText('Original playback is active.', { exact: true }).waitFor();
     assert.equal(await media('document.querySelector("#sound-test").muted'), false, 'Turning off EQ restores native playback');
@@ -252,6 +286,42 @@ async function main() {
       await next.play();
     })()`);
     await dock.getByText('Equalizer is processing this tab.', { exact: true }).waitFor({ timeout: 8000 });
+    step = 'Media Source playback';
+    await media(`(async () => {
+      const mime = 'audio/webm; codecs="opus"';
+      const context = new AudioContext();
+      const output = context.createMediaStreamDestination();
+      const tone = context.createOscillator();
+      const gain = context.createGain();
+      gain.gain.value = 0.03;
+      tone.connect(gain).connect(output);
+      tone.start();
+      const recorder = new MediaRecorder(output.stream, { mimeType: mime });
+      const recorded = new Promise((resolve) => recorder.addEventListener('dataavailable', (e) => resolve(e.data), { once: true }));
+      recorder.start();
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      recorder.stop();
+      const bytes = await (await recorded).arrayBuffer();
+      await context.close();
+      const old = document.querySelector('#sound-test');
+      old.pause();
+      const player = document.createElement('video');
+      player.id = 'sound-test';
+      const source = new MediaSource();
+      player.src = URL.createObjectURL(source);
+      const opened = new Promise((resolve) => source.addEventListener('sourceopen', resolve, { once: true }));
+      old.replaceWith(player);
+      await opened;
+      const buffer = source.addSourceBuffer(mime);
+      const appended = new Promise((resolve) => buffer.addEventListener('updateend', resolve, { once: true }));
+      buffer.appendBuffer(bytes);
+      await appended;
+      source.endOfStream();
+      await player.play();
+    })()`);
+    await dock.getByText('Equalizer is processing this tab.', { exact: true }).waitFor({ timeout: 3000 });
+    assert.equal(await media('document.querySelector("#sound-test").muted'), true, 'Media Source audio must reach the verified EQ route');
+    step = 'MediaStream and sound preferences';
     await media(`(async () => {
       document.querySelector('#sound-test').pause();
       URL.revokeObjectURL(window.soundBlobUrl);
@@ -302,14 +372,15 @@ async function main() {
     await ui.waitForFunction(async (origin) => (await window.browser.getLibrary()).sound.sites[origin]?.allow === false, fixture.origin);
     await ui.evaluate(() => window.browser.clearBrowsingData({ history: true, websiteData: false, cache: false }));
     await ui.waitForFunction(async () => Object.keys((await window.browser.getLibrary()).sound.sites).length === 0);
-    await ui.keyboard.press('Escape');
-    await dock.waitFor({ state: 'hidden' });
+    await panel.keyboard.press('Escape');
+    await ui.waitForFunction(() => document.querySelector('#sound-capsule').getAttribute('aria-expanded') === 'false');
     await ui.mouse.move(1, 1);
     await ui.locator('#address').focus();
     await media('document.querySelector("#sound-test").pause()');
     await capsule.waitFor({ state: 'hidden', timeout: 12500 });
     await ui.evaluate(() => window.browser.openInternal('settings'));
     await ui.locator('#settings-section-sound').getByText('Advanced filters and import').waitFor();
+    step = 'private window';
     const pendingPrivate = app.waitForEvent('window', { timeout: 12000 });
     await ui.evaluate(() => window.browser.newPrivateWindow());
     const privateUi = await pendingPrivate;
@@ -320,16 +391,42 @@ async function main() {
       const page = webContents.getAllWebContents().find((entry) => entry.getURL() === url);
       await page.executeJavaScript('document.querySelector("#sound-test").play()', true);
     }, fixture.origin + '/private');
+    const pendingPrivatePanel = waitForSoundPanel(app);
     await privateUi.locator('#sound-capsule').click({ timeout: 8000 });
-    await privateUi.locator('#sound-dock').getByRole('button', { name: 'Use EQ on this site' }).click();
-    await privateUi.getByText('Equalizer is processing this tab.', { exact: true }).waitFor({ timeout: 8000 });
+    const privatePanel = await pendingPrivatePanel;
+    await privatePanel.locator('#sound-dock').getByRole('button', { name: 'Use EQ on this site' }).click();
+    await privatePanel.getByText('Equalizer is processing this tab.', { exact: true }).waitFor({ timeout: 8000 });
     assert.equal(await ui.evaluate(async () => Object.keys((await window.browser.getLibrary()).sound.sites).length), 0,
       'A private-window allow rule must not be saved to the regular profile');
-    await privateUi.close();
-    console.log(JSON.stringify({ success: true, revealAfterAudibleMs: reveal, dockBottom: dockBox.y + dockBox.height, webTop,
+    const privatePanelClosed = privatePanel.waitForEvent('close', { timeout: 8000 });
+    await app.evaluate(({ BrowserWindow }) => {
+      const panel = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && win.isVisible()
+        && win.webContents.getURL().endsWith('/audio/sound-panel.html'));
+      if (!panel) throw new Error('Private Sound popup must still be open before closing the browser');
+      panel.getParentWindow().close();
+    });
+    await privatePanelClosed;
+    step = 'close regular browser with Sound visible';
+    await ui.evaluate(() => window.browser.soundUpdate({ capsule: 'always' }));
+    await capsule.click();
+    await ui.waitForFunction(() => document.querySelector('#sound-capsule').getAttribute('aria-expanded') === 'true');
+    await dock.getByRole('button', { name: 'Close', exact: true }).focus();
+    const finalPanelClosed = panel.waitForEvent('close', { timeout: 8000 });
+    await app.evaluate(({ BrowserWindow }) => {
+      const popup = BrowserWindow.getAllWindows().find((win) => win.isVisible()
+        && win.webContents.getURL().endsWith('/audio/sound-panel.html'));
+      if (!popup) throw new Error('Regular Sound popup must still be open before closing the browser');
+      popup.getParentWindow().close();
+    });
+    await finalPanelClosed;
+    assert.ok(!browser.logs.mainStderr.join('').includes('Object has been destroyed'), 'Window teardown must not throw');
+    console.log(JSON.stringify({ success: true, revealAfterAudibleMs: reveal, cleanLevel, boostedLevel,
+      panelBounds: displayed.panel, webBounds: displayed.page,
       frameP95Ms: frameGaps[Math.floor(frameGaps.length * 0.95)], maxFrameGapMs: frameGaps.at(-1),
-      checked: ['direct', 'live', 'output change', 'battery policy', 'compare', 'global off', 'per-site exclusion', 'CORS and no-CORS', 'protected', 'blob', 'MediaStream', 'silence watchdog',
-        'remembered curve editing', 'encrypted site settings', 'clear data', 'silence hide', 'settings', 'private window'] }));
+      checked: ['direct', 'live', 'output change', 'battery policy', 'compare', 'global off', 'per-site exclusion', 'CORS and no-CORS', 'protected', 'blob', 'Media Source', 'MediaStream', 'silence watchdog',
+        'remembered curve editing', 'encrypted site settings', 'clear data', 'silence hide', 'settings', 'regular and private window teardown'] }));
+  } catch (error) {
+    throw new Error(`Sound regression failed during ${step}: ${error.message}`, { cause: error });
   } finally {
     await browser?.close();
     fixture.instance.close();

@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   release:
@@ -27,14 +28,63 @@ jobs:
       - name: Confirm tag matches app version
         shell: pwsh
         run: |
-          $tagVersion = "${{ github.ref_name }}".TrimStart('v')
+          $tagVersion = $env:GITHUB_REF_NAME.TrimStart('v')
           $appVersion = (Get-Content package.json | ConvertFrom-Json).version
           if ($tagVersion -ne $appVersion) {
             throw "Release tag v$tagVersion does not match package.json version $appVersion"
           }
 
-      - name: Build Windows installer and updater metadata
-        run: npm run build:win -- --publish never
+      - name: Sign in to Azure for Artifact Signing
+        if: vars.DINO_SIGNING_PROVIDER == 'azure'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build signed Windows installer and verify its publisher
+        shell: pwsh
+        env:
+          DINO_SIGNING_PROVIDER: ${{ vars.DINO_SIGNING_PROVIDER }}
+          DINO_SIGNING_PUBLISHER: ${{ vars.DINO_SIGNING_PUBLISHER }}
+          DINO_SIGNING_ENDPOINT: ${{ vars.DINO_SIGNING_ENDPOINT }}
+          DINO_SIGNING_ACCOUNT: ${{ vars.DINO_SIGNING_ACCOUNT }}
+          DINO_SIGNING_PROFILE: ${{ vars.DINO_SIGNING_PROFILE }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          npm run build:win -- --config build/signed-windows.js --publish never
+          if ($LASTEXITCODE -ne 0) { throw "Building and signing the installer failed" }
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $binaries = @("dist/win-unpacked/Dino Browser.exe", "dist/Dino-Browser-Setup-$version.exe")
+          foreach ($binary in $binaries) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $binary
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -cne $env:DINO_SIGNING_PUBLISHER.Trim()) {
+              throw "Unexpected Authenticode signature for $binary"
+            }
+          }
+          node -e "const config = require('js-yaml').load(require('node:fs').readFileSync('dist/win-unpacked/resources/app-update.yml', 'utf8')); require('node:assert/strict').deepEqual(config.publisherName, [process.env.DINO_SIGNING_PUBLISHER.trim()]);"
+          if ($LASTEXITCODE -ne 0) { throw "Updater publisher configuration is missing or incorrect" }
+
+      - name: Verify Windows preview and update behavior
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node test/e2e/settings.js --packaged
+          node test/e2e/tab-organization.js --packaged
+          node test/e2e/media-permissions.js --packaged
+          node test/e2e/updater-restart.js
+          node test/gestures/navigation-e2e.js --packaged
+          node test/gestures/gesture-e2e.js --packaged
+
+      - name: Verify fresh install, silent upgrade, and uninstall
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          gh release download v2.0.1 --pattern 'Dino-Browser-Setup-2.0.1.exe' --dir $env:RUNNER_TEMP
+          node test/e2e/installer-lifecycle.js (Join-Path $env:RUNNER_TEMP 'Dino-Browser-Setup-2.0.1.exe')
 
       - name: Create or update GitHub release assets
         shell: pwsh
@@ -45,12 +95,14 @@ jobs:
           $tag = "v$version"
           $repository = $env:GITHUB_REPOSITORY
 
-          gh release view $tag --repo $repository *> $null
+          $draft = gh release view $tag --repo $repository --json isDraft --jq '.isDraft' 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo $repository --title "Dino Browser $version" --notes "Windows installer and in-app updater for Dino Browser $version." --verify-tag
+            gh release create $tag --repo $repository --draft --title "Dino Browser $version" --notes "Windows installer and in-app updater for Dino Browser $version." --verify-tag
             if ($LASTEXITCODE -ne 0) {
               throw "Could not create GitHub release $tag"
             }
+          } elseif ($draft -ne 'true') {
+            throw "Release $tag is already public. Publish upgrades under a new version."
           }
 
           $assets = @(
@@ -67,4 +119,8 @@ jobs:
           gh release upload $tag @assets --repo $repository --clobber
           if ($LASTEXITCODE -ne 0) {
             throw "Could not upload release assets for $tag"
+          }
+          gh release edit $tag --repo $repository --draft=false
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not publish release $tag"
           }

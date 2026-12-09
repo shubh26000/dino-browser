@@ -45,15 +45,17 @@ Run Dino Browser on the Windows laptop under test (`npm start` with a fresh `--u
 | M11 | Pinch Zoom & Fullscreen | Pinch-zoom (`ctrl+wheel`) or enter HTML video fullscreen and swipe | No unintended navigation | UNVERIFIED |
 | M12 | History Dropdown & Buttons | Long-press or right-click `#back` / `#forward`; click buttons; press `Alt+Left` / `Alt+Right`; press mouse Back/Forward buttons | All share exact history timeline including Start Page; single `animateButtonStep` slide when enabled | UNVERIFIED |
 | M13 | Private Window Parity | Open `Ctrl+Shift+N` Private Window -> visit 2 pages -> swipe Back/Forward -> close Private Window | Gestures & snapshots work smoothly; all private snapshots purged on window close | UNVERIFIED |
-| M14 | Guided setup | Open **Settings → Appearance → Set up gestures**. Try two swipes in each direction, cancel once, then repeat and apply. | The setup reports input type and recommends a preset. Cancel leaves preferences as they were. Applied preferences persist across restart. | Synthetic PASS; physical UNVERIFIED |
+| M14 | Guided setup | Open **Settings → Gestures → Set up gestures**. Try two swipes in each direction, cancel once, then repeat and apply. | The setup reports input type and recommends a preset. Cancel leaves preferences as they were. Applied preferences persist across restart. | Synthetic PASS; physical UNVERIFIED |
 | M15 | Accessibility (Reduce Motion) | Enable Windows **Animation effects = Off** or Dino **Reduce effects = On** and swipe Back | Parallax/wave motion replaced by minimal edge indicator without jarring motion | UNVERIFIED |
 
 ## Additional compatibility checks
 
+On the Dell that previously lost Back and Forward after a Google search, enter a query from the address bar, navigate to another results page, and test the toolbar, Alt+Left/Right, touchpad swipes, and mouse side buttons on the same history. Repeat across two YouTube watch pages, including a video scrub before the swipe. Run the same steps on the Yoga for comparison. The synthetic history regression covers in-page search navigation; it cannot exercise a physical driver.
+
 | Input path | Expected behavior | Status |
 | --- | --- | --- |
 | Pixel deltas | Continuous animation with the default settings. | Synthetic PASS; other physical devices UNVERIFIED |
-| Line deltas | Enable Legacy touchpad compatibility in Settings → Appearance. A multi-event horizontal swipe navigates; a single pulse, vertical drift, and horizontal scrolling inside a container do not. | Synthetic PASS; physical UNVERIFIED |
+| Line deltas | Enable Legacy touchpad compatibility in Settings → Gestures. A multi-event horizontal swipe navigates. A single pulse, vertical drift, and horizontal scrolling inside a container do not. | Synthetic PASS; physical UNVERIFIED |
 | Mouse wheel tilt | One isolated horizontal wheel step triggers history only when **Horizontal mouse wheel** is enabled. Verify scrolling in a wide table remains intact. | Synthetic PASS; physical UNVERIFIED |
 | Driver sends Alt+Arrow or Windows Back/Forward | One history step with optional button-style animation. Any immediate duplicate wheel stream is ignored. | Synthetic PASS; physical UNVERIFIED |
 | Driver provides no horizontal input | Toolbar buttons and Alt+Left/Right still work. Windows or vendor gesture settings may provide a command mapping. | Physical UNVERIFIED |

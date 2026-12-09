@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const fsPromises = require('node:fs/promises');
 const path = require('node:path');
+const { usableMalwareHosts } = require('./malware-guard');
 
 const LIST_MAX_BYTES = 20 * 1024 * 1024;
 const LISTS_DIR = path.join(__dirname, 'lists');
@@ -32,7 +33,7 @@ const BUNDLED_LISTS = [
   },
   {
     id: 'urlhaus',
-    name: 'Starter Malware Hosts (URLhaus pattern)',
+    name: 'Malware blocking test domains',
     license: 'CC0-1.0',
     file: path.join(LISTS_DIR, 'urlhaus-hosts.txt'),
     bundled: true,
@@ -62,7 +63,7 @@ const OPTIONAL_REMOTE_LISTS = [
     id: 'urlhaus_online',
     name: 'URLhaus Malware Hosts',
     url: 'https://urlhaus.abuse.ch/downloads/hostfile/',
-    license: 'CC0-1.0 (Public Domain)',
+    license: 'User-configured mirror',
   },
 ];
 
@@ -143,6 +144,34 @@ class ListsManager {
     }
   }
 
+  async importMalwareList(filePath) {
+    const handle = await fsPromises.open(filePath, 'r');
+    let text;
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || !stat.size || stat.size > LIST_MAX_BYTES) throw new Error('Choose a host file of up to 20 MB.');
+      text = await handle.readFile('utf8');
+    } finally {
+      await handle.close();
+    }
+    if (Buffer.byteLength(text, 'utf8') > LIST_MAX_BYTES) throw new Error('Choose a host file of up to 20 MB.');
+    const hosts = usableMalwareHosts(text);
+    if (!hosts.size) throw new Error('This file contains no usable public hostnames.');
+    await fsPromises.mkdir(this.cacheDir, { recursive: true });
+    const target = path.join(this.cacheDir, 'malware-import.txt');
+    const temp = target + '.' + crypto.randomUUID() + '.tmp';
+    try {
+      await fsPromises.writeFile(temp, [...hosts].join('\n') + '\n');
+      await fsPromises.rename(temp, target);
+    } finally {
+      await fsPromises.rm(temp, { force: true });
+    }
+  }
+
+  async removeImportedMalwareList() {
+    await fsPromises.rm(path.join(this.cacheDir, 'malware-import.txt'), { force: true });
+  }
+
   getActiveFilterSections(settings = {}) {
     const sections = {
       starter: this.readBundledList('starter'),
@@ -154,6 +183,8 @@ class ListsManager {
 
     const enabledOptional = Array.isArray(settings.enabledOptionalLists) ? settings.enabledOptionalLists : [];
     for (const id of enabledOptional) {
+      // Malware rules are enforced by the dedicated guard and its per-site policy.
+      if (id === 'urlhaus_online') continue;
       const text = this.readCachedRemoteList(id);
       if (text) sections.optional.push({ id, text });
     }
@@ -188,7 +219,8 @@ class ListsManager {
         license: item.license,
         bundled: false,
         enabled: enabledSet.has(item.id),
-        status: meta.status || (enabledSet.has(item.id) ? 'pending' : 'disabled'),
+        status: !enabledSet.has(item.id) ? 'disabled'
+          : (item.id === 'urlhaus_online' && !isValidHttpsListUrl(settings.listMirrorUrl) ? 'mirror required for updates' : meta.status || 'pending'),
         lastUpdated: meta.lastUpdated || null,
         error: meta.error || null,
       };
@@ -213,13 +245,15 @@ class ListsManager {
     const safeId = id.replace(/[^a-z0-9_-]/gi, '_');
     const prevMeta = Object.hasOwn(this.metadata, id) ? this.metadata[id] : {};
     const headers = {};
-    if (prevMeta.etag) headers['If-None-Match'] = prevMeta.etag;
-    if (prevMeta.lastModified) headers['If-Modified-Since'] = prevMeta.lastModified;
+    const hasCache = id !== 'urlhaus_online' || usableMalwareHosts(this.readCachedRemoteList(id)).size > 0;
+    if (hasCache && prevMeta.etag) headers['If-None-Match'] = prevMeta.etag;
+    if (hasCache && prevMeta.lastModified) headers['If-Modified-Since'] = prevMeta.lastModified;
 
     try {
       const resolvedUrl = this.resolveFetchUrl(targetUrl, mirrorUrl);
       const response = await this.fetchFn(resolvedUrl, { headers, redirect: 'error' });
       if (response.status === 304) {
+        if (!hasCache) throw new Error('The mirror returned no list and there is no usable cached copy.');
         this.metadata[id] = { ...prevMeta, status: 'up-to-date', lastUpdated: Date.now(), error: null };
         await this.saveMetadata();
         return this.metadata[id];
@@ -234,6 +268,7 @@ class ListsManager {
         throw new Error('Downloaded list exceeds 20 MB limit.');
       }
       const sha256 = crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+      if (id === 'urlhaus_online' && !usableMalwareHosts(text).size) throw new Error('The download contains no usable malware hostnames.');
       if (expectedSha256 && sha256.toLowerCase() !== expectedSha256.toLowerCase()) {
         throw new Error('SHA-256 verification failed.');
       }
@@ -271,6 +306,10 @@ class ListsManager {
     const results = {};
     for (const item of OPTIONAL_REMOTE_LISTS) {
       if (!enabledOptional.has(item.id)) continue;
+      if (item.id === 'urlhaus_online' && !isValidHttpsListUrl(settings.listMirrorUrl)) {
+        results[item.id] = { status: 'mirror-required' };
+        continue;
+      }
       results[item.id] = await this.updateRemoteList(item.id, item.url, { mirrorUrl: settings.listMirrorUrl });
     }
     for (const url of (Array.isArray(settings.customFilterLists) ? settings.customFilterLists : [])) {

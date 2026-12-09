@@ -6,24 +6,21 @@
   const dsp = window.DinoAudioDsp;
   const capsule = document.querySelector('#sound-capsule');
   const dock = document.querySelector('#sound-dock');
-  if (!dsp || !capsule || !dock) return;
-  const mini = capsule.querySelector('.sound-mini');
-  const bars = Array.from({ length: 4 }, () => {
+  if (!dsp || !api) return;
+  const mini = capsule?.querySelector('.sound-mini');
+  const bars = mini ? Array.from({ length: 4 }, () => {
     const bar = document.createElement('i');
     mini.append(bar);
     return bar;
-  });
+  }) : [];
   let state;
   let settingsMount;
   let dockEditor;
   let settingsEditor;
-  let open = false;
-  let openSequence = 0;
   let drawQueued = false;
   let comparing = false;
   let announce = '';
   let noticeTimer;
-  let resizeTimer;
   const FREQ = dsp.FREQUENCIES;
   const reasons = {
     direct: 'Original playback is active.',
@@ -90,7 +87,7 @@
   }
   function update(patch) { run(api.soundUpdate(patch)); }
   function openSettings() {
-    if (open) run(togglePanel(false, false));
+    if (dock) { run(api.openSoundSettings()); return; }
     run(api.openInternal('settings').then(() => setTimeout(() => {
       document.querySelector('#settings-section-sound')?.scrollIntoView();
     }, 80)));
@@ -218,7 +215,7 @@
       run(flushEq().then(() => origin ? api.soundSite({ action: 'profile', origin, profile: value }) : api.soundUpdate({ profile: value })));
     });
     title.append(el(full ? 'h3' : 'h2', null, full ? 'Equalizer' : 'Sound'), toggle.node, labeled('Profile', profile));
-    if (!full) title.append(button('Close', () => void togglePanel(false)));
+    if (!full) title.append(button('Close', () => run(api.closeSound())));
     const controls = el('div', 'sound-actions');
     const preset = select([...dsp.PRESET_NAMES.map((value) => [value, value[0].toUpperCase() + value.slice(1)]), ['custom', 'Custom']], applyPreset);
     const compare = button('Hold to compare', () => {});
@@ -245,7 +242,7 @@
     const allow = button('Use EQ on this site', () => run(api.soundSite({ action: 'allow' })));
     const block = button('Use original audio', () => run(api.soundSite({ action: 'block' })));
     const remember = button('Remember curve for this site', () => run(flushEq().then(() => api.soundSite({ action: 'remember' }))));
-    const reload = button('Reload without EQ', () => run(api.soundSite({ action: 'block' }).then(() => api.reload())));
+    const reload = button('Reload without EQ', () => run(api.soundSite({ action: 'block' }).then(() => dock ? api.soundReload() : api.reload())));
     const mute = button('Mute tab', () => run(api.soundMute()));
     controls.append(labeled('Preset', preset), compare, allow, block, remember, reload, mute,
       button('Reset curve', () => applyPreset('flat')));
@@ -389,13 +386,14 @@
     editor.toggle.checked = state.enabled;
     value(editor.profile, editor.appearance ? state.profile : state.effectiveProfile);
     value(editor.preset, eq.preset);
-    const status = state.reason === 'silent' ? reasons.silent : announce || (state.reason === 'comparing' ? reasons.comparing : state.routed ? reasons.active : state.site?.allow === false
-      ? 'This site is excluded. Original playback is active.' : reasons[state.reason] || reasons.direct);
+    const status = state.reason === 'silent' ? reasons.silent : announce || (state.reason === 'comparing' ? reasons.comparing : state.routed ? reasons.active : state.enabled && state.site?.allow === false
+      ? 'This site is excluded. Original playback is active.' : state.enabled && state.origin && !state.site?.allow
+        ? 'Choose Use EQ on this site to hear your changes.' : reasons[state.reason] || reasons.direct);
     if (editor.status.textContent !== status) editor.status.textContent = status;
-    editor.allow.disabled = !state.origin || state.site?.allow === true;
-    editor.allow.hidden = Boolean(state.site?.allow);
+    editor.allow.disabled = !state.origin;
+    editor.allow.hidden = state.enabled && state.site?.allow === true;
     editor.block.disabled = !state.origin || state.site?.allow === false;
-    editor.block.hidden = !state.site?.allow;
+    editor.block.hidden = !state.enabled || !state.site?.allow;
     editor.remember.disabled = !state.origin || state.private || Boolean(state.site?.eq);
     const rememberLabel = state.site?.eq ? 'Curve remembered for this site' : 'Remember curve for this site';
     if (editor.remember.textContent !== rememberLabel) editor.remember.textContent = rememberLabel;
@@ -460,65 +458,57 @@
     requestAnimationFrame(() => {
       drawQueued = false;
       if (!state) return;
-      capsule.disabled = !(state.visible || open);
-      capsule.classList.toggle('sound-visible', state.visible || open);
-      const shortcutLabel = state.shortcut === 'off' ? '' : ` (Alt+Shift+${state.shortcut.at(-1)})`;
-      capsule.title = state.title ? `Sound · ${state.title}` : `Sound${shortcutLabel}`;
-      bars.forEach((bar, index) => {
-        const band = state.spectrum?.[index * 5] ?? 0;
-        bar.style.height = `${3 + band * 0.75}px`;
-      });
-      if (open) setUi(dockEditor);
+      if (capsule) {
+        capsule.disabled = !(state.visible || state.panel);
+        capsule.classList.toggle('sound-visible', state.visible || state.panel);
+        capsule.classList.toggle('sound-playing', state.audible && !state.spectrum);
+        capsule.setAttribute('aria-expanded', String(state.panel));
+        const shortcutLabel = state.shortcut === 'off' ? '' : ` (Alt+Shift+${state.shortcut.at(-1)})`;
+        capsule.title = state.title ? `Sound · ${state.title}` : `Sound${shortcutLabel}`;
+        bars.forEach((bar, index) => {
+          const group = state.spectrum?.slice(index * 6, (index + 1) * 6);
+          bar.style.height = `${3 + (group ? Math.max(...group) : 0) * 0.75}px`;
+        });
+      }
+      if (dock) {
+        const appearance = state.appearance || {};
+        document.body.className = [
+          'sound-popover',
+          `palette-${(!appearance.theme || ['system', 'high-contrast'].includes(appearance.theme)
+            ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'daylight') : appearance.theme)}`,
+          (appearance.highContrast || appearance.theme === 'high-contrast') && 'high-contrast',
+          appearance.reduceMotion && 'reduce-motion',
+          appearance.reduceEffects && 'reduce-effects',
+        ].filter(Boolean).join(' ');
+        setUi(dockEditor);
+      }
       if (settingsMount?.isConnected) setUi(settingsEditor);
     });
   }
-  async function togglePanel(next, restoreFocus = true) {
-    const sequence = ++openSequence;
-    if (open && !next) {
-      open = false;
-      dock.hidden = true;
-      setDockHeight(0);
-      capsule.setAttribute('aria-expanded', 'false');
-      if (comparing) { comparing = false; run(api.soundCompare(false)); }
-    }
-    const height = await api.soundPanel({ open: next, hold: false });
-    if (openSequence !== sequence) return;
-    open = next;
-    dock.hidden = !next;
-    setDockHeight(height);
-    capsule.setAttribute('aria-expanded', String(next));
-    if (next) {
-      if (!dockEditor) dockEditor = buildEditor(dock, false);
-      dock.querySelector('input,button')?.focus();
-    } else if (restoreFocus && !capsule.disabled) capsule.focus();
-    repaint();
-  }
-  function setDockHeight(height) {
-    document.body.classList.toggle('sound-open', height > 0);
-    document.body.style.setProperty('--sound-dock-height', `${height}px`);
-  }
 
-  capsule.addEventListener('click', () => run(togglePanel(!open)));
-  capsule.addEventListener('contextmenu', (event) => { event.preventDefault(); run(api.soundMenu()); });
-  capsule.addEventListener('mouseenter', () => { if (!open && state?.visible) run(api.soundPanel({ open: false, hold: true })); });
-  capsule.addEventListener('mouseleave', () => { if (!open && document.activeElement !== capsule) run(api.soundPanel({ open: false, hold: false })); });
-  capsule.addEventListener('focus', () => { if (!open && state?.visible) run(api.soundPanel({ open: false, hold: true })); });
-  capsule.addEventListener('blur', () => { if (!open && !capsule.matches(':hover')) run(api.soundPanel({ open: false, hold: false })); });
-  window.addEventListener('keydown', (event) => { if (open && event.key === 'Escape') run(togglePanel(false)); });
-  window.addEventListener('pointerdown', (event) => {
-    if (open && !dock.contains(event.target) && !capsule.contains(event.target)) run(togglePanel(false, false));
-  });
+  if (capsule) {
+    function togglePanel() {
+      const anchor = capsule.getBoundingClientRect();
+      run(api.soundPanel({ open: !state?.panel, y: anchor.bottom + 6, right: anchor.right }));
+    }
+    capsule.addEventListener('click', togglePanel);
+    capsule.addEventListener('contextmenu', (event) => { event.preventDefault(); run(api.soundMenu()); });
+    api.onSoundOpen(togglePanel);
+    api.onSoundDismiss(() => { if (state?.panel) run(api.soundPanel({ open: false })); });
+    api.onSoundSettings(openSettings);
+  }
+  if (dock) {
+    dockEditor = buildEditor(dock, false);
+    api.onSoundShown(() => {
+      dock.querySelector('input,button')?.focus();
+      run(api.soundGet());
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') run(api.closeSound());
+    });
+  }
   window.addEventListener('blur', () => { if (comparing) { comparing = false; run(api.soundCompare(false)); } });
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    if (open) resizeTimer = setTimeout(() => {
-      if (open) run(api.soundPanel({ open: true, hold: false }).then((height) => { if (open) setDockHeight(height); }));
-    }, 80);
-  });
-  api.onSoundOpen(() => run(togglePanel(!open)));
   api.onSoundState((next) => { state = next; repaint(); });
-  api.onSoundDismiss(() => { if (open) run(togglePanel(false, false)); });
-  api.onSoundSettings(openSettings);
   window.DinoSoundUi = {
     mountSettings(root) {
       settingsMount = root;
@@ -527,5 +517,5 @@
       run(api.soundGet());
     },
   };
-  run(api.soundGet());
+  if (capsule) run(api.soundGet());
 })();

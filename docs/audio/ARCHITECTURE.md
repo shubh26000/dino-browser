@@ -1,6 +1,6 @@
 # Sound architecture
 
-The Sound panel is part of the trusted browser chrome. Its toolbar slot is reserved at all times. When the dock opens, the main process lowers the native page boundary by the reserved dock height. The panel avoids painting over the video surface, with a viewport resize while it is open.
+The Sound toolbar slot remains reserved. Its panel is an owned native window above the browser's page view. Opening or closing it leaves the page bounds intact. The popup loads a bundled document in an isolated, sandboxed renderer with a dedicated Sound bridge. Sound handlers verify the exact document, main frame and parent window. Closing the parent destroys the popup before the shell renderer is torn down.
 
 ## Routing and recovery
 
@@ -24,6 +24,6 @@ Destination channel count, sample rate and codec reports describe the Web Audio 
 
 An output-change notification invalidates the current context and restores direct sound immediately. After the device settles, the controller checks whether a new context and a verified signal are available for the same eligible playback. The context revision prevents a delayed resume from attaching to the old output.
 
-Browser settings actions are accepted only from the trusted shell. A remembered origin has its own curve and profile, editable from the dock. The main process verifies the target origin and clamps the curve again when saving. The permanent Settings editor controls the regular Speakers and Headphones profiles. Web status comes from the registered tab's main frame. Accepted telemetry includes an allowlisted status code, bounded capability fields, 24 coarse numerical spectrum buckets and a quantized peak. Raw samples and page content stay inside the renderer. The diagnostics clipboard action includes no site addresses.
+Sound settings actions require the trusted shell or its Sound popup. A remembered origin has its own curve and profile, editable from Sound. The main process verifies the target origin and clamps the curve again when saving. The permanent Settings editor controls the regular Speakers and Headphones profiles. Web status comes from the registered tab's main frame. Accepted telemetry includes an allowlisted status code, bounded capability fields, 24 coarse numerical spectrum buckets and a quantized peak. Raw samples and page content stay inside the renderer. The diagnostics clipboard action includes no site addresses.
 
 Selected files: [main manager](../../audio/manager.js), [DSP and page preload](../../audio/dsp.js), [configuration](../../audio/config.js), [Sound UI](../../audio/sound-ui.js), and [automated browser checks](../../test/audio/sound-e2e.js).

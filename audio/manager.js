@@ -4,6 +4,7 @@ const { ipcMain, shell, powerMonitor, clipboard, Menu } = require('electron');
 const { spatialControls } = require('./capabilities');
 const { normalizeSound, soundSite, patchSound, setSoundSite } = require('./config');
 const { normalizeSettings } = require('./dsp');
+const { sendSoundMessage, sendSoundPanelState } = require('./sound-panel');
 
 const REASONS = new Set(['direct', 'no-media', 'idle', 'protected', 'call', 'cross-origin', 'unsupported', 'activation', 'active', 'silent', 'comparing', 'output-changed']);
 
@@ -76,7 +77,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
   }
 
   function applyPolicy(record) {
-    if (!record.ready || record.contents.isDestroyed()) return;
+    if (!record.ready || record.win.isDestroyed() || record.contents.isDestroyed()) return;
     const { sound, origin, rule, profile, eq } = descriptor(record);
     const status = record.status || {};
     const winState = windowState(record.win);
@@ -134,6 +135,12 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
       reason: record?.failure || status.reason || 'direct', routed: status.routed || false,
       muted: Boolean(record?.contents.isAudioMuted()),
       private: Boolean(record?.private),
+      appearance: state.panel ? {
+        theme: getStore()?.state.settings?.theme,
+        highContrast: Boolean(getStore()?.state.settings?.highContrast),
+        reduceMotion: Boolean(getStore()?.state.settings?.reduceMotion),
+        reduceEffects: Boolean(getStore()?.state.settings?.reduceEffects),
+      } : null,
       capability: spatialControls({ destinationMaxChannels: status.channels, sampleRate: status.rate }, { sourceChannels: status.sourceChannels, profile }),
       codecs: status.codecSupport || null,
       sites: record?.private ? [] : Object.entries(sound.sites).map(([key, value]) => ({ origin: key, allowed: value.allow, profile: value.profile })),
@@ -141,7 +148,8 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     const key = JSON.stringify(payload);
     if (key !== state.sent) {
       state.sent = key;
-      win.webContents.send('browser:sound-state', payload);
+      sendSoundMessage(win, 'browser:sound-state', payload);
+      sendSoundPanelState(win, payload);
     }
     for (const rec of matching) applyPolicy(rec);
   }
@@ -167,7 +175,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     contents.on('audio-state-changed', update);
     contents.on('input-event', (_event, input) => {
       if (input.type === 'mouseDown' && windowState(win).panel && !win.isDestroyed()) {
-        win.webContents.send('browser:sound-dismiss');
+        sendSoundMessage(win, 'browser:sound-dismiss');
       }
     });
     contents.on('did-finish-load', () => { record.sent = ''; applyPolicy(record); });
@@ -200,8 +208,11 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
   }
 
   function verifyFrame(event) {
-    const record = records.get(event.sender?.id);
-    if (!record || !event.senderFrame || event.senderFrame !== event.sender.mainFrame || !soundSite(event.senderFrame.url)) return null;
+    const { sender, senderFrame } = event;
+    if (!sender || sender.isDestroyed()) return null;
+    const record = records.get(sender.id);
+    if (!record || record.win.isDestroyed() || !senderFrame || senderFrame.isDestroyed()
+        || senderFrame !== sender.mainFrame || !soundSite(senderFrame.url)) return null;
     return record;
   }
 
@@ -277,7 +288,9 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
       if (action === 'remove') site.delete(origin);
       else site.set(origin, { allow: action !== 'block', profile: null });
     } else {
-      setSoundSite(config(), origin, action);
+      const sound = config();
+      if (action === 'allow') sound.enabled = true;
+      if (action !== 'allow' || !sound.sites[origin]?.allow) setSoundSite(sound, origin, action);
       await save();
     }
     refreshAll();
@@ -295,6 +308,10 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     record.update();
     refresh(win);
   });
+  ipc('browser:sound-reload', ({ win }) => {
+    const contents = windowState(win).target?.contents;
+    if (contents && !contents.isDestroyed()) contents.reload();
+  });
   ipc('browser:sound-system', () => process.platform === 'win32' && shell.openExternal('ms-settings:sound'));
   ipc('browser:sound-menu', ({ win }) => {
     const record = windowState(win).target;
@@ -309,7 +326,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
         enabled: Boolean(record?.audible && config().capsule === 'audio'),
         click: () => { record.hidden = true; windowState(win).visible = false; refresh(win); },
       },
-      { label: 'Open Sound settings', click: () => { if (!win.isDestroyed()) win.webContents.send('browser:sound-settings'); } },
+      { label: 'Open Sound settings', click: () => sendSoundMessage(win, 'browser:sound-settings') },
     ]).popup({ window: win });
   });
   ipc('browser:sound-copy', ({ win }) => {

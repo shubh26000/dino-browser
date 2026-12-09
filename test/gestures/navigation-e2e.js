@@ -29,6 +29,32 @@ async function waitForInternal(ui, pageName = 'home', timeout = 7000) {
   );
 }
 
+async function waitForDocument(app, url) {
+  const deadline = Date.now() + 7000;
+  do {
+    const id = await app.evaluate(({ webContents }, target) => webContents.getAllWebContents().find(
+      (contents) => !contents.isDestroyed() && contents.getURL() === target && !contents.isLoading(),
+    )?.id, url);
+    if (id !== undefined) return id;
+    await sleep(25);
+  } while (Date.now() < deadline);
+  throw new Error(`Fixture document did not finish loading: ${url}`);
+}
+
+async function swipeBack(app, url) {
+  await app.evaluate(async ({ webContents }, id) => {
+    const contents = webContents.fromId(id);
+    // Cross the distance threshold even when the scheduler slows the wheel burst.
+    for (let i = 0; i < 8; i += 1) {
+      contents.sendInputEvent({
+        type: 'mouseWheel', x: 300, y: 300, deltaX: 48, deltaY: 0,
+        canScroll: true, hasPreciseScrollingDeltas: true,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
+  }, await waitForDocument(app, url));
+}
+
 async function launchDino(profileDir, extraArgs = []) {
   const executablePath = PACKAGED
     ? path.join(REPO, 'dist', 'win-unpacked', 'Dino Browser.exe')
@@ -103,10 +129,10 @@ async function runPhase2Acceptance() {
     assert.equal(backMenuEntries[1].kind, 'internal', 'Start Page must appear in Back dropdown');
 
     // Back via Alt+ArrowLeft -> A -> Back via mouse app-command -> Start Page
-    await app.evaluate(({ webContents }) => {
-      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/step/b'));
+    await app.evaluate(({ webContents }, id) => {
+      const wc = webContents.fromId(id);
       wc.sendInputEvent({ type: 'keyDown', keyCode: 'Left', modifiers: ['alt'] });
-    });
+    }, await waitForDocument(app, `${base}/step/b`));
     await waitForAddr(ui, '/step/a');
     await app.evaluate(({ BrowserWindow }) => {
       const mainWin = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('index.html'));
@@ -116,41 +142,30 @@ async function runPhase2Acceptance() {
     // Forward via button -> A -> Forward via Alt+ArrowRight -> B
     await ui.click('#forward');
     await waitForAddr(ui, '/step/a');
-    await app.evaluate(({ webContents }) => {
-      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/step/a'));
+    const inputTarget = await waitForDocument(app, `${base}/step/a`);
+    await app.evaluate(({ webContents }, id) => {
+      const wc = webContents.fromId(id);
       wc.sendInputEvent({ type: 'keyDown', keyCode: 'Right', modifiers: ['alt'] });
-    });
+    }, inputTarget);
     await waitForAddr(ui, '/step/b');
 
     // An immediate wheel tail from the same driver command is ignored.
-    await app.evaluate(async ({ webContents }) => {
-      const wc = webContents.getAllWebContents().find((contents) => contents.getURL().includes('/step/b'));
+    await app.evaluate(async ({ webContents }, id) => {
+      const wc = webContents.fromId(id);
       for (let i = 0; i < 4; i += 1) {
         wc.sendInputEvent({ type: 'mouseWheel', x: 300, y: 300, deltaX: 40, deltaY: 0, canScroll: true });
         await new Promise((resolve) => setTimeout(resolve, 15));
       }
-    });
+    }, inputTarget);
     await sleep(300);
     assert.ok((await ui.inputValue('#address')).endsWith('/step/b'));
     await sleep(250);
 
     // 4. 2-finger gesture back -> A -> back -> Start Page (Note: Start Page is internal, so wheel on A -> Start Page works!)
-    await app.evaluate(async ({ webContents }) => {
-      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/step/b'));
-      for (let i = 0; i < 4; i += 1) {
-        wc.sendInputEvent({ type: 'mouseWheel', x: 300, y: 300, deltaX: 40, deltaY: 0, canScroll: true });
-        await new Promise((r) => setTimeout(r, 15));
-      }
-    });
+    await swipeBack(app, `${base}/step/b`);
     await waitForAddr(ui, '/step/a');
     await sleep(750);
-    await app.evaluate(async ({ webContents }) => {
-      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/step/a'));
-      for (let i = 0; i < 4; i += 1) {
-        wc.sendInputEvent({ type: 'mouseWheel', x: 300, y: 300, deltaX: 40, deltaY: 0, canScroll: true });
-        await new Promise((r) => setTimeout(r, 15));
-      }
-    });
+    await swipeBack(app, `${base}/step/a`);
     await waitForInternal(ui, 'home');
     await sleep(550);
     const sendLineSwipe = () => ui.evaluate(async () => {
@@ -217,13 +232,7 @@ async function runPhase2Acceptance() {
     await sleep(250);
     await ui.evaluate(() => window.browser.restoreClosedTab());
     await waitForAddr(ui, '/step/5');
-    const restoreDeadline = Date.now() + 5000;
-    while (!(await app.evaluate(({ webContents }, url) => webContents.getAllWebContents().some(
-      (contents) => contents.getURL() === url && !contents.isLoading(),
-    ), `${base}/step/5`))) {
-      if (Date.now() >= restoreDeadline) throw new Error('The reopened Site 5 did not finish loading');
-      await sleep(40);
-    }
+    await waitForDocument(app, `${base}/step/5`);
     const reopenedBack = await ui.evaluate(() => window.browser.getNavEntries('back'));
     assert.equal(reopenedBack.length, 5, 'Reopened closed tab must restore full history including Start Page');
     assert.equal(reopenedBack[4].kind, 'internal');

@@ -1,6 +1,6 @@
 {
   "name": "dino-browser",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "private": true,
   "description": "A lightweight Windows desktop browser built with Electron and Chromium.",
   "main": "main.js",
@@ -51,6 +51,7 @@
       "styles.css",
       "tokens.css",
       "navigation.js",
+      "tab-organization.js",
       "navigation-gestures/**",
       "audio/**",
       "assets/**",
@@ -62,7 +63,7 @@
       "target": "nsis",
       "artifactName": "Dino-Browser-Setup-${version}.${ext}",
       "icon": "assets/browser-icon.ico",
-      "verifyUpdateCodeSignature": false
+      "verifyUpdateCodeSignature": true
     },
     "nsis": {
       "oneClick": false,

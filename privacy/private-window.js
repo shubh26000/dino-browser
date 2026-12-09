@@ -2,14 +2,15 @@
 
 const path = require('node:path');
 const { randomBytes, randomUUID } = require('node:crypto');
+const { readTabOrganization, updateTabGroup } = require('../tab-organization');
 const { BrowserWindow, WebContentsView, session, nativeTheme } = require('electron');
 const { attachSessionPipeline } = require('./request-pipeline');
 const { NavigationService } = require('../navigation-gestures/navigation-service');
 const { SnapshotStore } = require('../navigation-gestures/snapshot-store');
 const { GestureController } = require('../navigation-gestures/gesture-controller');
 const { createGestureOverlayManager } = require('../navigation-gestures/gesture-overlay');
-const { isShieldException, sanitizeUserAgentString } = require('../shields');
-const { getHostname, getEffectiveSitePolicy } = require('./policy-store');
+const { sanitizeUserAgentString } = require('../shields');
+const { getHostname, getSiteKey, getEffectiveSitePolicy, sanitizeSiteOverrides } = require('./policy-store');
 const {
   describeNavigationError,
   isAllowedNavigation,
@@ -35,10 +36,11 @@ function createPrivateWindowController(deps) {
     soundManager,
     configurePermissionPolicy,
     handleShortcut,
-    showBrowserMenu,
-    showShieldsMenu,
     showPageContextMenu,
     getToolbarHeight,
+    onStateChanged,
+    dismissPanels,
+    isPanelOpen,
     getWindowBackgroundColor,
     onPipelineError,
     privateWindowControllers,
@@ -60,6 +62,24 @@ function createPrivateWindowController(deps) {
   let nextTabId = 1;
   let findBarOpen = false;
   let fullscreenChromeVisible = false;
+  let privateOverrides;
+  let mergedSettings;
+  let sourceSettings;
+
+  function getShieldsSettings() {
+    const shared = store.state.settings;
+    if (!privateOverrides) return shared;
+    if (sourceSettings !== shared) {
+      const siteOverrides = { ...shared.siteOverrides };
+      for (const [host, patch] of Object.entries(privateOverrides)) {
+        const base = Object.hasOwn(siteOverrides, host) ? siteOverrides[host] : shared.siteOverrides?.[getSiteKey(host)];
+        siteOverrides[host] = { ...base, ...patch };
+      }
+      sourceSettings = shared;
+      mergedSettings = { ...shared, siteOverrides };
+    }
+    return mergedSettings;
+  }
 
   const win = new BrowserWindow({
     width: 1280,
@@ -84,16 +104,15 @@ function createPrivateWindowController(deps) {
     const url = tab.kind === 'internal'
       ? tab.url
       : tab.error?.url || tab.nav?.optimisticUrl || tab.view?.webContents.getURL() || '';
-    const shieldsActive = tab.kind === 'web'
-      && store.state.settings.shieldsEnabled
-      && !isShieldException(url, store.state.settings.shieldExceptions);
+    const shieldsActive = tab.kind === 'web' && getEffectiveSitePolicy(url, getShieldsSettings()).shieldsActive;
     return {
       id: tab.id,
+      ...readTabOrganization(tab),
       title: tab.error?.title || tab.title || 'Private tab',
       url,
       isLoading: tab.isLoading,
       loadingPhase: tab.loadingPhase,
-      isBookmarked: false,
+      isBookmarked: tab.kind === 'web' && !tab.error && store.state.bookmarks.some((entry) => entry.url === url),
       internalPage: tab.kind === 'internal' ? tab.page : null,
       error: tab.error
         ? { ...tab.error, canUseHttpFallback: Boolean(tab.pendingHttpFallback) }
@@ -128,6 +147,7 @@ function createPrivateWindowController(deps) {
       isPrivate: true,
     });
     soundManager.refresh(win);
+    onStateChanged(win);
   }
 
   function sendError(message) {
@@ -154,6 +174,7 @@ function createPrivateWindowController(deps) {
   function activateTab(id) {
     const tab = tabs.get(id);
     if (!tab || !win || win.isDestroyed()) return;
+    if (tab.group?.collapsed) updateTabGroup(tabs, tab.group.id, { collapsed: false });
     gestureController.noteTabSwitch();
     const prev = tabs.get(activeTabId);
     if (prev?.view && prev.id !== id) {
@@ -221,7 +242,7 @@ function createPrivateWindowController(deps) {
     getNavigationService: () => navigationService,
     getToolbarHeight: () => getToolbarHeight(win, fullscreenChromeVisible, findBarOpen),
     getSettings: () => store?.state?.settings || {},
-    isUiBlocked: () => Boolean(findBarOpen || soundManager.panelOpen(win)),
+    isUiBlocked: () => Boolean(findBarOpen || soundManager.panelOpen(win) || isPanelOpen(win)),
     snapshotStore,
     overlayManager: gestureOverlayManager,
   });
@@ -283,6 +304,15 @@ function createPrivateWindowController(deps) {
     sendState();
   }
 
+  function sendFindResult(_event, result) {
+    if (findBarOpen && !win.isDestroyed()) {
+      win.webContents.send('browser:find-result', {
+        matchCount: result.matches,
+        activeMatchOrdinal: result.activeMatchOrdinal,
+      });
+    }
+  }
+
   function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     const view = new WebContentsView({
       webPreferences: {
@@ -305,14 +335,17 @@ function createPrivateWindowController(deps) {
     tab.error = null;
     const contents = view.webContents;
     if (typeof contents.setWebRTCIPHandlingPolicy === 'function') {
-      const policy = getEffectiveSitePolicy(initialTargetUrl, store.state.settings);
+      const policy = getEffectiveSitePolicy(initialTargetUrl, getShieldsSettings());
       contents.setWebRTCIPHandlingPolicy(policy.webrtcPolicy);
     }
     view.setBackgroundColor(getWindowBackgroundColor());
     tabsByWebContentsId.set(contents.id, tab);
     soundManager.attach(contents, win, () => activeTabId === tab.id, () => tab.view === view, true);
     contents.on('before-input-event', (event, input) => handleShortcut(event, input, contents, controller));
-    contents.on('context-menu', (_e, params) => showPageContextMenu(contents, params));
+    contents.on('context-menu', (_e, params) => showPageContextMenu(contents, params, controller));
+    contents.on('found-in-page', (event, result) => {
+      if (activeTabId === tab.id && tab.view === view && tab.kind === 'web' && !tab.error) sendFindResult(event, result);
+    });
     contents.setWindowOpenHandler(({ url }) => {
       if (isAllowedNavigation(url)) createTab(url);
       return { action: 'deny' };
@@ -373,7 +406,7 @@ function createPrivateWindowController(deps) {
         tab.metaThemeColor = null;
       }
       if (typeof contents.setWebRTCIPHandlingPolicy === 'function') {
-        contents.setWebRTCIPHandlingPolicy(getEffectiveSitePolicy(navUrl, store.state.settings).webrtcPolicy);
+        contents.setWebRTCIPHandlingPolicy(getEffectiveSitePolicy(navUrl, getShieldsSettings()).webrtcPolicy);
       }
       sendState();
     });
@@ -460,8 +493,8 @@ function createPrivateWindowController(deps) {
     };
     navigationService.ensureNav(tab, { initialUrl: targetUrl, initialTitle: 'Loading…' });
     tabs.set(id, tab);
-    activeTabId = id;
     attachWebViewToTab(tab, targetUrl);
+    activateTab(id);
     return id;
   }
 
@@ -518,7 +551,7 @@ function createPrivateWindowController(deps) {
         attemptedSubresourceUpgrades: tab?.attemptedSubresourceUpgrades,
         malwareGuard,
         bypassedMalwareHosts,
-        settings: store.state.settings,
+        settings: getShieldsSettings(),
         filterEngine,
         sanitizedUserAgent: cleanUa,
         primaryLocale: getPrimaryLocale(),
@@ -570,7 +603,18 @@ function createPrivateWindowController(deps) {
     tabsByWebContentsId,
     bypassedMalwareHosts,
     get activeTabId() { return activeTabId; },
+    get findBarOpen() { return findBarOpen; },
     getActiveTab() { return tabs.get(activeTabId); },
+    getToolbarHeight: () => getToolbarHeight(win, fullscreenChromeVisible, findBarOpen),
+    getShieldsSettings,
+    updateSiteShields(host, patch) {
+      privateOverrides = sanitizeSiteOverrides({
+        ...privateOverrides,
+        [host]: { ...privateOverrides?.[host], ...patch },
+      });
+      sourceSettings = undefined;
+      sendState();
+    },
     getActiveWebSite() {
       const tab = tabs.get(activeTabId);
       if (tab?.kind !== 'web' || tab.error) return null;
@@ -595,9 +639,9 @@ function createPrivateWindowController(deps) {
     activateTab,
     closeTab,
     navigateActiveTab,
+    updateViewBounds,
     sendState,
     sendError,
-    updateSoundBounds: updateViewBounds,
     setFullscreenChromeVisible(visible) {
       fullscreenChromeVisible = Boolean(visible);
       updateViewBounds();
@@ -608,7 +652,7 @@ function createPrivateWindowController(deps) {
       updateViewBounds();
     },
     switchTabByOffset(offset) {
-      const ids = [...tabs.keys()];
+      const ids = [...tabs.values()].filter((tab) => !tab.group?.collapsed).map((tab) => tab.id);
       if (ids.length < 2) return;
       const cur = Math.max(0, ids.indexOf(activeTabId));
       activateTab(ids[(cur + offset + ids.length) % ids.length]);
@@ -623,13 +667,21 @@ function createPrivateWindowController(deps) {
     if (!isTrustedUiUrl(url, UI_URL)) event.preventDefault();
   });
   win.webContents.on('before-input-event', (event, input) => handleShortcut(event, input, win.webContents, controller));
+  win.webContents.on('found-in-page', sendFindResult);
   win.on('resize', () => {
     gestureController.noteWindowResize();
     gestureOverlayManager.position();
+    dismissPanels(win);
     updateViewBounds();
   });
-  win.on('move', () => gestureOverlayManager.position());
-  win.on('minimize', () => gestureController.cancelActive('minimize'));
+  win.on('move', () => {
+    gestureOverlayManager.position();
+    dismissPanels(win);
+  });
+  win.on('minimize', () => {
+    gestureController.cancelActive('minimize');
+    dismissPanels(win);
+  });
   win.on('blur', () => gestureController.cancelActive('blur'));
   win.on('maximize', sendState);
   win.on('unmaximize', sendState);
@@ -677,10 +729,7 @@ function createPrivateWindowController(deps) {
     createInternalTab('home');
   });
 
-  // Expose menu helpers cleanly
   void nativeTheme;
-  void showBrowserMenu;
-  void showShieldsMenu;
 
   return controller;
 }

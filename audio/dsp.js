@@ -339,7 +339,6 @@
     }
 
     function obtainContext() {
-      if (!navigator.userActivation.hasBeenActive) return null;
       if (context?.state === 'running') return context;
       if (!contextPending) {
         try {
@@ -500,13 +499,19 @@
       if (route) {
         try {
           updateLayout(context, policy.spatial === 'virtual' ? 2 : route.channels);
-          const eq = { ...policy.eq, enabled: !policy.compare };
+          const eq = policy.compare ? { ...policy.eq, enabled: false, volume: 1 } : { ...policy.eq, enabled: true };
           const key = JSON.stringify(eq);
           if (key !== route.eqKey) {
             route.eqKey = key;
             route.graph.configure(eq);
           }
-          route.graph.spatialize({ ...policy, sourceChannels: route.channels, outputChannels: context.destination.channelCount });
+          route.graph.spatialize({
+            spatial: policy.compare ? 'off' : policy.spatial,
+            crossfeed: !policy.compare && policy.crossfeed,
+            width: policy.width,
+            sourceChannels: route.channels,
+            outputChannels: context.destination.channelCount,
+          });
           if (route.live) report(policy.compare ? 'comparing' : 'active');
         } catch {
           stop('unsupported', true);

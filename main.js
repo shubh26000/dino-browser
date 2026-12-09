@@ -23,17 +23,20 @@ const { autoUpdater } = require('electron-updater');
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
-const { evaluateRequest, isShieldException, sanitizeUserAgentString } = require('./shields');
+const { cleanGroupName, orderTabs, readTabOrganization, updateTabGroup } = require('./tab-organization');
+const { evaluateRequest, sanitizeUserAgentString } = require('./shields');
 const { PrivacyFilterEngine } = require('./privacy/filter-engine');
 const { ListsManager } = require('./privacy/lists-manager');
 const { MalwareGuard } = require('./privacy/malware-guard');
 const { BreakageReporter } = require('./privacy/breakage-reporter');
 const { createPrivateWindowController } = require('./privacy/private-window');
+const { createMediaPermissionPolicy } = require('./privacy/media-permissions');
 const { NavigationService, createNavState } = require('./navigation-gestures/navigation-service');
 const { SnapshotStore } = require('./navigation-gestures/snapshot-store');
 const { GestureController } = require('./navigation-gestures/gesture-controller');
 const { createGestureOverlayManager } = require('./navigation-gestures/gesture-overlay');
 const { createSoundManager } = require('./audio/manager');
+const { setSoundPanel, soundPanelOwner } = require('./audio/sound-panel');
 const { normalizeSound } = require('./audio/config');
 const { deriveOriginSeed } = require('./privacy/farbling');
 const { isYouTubeHostOrUrl } = require('./privacy/youtube-shields');
@@ -140,11 +143,12 @@ let privacyListsManager = null;
 let privacyMalwareGuard = null;
 let privacyBreakageReporter = null;
 const privateWindowControllers = new Map();
-const soundDockHeights = new WeakMap();
 const soundManager = createSoundManager({
   getStore: () => store,
   save: () => persistAndSendLibrary({ errorMessage: 'Sound settings could not be saved.' }),
   getWindowForUi: (event) => {
+    const panelOwner = soundPanelOwner(event);
+    if (panelOwner) return { win: panelOwner, privateWindow: panelOwner !== browserWindow };
     const priv = assertTrustedUiSender(event);
     return { win: priv?.win || browserWindow, privateWindow: Boolean(priv) };
   },
@@ -246,7 +250,7 @@ function getToolbarHeight() {
   const compact = store?.state.settings.density === 'compact';
   const hasBookmarks = (store?.state.bookmarks || []).some((entry) => (entry.folder || 'bar') === 'bar');
   const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false && hasBookmarks;
-  return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (findBarOpen ? 42 : 0) + (soundDockHeights.get(browserWindow) || 0);
+  return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (findBarOpen ? 42 : 0);
 }
 
 function setFullscreenChromeVisible(visible) {
@@ -284,11 +288,10 @@ function getTabState(tab) {
   const url = tab.kind === 'internal'
     ? tab.url
     : tab.error?.url || tab.nav?.optimisticUrl || tab.view?.webContents.getURL() || '';
-  const shieldsActive = tab.kind === 'web'
-    && store.state.settings.shieldsEnabled
-    && !isShieldException(url, store.state.settings.shieldExceptions);
+  const shieldsActive = tab.kind === 'web' && getEffectiveSitePolicy(url, store.state.settings).shieldsActive;
   return {
     id: tab.id,
+    ...readTabOrganization(tab),
     title: tab.error?.title || tab.title || 'New tab',
     url,
     isLoading: tab.isLoading,
@@ -332,11 +335,6 @@ function scheduleShieldsStatsSave() {
   }, 1000);
 }
 
-function isAllowedSessionPermission(webContents, permission) {
-  if (!webContents || webContents.isDestroyed()) return false;
-  return permission === 'fullscreen' && webContents !== browserWindow?.webContents;
-}
-
 function recordDeniedPermission(webContents, permission) {
   if (!webContents || webContents.isDestroyed()) return;
   const tab = tabsByWebContentsId.get(webContents.id);
@@ -349,16 +347,25 @@ function recordDeniedPermission(webContents, permission) {
   }
 }
 
-function configurePermissionPolicy(targetSession) {
-  targetSession.setPermissionCheckHandler((webContents, permission) => (
-    isAllowedSessionPermission(webContents, permission)
-  ));
-  targetSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    const allowed = isAllowedSessionPermission(webContents, permission);
-    if (!allowed) recordDeniedPermission(webContents, permission);
-    callback(allowed);
-  });
-}
+const { configure: configurePermissionPolicy } = createMediaPermissionPolicy({
+  getOwner(contents) {
+    if (!contents || contents.isDestroyed()) return null;
+    const regular = tabsByWebContentsId.get(contents.id);
+    if (regular?.view?.webContents === contents && regular.kind === 'web' && !regular.error
+      && browserWindow && !browserWindow.isDestroyed()) {
+      return { win: browserWindow, active: activeTabId === regular.id };
+    }
+    for (const controller of privateWindowControllers.values()) {
+      const tab = controller.tabsByWebContentsId.get(contents.id);
+      if (tab?.view?.webContents === contents && tab.kind === 'web' && !tab.error && !controller.win.isDestroyed()) {
+        return { win: controller.win, active: controller.activeTabId === tab.id };
+      }
+    }
+    return null;
+  },
+  showPrompt: (win, options) => dialog.showMessageBox(win, options),
+  reportDenied: recordDeniedPermission,
+});
 
 function getDefaultDownloadDirectory() {
   return store?.state.settings.downloadPath || app.getPath('downloads');
@@ -550,6 +557,7 @@ function configurePrivacyListUpdater() {
     if (!store?.state.settings.listUpdatesEnabled) return;
     await privacyListsManager.updateEnabledLists(store.state.settings);
     privacyFilterEngine?.updateFromSettings(store.state.settings, { force: true });
+    privacyMalwareGuard?.reload(store.state.settings);
     sendLibrary();
   };
   const initialTimer = setTimeout(() => { void runIfEnabled(); }, 10000);
@@ -815,23 +823,24 @@ function parseBookmarkImport(contents, extension) {
     try { parsed = JSON.parse(contents); } catch (error) {
       throw new Error('The selected bookmarks JSON could not be parsed.', { cause: error });
     }
-    const pending = [parsed.roots || parsed];
+    const root = parsed?.roots ?? parsed;
+    if (!root || typeof root !== 'object') {
+      throw new TypeError('The bookmarks JSON must contain an object or array.');
+    }
+    const pending = [root];
     let examined = 0;
     while (pending.length && entries.length < 2000 && examined < 50000) {
       const item = pending.pop();
       examined += 1;
       if (!item || typeof item !== 'object') continue;
-      if (Array.isArray(item)) {
-        pending.push(...item.filter((child) => child && typeof child === 'object'));
-        continue;
-      }
       if (item.type === 'url' && typeof item.url === 'string') {
         entries.push({ title: typeof item.name === 'string' ? item.name : item.url, url: item.url });
       }
-      const children = Array.isArray(item.children)
-        ? item.children
-        : Object.values(item).filter((child) => child && typeof child === 'object');
-      pending.push(...children);
+      const children = Array.isArray(item) ? item
+        : Array.isArray(item.children) ? item.children : Object.values(item);
+      for (const child of children) {
+        if (child && typeof child === 'object') pending.push(child);
+      }
     }
     return entries;
   }
@@ -945,8 +954,8 @@ const gestureController = new GestureController({
   isUiBlocked: () => Boolean(
     findBarOpen
     || soundManager.panelOpen(browserWindow)
-    || (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible())
-    || (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible())
+    || panelIsVisible(shieldsPanelWindow, browserWindow)
+    || panelIsVisible(toolbarPanelWindow, browserWindow)
   ),
   snapshotStore,
   overlayManager: gestureOverlayManager,
@@ -976,7 +985,7 @@ function sendState() {
     fullscreenChromeVisible,
   });
   syncToastOverlay();
-  if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
+  if (panelIsVisible(shieldsPanelWindow, browserWindow)) {
     syncShieldsPanelData();
   }
   soundManager.refresh(browserWindow);
@@ -1056,21 +1065,42 @@ function createToastWindow() {
   });
 }
 
+function getPanelOwner(panel) {
+  if (!panel || panel.isDestroyed()) return null;
+  const owner = panel.getParentWindow();
+  return owner && !owner.isDestroyed() ? owner : null;
+}
+
+function getPrivateController(win) {
+  return win && !win.isDestroyed() ? privateWindowControllers.get(win.webContents.id) : undefined;
+}
+
+function panelIsVisible(panel, owner) {
+  return Boolean(owner && getPanelOwner(panel) === owner && panel.isVisible());
+}
+
+function dismissOwnedPanels(owner) {
+  if (panelIsVisible(shieldsPanelWindow, owner)) hideShieldsPanel();
+  if (panelIsVisible(toolbarPanelWindow, owner)) hideToolbarPanel();
+}
+
 function getShieldsPanelPayload() {
   if (!storeReady || !store) return null;
-  const settings = store.snapshot().settings;
-  const active = getActiveWebSite();
+  const priv = getPrivateController(getPanelOwner(shieldsPanelWindow));
+  const settings = priv ? priv.getShieldsSettings() : store.state.settings;
+  const active = priv ? priv.getActiveWebSite() : getActiveWebSite();
   if (!active) {
-    return { settings, site: null };
+    return { settings, site: null, isPrivate: Boolean(priv) };
   }
-  const siteEnabled = settings.shieldsEnabled && !isShieldException(active.url, settings.shieldExceptions);
+  const policy = getEffectiveSitePolicy(active.url, settings);
   return {
     settings,
+    isPrivate: Boolean(priv),
     site: {
       host: active.host,
       url: active.url,
-      siteEnabled,
-      policy: getEffectiveSitePolicy(active.url, settings),
+      siteEnabled: policy.shieldsActive,
+      policy,
       blockedRequestCount: active.tab.blockedRequestCount || 0,
       blockedByCategory: { ...(active.tab.blockedByCategory || {}) },
       blockedDomains: [...(active.tab.blockedDomains || [])].slice(0, 20),
@@ -1089,31 +1119,30 @@ function syncShieldsPanelData() {
 }
 
 function positionShieldsPanel(position) {
-  if (!browserWindow || browserWindow.isDestroyed() || !shieldsPanelWindow || shieldsPanelWindow.isDestroyed()) return;
-  const contentBounds = browserWindow.getContentBounds();
+  const owner = getPanelOwner(shieldsPanelWindow);
+  if (!owner) return;
+  const contentBounds = owner.getContentBounds();
   const panelWidth = 372;
   const panelHeight = 510;
   const pos = position || shieldsPanelLastPosition;
   const relX = pos && Number.isFinite(pos.x) ? pos.x : (contentBounds.width - panelWidth - 16);
-  const relY = pos && Number.isFinite(pos.y) ? pos.y : getToolbarHeight();
+  const relY = pos && Number.isFinite(pos.y) ? pos.y : (getPrivateController(owner)?.getToolbarHeight() ?? getToolbarHeight());
   const x = Math.round(contentBounds.x + Math.max(8, Math.min(contentBounds.width - panelWidth - 8, relX)));
   const y = Math.round(contentBounds.y + Math.max(36, Math.min(contentBounds.height - panelHeight - 8, relY)));
   shieldsPanelWindow.setBounds({ x, y, width: panelWidth, height: panelHeight });
 }
 
 function hideShieldsPanel() {
-  if (!shieldsPanelWindow || shieldsPanelWindow.isDestroyed() || !shieldsPanelWindow.isVisible()) return;
+  const owner = getPanelOwner(shieldsPanelWindow);
+  if (!panelIsVisible(shieldsPanelWindow, owner)) return;
   shieldsPanelWindow.hide();
-  lastClosedToolbarMenu = { kind: 'shields', at: Date.now() };
-  if (browserWindow && !browserWindow.isDestroyed()) {
-    browserWindow.webContents.send('browser:toolbar-menu-closed', 'shields');
-  }
+  lastClosedToolbarMenu = { kind: 'shields', ownerId: owner.id, at: Date.now() };
+  owner.webContents.send('browser:toolbar-menu-closed', 'shields');
 }
 
-function createShieldsPanelWindow() {
-  if (!browserWindow || browserWindow.isDestroyed() || shieldsPanelWindow) return;
-  shieldsPanelWindow = new BrowserWindow({
-    parent: browserWindow,
+function createShieldsPanelWindow(owner) {
+  const panel = new BrowserWindow({
+    parent: owner,
     width: 372,
     height: 510,
     frame: false,
@@ -1131,27 +1160,31 @@ function createShieldsPanelWindow() {
       sandbox: true,
     },
   });
+  shieldsPanelWindow = panel;
   shieldsPanelWindow.setMenuBarVisibility(false);
   shieldsPanelWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   shieldsPanelWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   shieldsPanelWindow.on('blur', () => {
-    hideShieldsPanel();
+    if (shieldsPanelWindow === panel) hideShieldsPanel();
   });
   shieldsPanelWindow.on('closed', () => {
+    if (shieldsPanelWindow !== panel) return;
     shieldsPanelWindow = undefined;
     shieldsPanelReady = false;
   });
   positionShieldsPanel(shieldsPanelLastPosition);
   void shieldsPanelWindow.loadFile(path.join(__dirname, 'shields-panel.html')).catch((error) => {
     console.error('Could not load Shields panel:', error);
-    shieldsPanelWindow?.close();
+    if (!panel.isDestroyed()) panel.destroy();
   });
 }
 
 function assertTrustedShieldsPanelSender(event) {
-  if (!shieldsPanelWindow || shieldsPanelWindow.isDestroyed() || event.sender !== shieldsPanelWindow.webContents) {
+  const owner = getPanelOwner(shieldsPanelWindow);
+  if (!owner || event.sender !== shieldsPanelWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
     throw new Error('Unauthorized Shields panel request.');
   }
+  return owner;
 }
 
 ipcMain.on('shields-panel:ready', (event) => {
@@ -1164,36 +1197,54 @@ ipcMain.on('shields-panel:close', (event) => {
   hideShieldsPanel();
 });
 ipcMain.handle('shields-panel:set-site-shields', (event, enabled) => {
-  assertTrustedShieldsPanelSender(event);
-  setActiveSiteShields(Boolean(enabled));
+  const owner = assertTrustedShieldsPanelSender(event);
+  const priv = getPrivateController(owner);
+  if (priv) {
+    const site = priv.getActiveWebSite();
+    if (site) {
+      const mode = enabled ? (priv.getShieldsSettings().shieldsMode === 'aggressive' ? 'aggressive' : 'standard') : 'off';
+      priv.updateSiteShields(site.host, { mode });
+      site.tab.view.webContents.reload();
+    }
+  } else {
+    setActiveSiteShields(Boolean(enabled));
+  }
   syncShieldsPanelData();
   return getShieldsPanelPayload();
 });
 ipcMain.handle('shields-panel:set-site-override', (event, payload) => {
-  assertTrustedShieldsPanelSender(event);
+  const owner = assertTrustedShieldsPanelSender(event);
   if (payload && typeof payload.host === 'string' && payload.patch && typeof payload.patch === 'object') {
-    setSiteOverrideForHost(payload.host, payload.patch, payload.reload !== false);
+    const priv = getPrivateController(owner);
+    const site = priv?.getActiveWebSite();
+    if (!priv) {
+      setSiteOverrideForHost(payload.host, payload.patch, payload.reload !== false);
+    } else if (site?.host === payload.host) {
+      priv.updateSiteShields(site.host, payload.patch);
+      if (payload.reload !== false) site.tab.view.webContents.reload();
+    }
   }
   syncShieldsPanelData();
   return getShieldsPanelPayload();
 });
 ipcMain.handle('shields-panel:update-global', (event, payload) => {
-  assertTrustedShieldsPanelSender(event);
+  const owner = assertTrustedShieldsPanelSender(event);
   if (payload && payload.patch && typeof payload.patch === 'object') {
-    saveToolbarMenuSettings(payload.patch, Boolean(payload.reload));
+    saveToolbarMenuSettings(payload.patch, Boolean(payload.reload), getPrivateController(owner));
   }
   syncShieldsPanelData();
   return getShieldsPanelPayload();
 });
 ipcMain.handle('shields-panel:open-internal', (event, payload) => {
-  assertTrustedShieldsPanelSender(event);
+  const owner = assertTrustedShieldsPanelSender(event);
+  const priv = getPrivateController(owner);
   hideShieldsPanel();
   const page = INTERNAL_PAGES.has(payload?.page) ? payload.page : 'shields';
-  createInternalTab(page);
-  if (payload?.anchor && browserWindow && !browserWindow.isDestroyed()) {
+  (priv?.createInternalTab || createInternalTab)(page);
+  if (payload?.anchor) {
     setTimeout(() => {
-      if (browserWindow && !browserWindow.isDestroyed()) {
-        browserWindow.webContents.send('browser:scroll-internal', String(payload.anchor));
+      if (!owner.isDestroyed()) {
+        owner.webContents.send('browser:scroll-internal', String(payload.anchor));
       }
     }, 80);
   }
@@ -1294,12 +1345,13 @@ function updateViewBounds() {
   }
 }
 
-function activateTab(id) {
+function activateTab(id, { expandGroup = true } = {}) {
   const tab = tabs.get(id);
   if (!tab || !browserWindow) {
     return;
   }
 
+  if (expandGroup && tab.group?.collapsed) updateTabGroup(tabs, tab.group.id, { collapsed: false });
   gestureController.noteTabSwitch();
   const previousTab = tabs.get(activeTabId);
   if (previousTab?.view && previousTab.id !== id) {
@@ -1671,8 +1723,8 @@ function createTab(address, existingId) {
   };
   navigationService.ensureNav(tab, { initialUrl: targetUrl, initialTitle: 'Loading…' });
   tabs.set(id, tab);
-  activeTabId = id;
   attachWebViewToTab(tab, targetUrl);
+  activateTab(id);
   return id;
 }
 
@@ -1713,13 +1765,18 @@ function createInternalTab(page) {
 function restoreSerializedTab(savedTab) {
   if (!savedTab) return createTab();
   if (!Array.isArray(savedTab.entries) || savedTab.entries.length === 0) {
-    return createTab(savedTab.url);
+    const id = createTab(savedTab.url);
+    Object.assign(tabs.get(id), readTabOrganization(savedTab));
+    orderTabs(tabs);
+    sendState();
+    return id;
   }
   const id = String(nextTabId++);
   const nav = createNavState({ timeline: savedTab.entries, cursor: savedTab.cursor });
   const activeEntry = nav.timeline[nav.cursor];
   const tab = {
     id,
+    ...readTabOrganization(savedTab),
     view: null,
     kind: activeEntry.kind,
     page: activeEntry.kind === 'internal' ? (activeEntry.page || 'home') : null,
@@ -1743,14 +1800,13 @@ function restoreSerializedTab(savedTab) {
   };
   tabs.set(id, tab);
   if (activeEntry.kind === 'web') {
-    activeTabId = id;
     tab.nav.pendingTargetCursor = nav.cursor;
     const webEntries = navigationService.collectWebHistorySnapshot(tab);
     const activeWcIdx = Number.isInteger(activeEntry.wcIndex) ? activeEntry.wcIndex : 0;
     attachWebViewToTab(tab, activeEntry.url, { index: activeWcIdx, entries: webEntries });
-  } else {
-    activateTab(id);
   }
+  orderTabs(tabs);
+  activateTab(id, { expandGroup: false });
   return id;
 }
 
@@ -1815,8 +1871,8 @@ function closeTab(id) {
   }
 
   const serialized = navigationService.serializeTabHistory(tab);
-  if (serialized && (serialized.entries.some((e) => e.kind === 'web') || serialized.entries.length > 1)) {
-    recentlyClosedTabs.unshift(serialized);
+  if (serialized && shouldSaveTab(tab, serialized)) {
+    recentlyClosedTabs.unshift({ ...serialized, ...readTabOrganization(tab) });
     recentlyClosedTabs.length = Math.min(recentlyClosedTabs.length, 10);
   }
 
@@ -1855,7 +1911,7 @@ function closeTab(id) {
 }
 
 function switchTabByOffset(offset) {
-  const ids = [...tabs.keys()];
+  const ids = [...tabs.values()].filter((tab) => !tab.group?.collapsed).map((tab) => tab.id);
   if (ids.length < 2) return;
   const current = Math.max(0, ids.indexOf(activeTabId));
   const next = (current + offset + ids.length) % ids.length;
@@ -1863,32 +1919,77 @@ function switchTabByOffset(offset) {
 }
 
 function selectTabIndex(index) {
-  const ids = [...tabs.keys()];
+  const ids = [...tabs.values()].filter((tab) => !tab.group?.collapsed).map((tab) => tab.id);
   if (!ids.length) return;
   activateTab(ids[index < 0 ? ids.length - 1 : Math.min(index, ids.length - 1)]);
 }
 
 function restoreClosedTab() {
   const closed = recentlyClosedTabs.shift();
-  if (closed) restoreSerializedTab(closed);
+  if (closed) {
+    const group = closed.group && [...tabs.values()].find((tab) => tab.group?.id === closed.group.id)?.group;
+    activateTab(restoreSerializedTab(group ? { ...closed, group } : closed));
+  }
   else sendError('There are no recently closed tabs to restore.');
 }
 
-function reorderTab(fromId, toId) {
+function reorderTab(fromId, toId, priv) {
   if (typeof fromId !== 'string' || typeof toId !== 'string' || fromId === toId) return false;
-  const entries = [...tabs.entries()];
-  const fromIndex = entries.findIndex(([id]) => id === fromId);
-  const toIndex = entries.findIndex(([id]) => id === toId);
+  const ownerTabs = priv?.tabs || tabs;
+  const entries = [...ownerTabs.values()];
+  const fromIndex = entries.findIndex(({ id }) => id === fromId);
+  const toIndex = entries.findIndex(({ id }) => id === toId);
   if (fromIndex < 0 || toIndex < 0) return false;
-  const [entry] = entries.splice(fromIndex, 1);
-  entries.splice(toIndex, 0, entry);
-  tabs.clear();
-  for (const [id, tab] of entries) tabs.set(id, tab);
-  sendState();
+  const source = entries[fromIndex];
+  const target = entries[toIndex];
+  if (Boolean(source.pinned) !== Boolean(target.pinned)) return false;
+  if (source.group?.id === target.group?.id) {
+    entries.splice(fromIndex, 1);
+    entries.splice(toIndex, 0, source);
+    orderTabs(ownerTabs, entries);
+  } else {
+    const block = (tab) => tab.group ? entries.filter((item) => item.group?.id === tab.group.id) : [tab];
+    const moving = block(source);
+    const destination = block(target);
+    const remainder = entries.filter((tab) => !moving.includes(tab));
+    const insertion = remainder.indexOf(destination[0]) + (fromIndex < toIndex ? destination.length : 0);
+    remainder.splice(insertion, 0, ...moving);
+    orderTabs(ownerTabs, remainder);
+  }
+  (priv?.sendState || sendState)();
   return true;
 }
 
-function showPageContextMenu(contents, params) {
+function organizeTab(ownerTabs, id, action, groupId) {
+  const tab = ownerTabs.get(id);
+  if (!tab) return false;
+  const groups = [...new Map([...ownerTabs.values()].filter((item) => item.group)
+    .map((item) => [item.group.id, item.group])).values()];
+  if (action === 'pin') {
+    tab.pinned = !tab.pinned;
+    delete tab.group;
+  } else if (!tab.pinned && action === 'group-new') {
+    const names = new Set(groups.map(({ name }) => name));
+    let index = 1;
+    while (names.has(`Group ${index}`)) index += 1;
+    tab.group = { id: randomUUID(), name: `Group ${index}`, collapsed: false };
+  } else if (!tab.pinned && action === 'group-add') {
+    const group = groups.find((item) => item.id === groupId);
+    if (!group) return false;
+    tab.group = { ...group, collapsed: false };
+    updateTabGroup(ownerTabs, group.id, { collapsed: false });
+  } else if (action === 'group-remove') {
+    delete tab.group;
+  } else {
+    return false;
+  }
+  orderTabs(ownerTabs);
+  return true;
+}
+
+function showPageContextMenu(contents, params, controller = null) {
+  const openTab = controller ? controller.createTab : createTab;
+  const menuWindow = controller?.win || browserWindow;
   const template = [];
   if (params.isEditable) {
     template.push(
@@ -1898,14 +1999,14 @@ function showPageContextMenu(contents, params) {
   } else {
     if (params.linkURL && isAllowedNavigation(params.linkURL)) {
       template.push(
-        { label: 'Open link in new tab', click: () => createTab(params.linkURL) },
+        { label: 'Open link in new tab', click: () => openTab(params.linkURL) },
         { label: 'Copy link address', click: () => clipboard.writeText(params.linkURL) },
         { type: 'separator' },
       );
     }
     if (params.selectionText) {
       template.push(
-        { label: 'Search for selected text', click: () => createTab(normalizeAddress(params.selectionText, store.state.settings.searchEngine)) },
+        { label: 'Search for selected text', click: () => openTab(normalizeAddress(params.selectionText, store.state.settings.searchEngine)) },
         { role: 'copy' },
         { type: 'separator' },
       );
@@ -1921,36 +2022,67 @@ function showPageContextMenu(contents, params) {
         enabled: isAllowedNavigation(contents.getURL()),
         click: () => {
           const url = contents.getURL();
-          if (isAllowedNavigation(url)) createTab(`view-source:${url}`);
+          if (isAllowedNavigation(url)) openTab(`view-source:${url}`);
         },
       },
       { label: 'Inspect', click: () => { contents.openDevTools({ mode: 'detach' }); contents.inspectElement(params.x, params.y); } },
     );
   }
-  if (template.length) Menu.buildFromTemplate(template).popup({ window: browserWindow });
+  if (template.length) Menu.buildFromTemplate(template).popup({ window: menuWindow });
 }
 
-function showTabContextMenu(id) {
-  if (!tabs.has(id)) return;
+function showTabContextMenu(id, priv) {
+  const ownerTabs = priv?.tabs || tabs;
+  const tab = ownerTabs.get(id);
+  if (!tab) return;
+  const canOrganize = tab.kind === 'web' || tab.page === 'home';
+  const newTab = priv?.createTab || createTab;
+  const close = priv?.closeTab || closeTab;
+  const activate = priv?.activateTab || activateTab;
+  const update = (action, groupId) => {
+    if (organizeTab(ownerTabs, id, action, groupId)) (priv?.sendState || sendState)();
+  };
+  const groups = new Map([...ownerTabs.values()].filter((item) => item.group && item.group.id !== tab.group?.id)
+    .map((item) => [item.group.id, item.group.name]));
   Menu.buildFromTemplate([
-    { label: 'New tab', click: () => createTab() },
-    { label: 'Reload tab', enabled: tabs.get(id).kind === 'web', click: () => tabs.get(id)?.view.webContents.reload() },
-    { type: 'separator' },
-    { label: 'Close tab', click: () => closeTab(id) },
-    { label: 'Close other tabs', click: () => {
-      for (const tabId of [...tabs.keys()]) if (tabId !== id) closeTab(tabId);
-      if (tabs.has(id)) activateTab(id);
+    { label: 'New tab', click: () => newTab() },
+    { label: 'Reload tab', enabled: tab.kind === 'web', click: () => {
+      const contents = ownerTabs.get(id)?.view?.webContents;
+      if (contents && !contents.isDestroyed()) contents.reload();
     } },
-  ]).popup({ window: browserWindow });
+    { type: 'separator' },
+    { label: tab.pinned ? 'Unpin tab' : 'Pin tab', visible: canOrganize, click: () => update('pin') },
+    { label: 'Add tab to group', visible: canOrganize, enabled: !tab.pinned, submenu: [
+      { label: 'New group', click: () => update('group-new') },
+      ...[...groups].map(([groupId, name]) => ({ label: name, click: () => update('group-add', groupId) })),
+    ] },
+    { label: 'Remove from group', visible: Boolean(tab.group), click: () => update('group-remove') },
+    { type: 'separator' },
+    { label: 'Close tab', click: () => close(id) },
+    { label: 'Close other tabs', click: () => {
+      if (!ownerTabs.has(id)) return;
+      for (const tabId of [...ownerTabs.keys()]) if (tabId !== id) close(tabId);
+      activate(id);
+    } },
+  ]).popup({ window: priv?.win || browserWindow });
 }
 
-function showBookmarkContextMenu(id) {
+function showBookmarkContextMenu(id, priv) {
   const bookmark = store.state.bookmarks.find((entry) => entry.id === id);
   if (!bookmark) return;
+  const newTab = priv?.createTab || createTab;
   Menu.buildFromTemplate([
-    { label: 'Open bookmark', click: () => createTab(bookmark.url) },
-    { label: 'Remove bookmark', click: async () => { store.removeBookmark(id); await persistAndSendLibrary(); } },
-  ]).popup({ window: browserWindow });
+    { label: 'Open bookmark', click: () => newTab(bookmark.url) },
+    { label: 'Remove bookmark', click: async () => {
+      store.removeBookmark(id);
+      await persistAndSendLibrary();
+      if (priv && !priv.win.isDestroyed()) {
+        priv.win.webContents.send('browser:library', { ...getLibraryState(), isPrivate: true });
+        priv.updateViewBounds();
+        priv.sendState();
+      }
+    } },
+  ]).popup({ window: priv?.win || browserWindow });
 }
 
 function showToolbarMenu(template, kind, position, preferredWidth) {
@@ -1968,7 +2100,7 @@ function showToolbarMenu(template, kind, position, preferredWidth) {
       return { open: false };
     }
   }
-  if (suppressReopen || (lastClosedToolbarMenu.kind === kind && (now - lastClosedToolbarMenu.at) < 600)) {
+  if (suppressReopen || (lastClosedToolbarMenu.ownerId === browserWindow.id && lastClosedToolbarMenu.kind === kind && (now - lastClosedToolbarMenu.at) < 600)) {
     lastClosedToolbarMenu = { kind: null, at: 0 };
     if (browserWindow && !browserWindow.isDestroyed()) {
       browserWindow.webContents.send('browser:toolbar-menu-closed', kind);
@@ -1982,7 +2114,7 @@ function showToolbarMenu(template, kind, position, preferredWidth) {
   menu.on('menu-will-close', () => {
     if (activeToolbarMenu !== entry) return;
     activeToolbarMenu = null;
-    lastClosedToolbarMenu = { kind, at: Date.now() };
+    lastClosedToolbarMenu = { kind, ownerId: browserWindow?.id, at: Date.now() };
     if (browserWindow && !browserWindow.isDestroyed()) {
       browserWindow.webContents.send('browser:toolbar-menu-closed', kind);
     }
@@ -1997,13 +2129,12 @@ function showToolbarMenu(template, kind, position, preferredWidth) {
   return { open: true };
 }
 
-function saveToolbarMenuSettings(patch, reload = true) {
+function saveToolbarMenuSettings(patch, reload = true, priv) {
+  const tab = priv ? priv.getActiveTab() : tabs.get(activeTabId);
+  const contents = tab?.kind === 'web' && !tab.error ? tab.view?.webContents : null;
   store.updateSettings(patch);
   void persistAndSendLibrary().then((saved) => {
-    const tab = tabs.get(activeTabId);
-    if (saved && reload && tab?.kind === 'web' && !tab.error) {
-      tab.view.webContents.reload();
-    }
+    if (saved && reload && contents && !contents.isDestroyed()) contents.reload();
   });
 }
 
@@ -2022,11 +2153,17 @@ function getActiveWebSite() {
 function setActiveSiteShields(enabled) {
   const site = getActiveWebSite();
   if (!site) return;
-  const oldExceptions = store.state.settings.shieldExceptions || [];
+  const { shieldExceptions: oldExceptions = [], siteOverrides, shieldsMode } = store.state.settings;
   const shieldExceptions = enabled
     ? oldExceptions.filter((domain) => site.host !== domain && !site.host.endsWith('.' + domain))
     : [...new Set([...oldExceptions, site.host])];
-  saveToolbarMenuSettings({ shieldExceptions });
+  const override = siteOverrides?.[site.host] || siteOverrides?.[getSiteKey(site.host)];
+  const patch = { shieldExceptions };
+  if (override?.mode) {
+    const mode = enabled ? (shieldsMode === 'aggressive' ? 'aggressive' : 'standard') : 'off';
+    patch.siteOverrides = { ...siteOverrides, [site.host]: { ...override, mode } };
+  }
+  saveToolbarMenuSettings(patch);
 }
 
 function setSiteOverrideForHost(host, patch, reload = true) {
@@ -2045,14 +2182,13 @@ function setSiteOverrideForHost(host, patch, reload = true) {
 }
 
 function hideToolbarPanel() {
-  if (!toolbarPanelWindow || toolbarPanelWindow.isDestroyed() || !toolbarPanelWindow.isVisible()) return;
+  const owner = getPanelOwner(toolbarPanelWindow);
+  if (!panelIsVisible(toolbarPanelWindow, owner)) return;
   const closingMode = toolbarPanelMode;
   toolbarPanelWindow.hide();
   if (closingMode) {
-    lastClosedToolbarMenu = { kind: closingMode, at: Date.now() };
-    if (browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.webContents.send('browser:toolbar-menu-closed', closingMode);
-    }
+    lastClosedToolbarMenu = { kind: closingMode, ownerId: owner.id, at: Date.now() };
+    owner.webContents.send('browser:toolbar-menu-closed', closingMode);
   }
 }
 
@@ -2063,15 +2199,16 @@ function getToolbarPanelBounds(mode) {
 }
 
 function positionToolbarPanel(position, requestedHeight = null) {
-  if (!browserWindow || browserWindow.isDestroyed() || !toolbarPanelWindow || toolbarPanelWindow.isDestroyed()) return;
-  const contentBounds = browserWindow.getContentBounds();
+  const owner = getPanelOwner(toolbarPanelWindow);
+  if (!owner) return;
+  const contentBounds = owner.getContentBounds();
   const base = getToolbarPanelBounds(toolbarPanelMode);
   const panelWidth = base.width;
   const maxHeight = Math.max(180, contentBounds.height - 64);
   const panelHeight = Math.min(maxHeight, Math.max(160, requestedHeight || toolbarPanelWindow.getBounds().height || base.height));
   const pos = position || toolbarPanelLastPosition;
   const relX = pos && Number.isFinite(pos.x) ? pos.x : (contentBounds.width - panelWidth - 16);
-  const relY = pos && Number.isFinite(pos.y) ? pos.y : getToolbarHeight();
+  const relY = pos && Number.isFinite(pos.y) ? pos.y : (getPrivateController(owner)?.getToolbarHeight() ?? getToolbarHeight());
   const x = Math.round(contentBounds.x + Math.max(8, Math.min(contentBounds.width - panelWidth - 8, relX)));
   const y = Math.round(contentBounds.y + Math.max(36, Math.min(contentBounds.height - panelHeight - 8, relY)));
   toolbarPanelWindow.setBounds({ x, y, width: panelWidth, height: panelHeight });
@@ -2106,7 +2243,8 @@ function getToolbarPanelPayload() {
       })),
     };
   }
-  const activeTab = tabs.get(activeTabId);
+  const priv = getPrivateController(getPanelOwner(toolbarPanelWindow));
+  const activeTab = priv ? priv.getActiveTab() : tabs.get(activeTabId);
   const canZoom = activeTab?.kind === 'web' && !activeTab.error && !activeTab.view.webContents.isDestroyed();
   const zoomPercent = canZoom ? Math.round(activeTab.view.webContents.getZoomFactor() * 100) : 100;
   return {
@@ -2126,11 +2264,10 @@ function syncToolbarPanelData() {
   }
 }
 
-function createToolbarPanelWindow() {
-  if (!browserWindow || browserWindow.isDestroyed() || toolbarPanelWindow) return;
+function createToolbarPanelWindow(owner) {
   const base = getToolbarPanelBounds(toolbarPanelMode);
-  toolbarPanelWindow = new BrowserWindow({
-    parent: browserWindow,
+  const panel = new BrowserWindow({
+    parent: owner,
     width: base.width,
     height: base.height,
     frame: false,
@@ -2148,27 +2285,31 @@ function createToolbarPanelWindow() {
       sandbox: true,
     },
   });
+  toolbarPanelWindow = panel;
   toolbarPanelWindow.setMenuBarVisibility(false);
   toolbarPanelWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   toolbarPanelWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   toolbarPanelWindow.on('blur', () => {
-    hideToolbarPanel();
+    if (toolbarPanelWindow === panel) hideToolbarPanel();
   });
   toolbarPanelWindow.on('closed', () => {
+    if (toolbarPanelWindow !== panel) return;
     toolbarPanelWindow = undefined;
     toolbarPanelReady = false;
   });
   positionToolbarPanel(toolbarPanelLastPosition, base.height);
   void toolbarPanelWindow.loadFile(path.join(__dirname, 'toolbar-panel.html')).catch((error) => {
     console.error('Could not load toolbar panel:', error);
-    toolbarPanelWindow?.close();
+    if (!panel.isDestroyed()) panel.destroy();
   });
 }
 
 function assertTrustedToolbarPanelSender(event) {
-  if (!toolbarPanelWindow || toolbarPanelWindow.isDestroyed() || event.sender !== toolbarPanelWindow.webContents) {
+  const owner = getPanelOwner(toolbarPanelWindow);
+  if (!owner || event.sender !== toolbarPanelWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
     throw new Error('Unauthorized toolbar panel request.');
   }
+  return owner;
 }
 
 async function toggleExtensionByKey(key, enabled) {
@@ -2260,23 +2401,25 @@ ipcMain.handle('toolbar-panel:set-extension-support', async (event, enabled) => 
   return getToolbarPanelPayload();
 });
 ipcMain.handle('toolbar-panel:install-extension', async (event) => {
-  assertTrustedToolbarPanelSender(event);
+  const owner = assertTrustedToolbarPanelSender(event);
+  const reportError = getPrivateController(owner)?.sendError || sendError;
   hideToolbarPanel();
-  const result = await dialog.showOpenDialog(browserWindow, {
+  const result = await dialog.showOpenDialog(owner, {
     title: 'Choose an unpacked extension folder',
     properties: ['openDirectory'],
   });
-  if (result.canceled || result.filePaths.length !== 1) return false;
+  if (owner.isDestroyed() || result.canceled || result.filePaths.length !== 1) return false;
   try {
     const inspected = await inspectUnpackedExtension(result.filePaths[0]);
     if (store.state.extensions.some((ext) => ext.path.toLowerCase() === inspected.path.toLowerCase())) {
-      sendError('That extension folder is already installed.');
+      reportError('That extension folder is already installed.');
       return false;
     }
     const permSummary = inspected.hostPermissions?.length
       ? `Site access: ${inspected.hostPermissions.slice(0, 5).join(', ')}`
       : 'No broad website host permissions declared.';
-    const confirm = await dialog.showMessageBox(browserWindow, {
+    if (owner.isDestroyed()) return false;
+    const confirm = await dialog.showMessageBox(owner, {
       type: 'question',
       buttons: ['Install extension', 'Cancel'],
       defaultId: 0,
@@ -2285,7 +2428,7 @@ ipcMain.handle('toolbar-panel:install-extension', async (event) => {
       message: `Install "${inspected.name}" v${inspected.version || '1.0'}?`,
       detail: `${permSummary}\n\nExtensions run in an isolated browser profile.`,
     });
-    if (confirm.response !== 0) return false;
+    if (owner.isDestroyed() || confirm.response !== 0) return false;
     let electronId = null;
     if (store.state.settings.extensionSupportEnabled && !extensionSupportRestartRequired) {
       const loaded = await session.fromPartition(BROWSER_SESSION_PARTITION).extensions.loadExtension(inspected.path, { allowFileAccess: false });
@@ -2299,7 +2442,7 @@ ipcMain.handle('toolbar-panel:install-extension', async (event) => {
     await persistAndSendLibrary({ errorMessage: 'The extension could not be saved.' });
     return true;
   } catch (error) {
-    sendError(error?.message || 'Could not install extension.');
+    reportError(error?.message || 'Could not install extension.');
     return false;
   }
 });
@@ -2313,8 +2456,9 @@ ipcMain.handle('toolbar-panel:restart', (event) => {
   restartBrowser();
 });
 ipcMain.handle('toolbar-panel:action', async (event, { name, payload } = {}) => {
-  assertTrustedToolbarPanelSender(event);
-  const activeTab = tabs.get(activeTabId);
+  const owner = assertTrustedToolbarPanelSender(event);
+  const priv = getPrivateController(owner);
+  const activeTab = priv ? priv.getActiveTab() : tabs.get(activeTabId);
   const contents = activeTab?.kind === 'web' && !activeTab.error ? activeTab.view.webContents : null;
   if (name === 'zoomIn') {
     if (contents) contents.setZoomLevel(Math.min(8, contents.getZoomLevel() + 1));
@@ -2339,23 +2483,25 @@ ipcMain.handle('toolbar-panel:action', async (event, { name, payload } = {}) => 
     return getToolbarPanelPayload();
   }
   hideToolbarPanel();
-  if (name === 'newTab') createTab();
+  if (name === 'newTab') (priv?.createTab || createTab)();
   else if (name === 'newPrivateWindow') openPrivateWindow();
   else if (name === 'toggleFullscreen') {
-    browserWindow.setFullScreen(!browserWindow.isFullScreen());
-    sendState();
+    owner.setFullScreen(!owner.isFullScreen());
+    (priv?.sendState || sendState)();
   } else if (name === 'openInternal' && INTERNAL_PAGES.has(payload)) {
-    createInternalTab(payload);
+    (priv?.createInternalTab || createInternalTab)(payload);
   } else if (name === 'findInPage') {
-    if (browserWindow.isFullScreen()) setFullscreenChromeVisible(true);
-    browserWindow.webContents.send('browser:show-find');
+    if (owner.isFullScreen()) (priv?.setFullscreenChromeVisible || setFullscreenChromeVisible)(true);
+    owner.webContents.focus();
+    owner.webContents.send('browser:show-find');
   } else if (name === 'clearBrowsingData') {
-    browserWindow.webContents.send('browser:clear-data');
+    owner.webContents.send('browser:clear-data');
   }
   return true;
 });
 
-function openCustomToolbarPanel(mode, position) {
+function openCustomToolbarPanel(mode, position, owner = browserWindow) {
+  if (!owner || owner.isDestroyed()) return { open: false };
   if (activeToolbarMenu) {
     const prev = activeToolbarMenu;
     activeToolbarMenu = null;
@@ -2367,6 +2513,11 @@ function openCustomToolbarPanel(mode, position) {
   if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
     hideShieldsPanel();
   }
+  if (getPanelOwner(toolbarPanelWindow) && getPanelOwner(toolbarPanelWindow) !== owner) {
+    hideToolbarPanel();
+    toolbarPanelWindow.destroy();
+    toolbarPanelLastPosition = undefined;
+  }
   const now = Date.now();
   const suppressReopen = position?.suppressReopen === true;
   if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible() && toolbarPanelMode === mode) {
@@ -2374,22 +2525,18 @@ function openCustomToolbarPanel(mode, position) {
     lastClosedToolbarMenu = { kind: null, at: 0 };
     return { open: false };
   }
-  if (suppressReopen || (lastClosedToolbarMenu.kind === mode && (now - lastClosedToolbarMenu.at) < 600)) {
+  if (suppressReopen || (lastClosedToolbarMenu.ownerId === owner.id && lastClosedToolbarMenu.kind === mode && (now - lastClosedToolbarMenu.at) < 600)) {
     lastClosedToolbarMenu = { kind: null, at: 0 };
-    if (browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.webContents.send('browser:toolbar-menu-closed', mode);
-    }
+    owner.webContents.send('browser:toolbar-menu-closed', mode);
     return { open: false };
   }
   if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible() && toolbarPanelMode && toolbarPanelMode !== mode) {
-    if (browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.webContents.send('browser:toolbar-menu-closed', toolbarPanelMode);
-    }
+    owner.webContents.send('browser:toolbar-menu-closed', toolbarPanelMode);
   }
   toolbarPanelMode = mode;
   toolbarPanelLastPosition = position || toolbarPanelLastPosition;
   if (!toolbarPanelWindow || toolbarPanelWindow.isDestroyed()) {
-    createToolbarPanelWindow();
+    createToolbarPanelWindow(owner);
   }
   positionToolbarPanel(toolbarPanelLastPosition, getToolbarPanelBounds(mode).height);
   syncToolbarPanelData();
@@ -2398,11 +2545,12 @@ function openCustomToolbarPanel(mode, position) {
   return { open: true };
 }
 
-function showBrowserToolbarMenu(position) {
-  return openCustomToolbarPanel('browser', position);
+function showBrowserToolbarMenu(position, owner) {
+  return openCustomToolbarPanel('browser', position, owner);
 }
 
-function showShieldsToolbarMenu(position) {
+function showShieldsToolbarMenu(position, owner = browserWindow) {
+  if (!owner || owner.isDestroyed()) return { open: false };
   if (activeToolbarMenu) {
     const prev = activeToolbarMenu;
     activeToolbarMenu = null;
@@ -2414,6 +2562,11 @@ function showShieldsToolbarMenu(position) {
   if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible()) {
     hideToolbarPanel();
   }
+  if (getPanelOwner(shieldsPanelWindow) && getPanelOwner(shieldsPanelWindow) !== owner) {
+    hideShieldsPanel();
+    shieldsPanelWindow.destroy();
+    shieldsPanelLastPosition = undefined;
+  }
   const now = Date.now();
   const suppressReopen = position?.suppressReopen === true;
   if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
@@ -2421,16 +2574,14 @@ function showShieldsToolbarMenu(position) {
     lastClosedToolbarMenu = { kind: null, at: 0 };
     return { open: false };
   }
-  if (suppressReopen || (lastClosedToolbarMenu.kind === 'shields' && (now - lastClosedToolbarMenu.at) < 600)) {
+  if (suppressReopen || (lastClosedToolbarMenu.ownerId === owner.id && lastClosedToolbarMenu.kind === 'shields' && (now - lastClosedToolbarMenu.at) < 600)) {
     lastClosedToolbarMenu = { kind: null, at: 0 };
-    if (browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.webContents.send('browser:toolbar-menu-closed', 'shields');
-    }
+    owner.webContents.send('browser:toolbar-menu-closed', 'shields');
     return { open: false };
   }
   shieldsPanelLastPosition = position || shieldsPanelLastPosition;
   if (!shieldsPanelWindow || shieldsPanelWindow.isDestroyed()) {
-    createShieldsPanelWindow();
+    createShieldsPanelWindow(owner);
   }
   positionShieldsPanel(shieldsPanelLastPosition);
   syncShieldsPanelData();
@@ -2439,18 +2590,19 @@ function showShieldsToolbarMenu(position) {
   return { open: true };
 }
 
-function showExtensionsToolbarMenu(position) {
-  return openCustomToolbarPanel('extensions', position);
+function showExtensionsToolbarMenu(position, owner) {
+  return openCustomToolbarPanel('extensions', position, owner);
 }
 
-async function showBookmarkToolbarMenu(position) {
-  const tab = tabs.get(activeTabId);
+async function showBookmarkToolbarMenu(position, priv) {
+  const owner = priv?.win || browserWindow;
+  const tab = priv ? priv.getActiveTab() : tabs.get(activeTabId);
   if (tab?.kind !== 'web' || tab.error) {
     throw new Error('Only web pages can be bookmarked.');
   }
-  const wasOpen = toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible() && toolbarPanelMode === 'bookmark';
+  const wasOpen = panelIsVisible(toolbarPanelWindow, owner) && toolbarPanelMode === 'bookmark';
   if (wasOpen || position?.suppressReopen) {
-    return openCustomToolbarPanel('bookmark', position);
+    return openCustomToolbarPanel('bookmark', position, owner);
   }
   const url = tab.view.webContents.getURL();
   const resolvedFavicon = tab.favicon || store.findBookmarkFavicon(url);
@@ -2473,7 +2625,8 @@ async function showBookmarkToolbarMenu(position) {
     await persistAndSendLibrary();
   }
   toolbarPanelBookmarkState = { bookmarkId: targetBookmark.id, created };
-  return openCustomToolbarPanel('bookmark', position);
+  priv?.sendState();
+  return openCustomToolbarPanel('bookmark', position, owner);
 }
 
 async function toggleActiveBookmark() {
@@ -2641,15 +2794,18 @@ function openPrivateWindow() {
     soundManager,
     configurePermissionPolicy,
     handleShortcut,
-    showBrowserMenu: showBrowserToolbarMenu,
-    showShieldsMenu: showShieldsToolbarMenu,
     showPageContextMenu,
+    onStateChanged: (win) => {
+      if (panelIsVisible(shieldsPanelWindow, win)) syncShieldsPanelData();
+    },
+    dismissPanels: dismissOwnedPanels,
+    isPanelOpen: (win) => panelIsVisible(shieldsPanelWindow, win) || panelIsVisible(toolbarPanelWindow, win),
     getToolbarHeight: (_win, fsVis, fbOpen) => {
       if (_win && !_win.isDestroyed() && _win.isFullScreen() && !fsVis && !fbOpen) return 2;
       const compact = store?.state.settings.density === 'compact';
       const hasBookmarks = (store?.state.bookmarks || []).some((entry) => (entry.folder || 'bar') === 'bar');
       const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false && hasBookmarks;
-      return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (fbOpen ? 42 : 0) + (soundDockHeights.get(_win) || 0);
+      return (compact ? 112 : 124) - (hasBookmarksBar ? 0 : 30) + (fbOpen ? 42 : 0);
     },
     getWindowBackgroundColor,
     onPipelineError: () => { pipelineErrorCount += 1; },
@@ -2674,9 +2830,10 @@ function handleShortcut(event, input, sourceContents, controller = null) {
   const shortcut = resolveBrowserShortcut(input);
   if (!shortcut) return;
   if (controller) {
-    event.preventDefault();
     const tab = controller.getActiveTab();
-    const wc = tab?.kind === 'web' ? tab.view.webContents : null;
+    const wc = tab?.kind === 'web' ? tab.view?.webContents : null;
+    if (shortcut.action === 'stop' && !controller.findBarOpen && !tab?.isLoading) return;
+    event.preventDefault();
     switch (shortcut.action) {
       case 'focusAddress':
         if (controller.win.isFullScreen()) controller.setFullscreenChromeVisible(true);
@@ -2694,6 +2851,26 @@ function handleShortcut(event, input, sourceContents, controller = null) {
         controller.gestureController?.navigateFromPlatformCommand(tab, shortcut.action);
         break;
       case 'home': controller.pushHomeInActiveTab(); break;
+      case 'find':
+        if (controller.win.isFullScreen()) controller.setFullscreenChromeVisible(true);
+        controller.win.webContents.focus();
+        controller.win.webContents.send('browser:show-find');
+        break;
+      case 'findNext':
+        if (controller.findBarOpen) controller.win.webContents.send('browser:find-next', { reverse: shortcut.reverse });
+        break;
+      case 'stop': {
+        if (controller.findBarOpen) {
+          const target = getFindContents(tab, controller.win.webContents);
+          target.stopFindInPage('clearSelection');
+          controller.setFindOpen(false);
+          controller.win.webContents.send('browser:find-closed');
+          target.focus();
+        } else {
+          wc?.stop();
+        }
+        break;
+      }
       case 'privateWindow': openPrivateWindow(); break;
       case 'fullscreen': controller.win.setFullScreen(!controller.win.isFullScreen()); controller.sendState(); break;
       case 'devTools': if (wc) wc.openDevTools({ mode: 'detach' }); break;
@@ -2863,7 +3040,7 @@ function findWebTabAndSecret(webContentsId) {
   for (const ctrl of privateWindowControllers.values()) {
     const privTab = ctrl.tabsByWebContentsId.get(webContentsId);
     if (privTab) {
-      return { tab: privTab, farbleSecret: ctrl.farbleSecret };
+      return { tab: privTab, farbleSecret: ctrl.farbleSecret, privateController: ctrl };
     }
   }
   return { tab: null, farbleSecret: SESSION_FARBLE_SECRET };
@@ -2889,32 +3066,56 @@ ipcMain.handle('browser:new-tab', (event, address) => {
   throw new TypeError('New tab address must be text.');
 });
 ipcMain.handle('browser:reorder-tab', (event, fromId, toId) => {
-  assertTrustedUiSender(event);
-  return reorderTab(fromId, toId);
+  const priv = assertTrustedUiSender(event);
+  return reorderTab(fromId, toId, priv);
 });
 ipcMain.handle('browser:show-tab-menu', (event, id) => {
-  assertTrustedUiSender(event);
-  showTabContextMenu(id);
+  const priv = assertTrustedUiSender(event);
+  showTabContextMenu(id, priv);
+});
+ipcMain.handle('browser:tab-group', (event, id, action, value) => {
+  const priv = assertTrustedUiSender(event);
+  const ownerTabs = priv?.tabs || tabs;
+  const members = [...ownerTabs.values()].filter((tab) => tab.group && tab.group.id === id);
+  if (!members.length) return false;
+  if (action === 'rename') {
+    const name = cleanGroupName(value);
+    if (!name) return false;
+    updateTabGroup(ownerTabs, id, { name });
+  } else if (action === 'toggle') {
+    const collapsed = !members[0].group.collapsed;
+    updateTabGroup(ownerTabs, id, { collapsed });
+    const ownerActive = priv ? priv.getActiveTab()?.id : activeTabId;
+    if (collapsed && members.some((tab) => tab.id === ownerActive)) {
+      const next = [...ownerTabs.values()].find((tab) => tab.group?.id !== id && !tab.group?.collapsed);
+      if (next) (priv?.activateTab || activateTab)(next.id);
+      else (priv?.createTab || createTab)();
+    }
+  } else {
+    return false;
+  }
+  (priv?.sendState || sendState)();
+  return true;
 });
 ipcMain.handle('browser:show-bookmark-menu', (event, id) => {
-  assertTrustedUiSender(event);
-  showBookmarkContextMenu(id);
+  const priv = assertTrustedUiSender(event);
+  showBookmarkContextMenu(id, priv);
 });
 ipcMain.handle('browser:show-bookmark-panel', (event, position) => {
-  assertTrustedUiSender(event);
-  return showBookmarkToolbarMenu(position);
+  const priv = assertTrustedUiSender(event);
+  return showBookmarkToolbarMenu(position, priv);
 });
 ipcMain.handle('browser:show-browser-menu', (event, position) => {
-  assertTrustedUiSender(event);
-  return showBrowserToolbarMenu(position);
+  const priv = assertTrustedUiSender(event);
+  return showBrowserToolbarMenu(position, priv?.win);
 });
 ipcMain.handle('browser:show-shields-menu', (event, position) => {
-  assertTrustedUiSender(event);
-  return showShieldsToolbarMenu(position);
+  const priv = assertTrustedUiSender(event);
+  return showShieldsToolbarMenu(position, priv?.win);
 });
 ipcMain.handle('browser:show-extensions-menu', (event, position) => {
-  assertTrustedUiSender(event);
-  return showExtensionsToolbarMenu(position);
+  const priv = assertTrustedUiSender(event);
+  return showExtensionsToolbarMenu(position, priv?.win);
 });
 ipcMain.on('browser:focus-chrome', (event) => {
   const priv = assertTrustedUiSender(event);
@@ -2942,17 +3143,25 @@ ipcMain.handle('browser:set-fullscreen-chrome', (event, visible) => {
   if (browserWindow.isFullScreen()) setFullscreenChromeVisible(visible);
 });
 ipcMain.handle('browser:set-find-open', (event, open) => {
-  assertTrustedUiSender(event);
+  const priv = assertTrustedUiSender(event);
   if (typeof open !== 'boolean') throw new TypeError('Find bar state must be boolean.');
+  if (priv) return priv.setFindOpen(open);
   findBarOpen = open;
   updateViewBounds();
 });
+function getFindContents(tab, shellContents) {
+  const contents = tab?.kind === 'web' && !tab.error ? tab.view?.webContents : null;
+  return contents && !contents.isDestroyed() ? contents : shellContents;
+}
+function getTrustedFindContents(event) {
+  const priv = assertTrustedUiSender(event);
+  const tab = priv ? priv.getActiveTab() : tabs.get(activeTabId);
+  return getFindContents(tab, event.sender);
+}
 ipcMain.handle('browser:find-page', (event, query, options = {}) => {
-  assertTrustedUiSender(event);
+  const contents = getTrustedFindContents(event);
   if (typeof query !== 'string' || query.length > 500) throw new TypeError('Find text must be under 500 characters.');
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('Find options are invalid.');
-  const tab = tabs.get(activeTabId);
-  const contents = tab?.kind === 'web' ? tab.view.webContents : browserWindow.webContents;
   if (!query) {
     contents.stopFindInPage('clearSelection');
     return null;
@@ -2964,10 +3173,7 @@ ipcMain.handle('browser:find-page', (event, query, options = {}) => {
   });
 });
 ipcMain.handle('browser:stop-find', (event) => {
-  assertTrustedUiSender(event);
-  const tab = tabs.get(activeTabId);
-  const contents = tab?.kind === 'web' ? tab.view.webContents : browserWindow.webContents;
-  contents.stopFindInPage('clearSelection');
+  getTrustedFindContents(event).stopFindInPage('clearSelection');
 });
 ipcMain.handle('browser:switch-tab', (event, id) => {
   const priv = assertTrustedUiSender(event);
@@ -3337,8 +3543,8 @@ ipcMain.on('privacy:frame-bootstrap', (event, rawUrl) => {
     event.returnValue = null;
     return;
   }
-  const { farbleSecret } = findWebTabAndSecret(event.sender.id);
-  const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
+  const { farbleSecret, privateController } = findWebTabAndSecret(event.sender.id);
+  const policy = getEffectiveSitePolicy(frameUrl, privateController?.getShieldsSettings() || store.state.settings);
   const siteKey = getSiteKey(frameUrl) || getHostname(frameUrl);
   const cosmetics = privacyFilterEngine?.getCosmetics({ url: frameUrl, classes: [], ids: [], policy }) || { styles: '' };
   event.returnValue = {
@@ -3478,16 +3684,13 @@ ipcMain.handle('privacy:clear-site-data', async (event, siteKey) => {
 });
 ipcMain.handle('privacy:report-breakage', async (event, payload) => {
   if (!privacyBreakageReporter) return null;
-  let senderAllowed = false;
+  let owner;
   try {
-    assertTrustedUiSender(event);
-    senderAllowed = true;
+    owner = assertTrustedUiSender(event)?.win || browserWindow;
   } catch {
-    if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && event.sender === shieldsPanelWindow.webContents) {
-      senderAllowed = true;
-    }
+    owner = assertTrustedShieldsPanelSender(event);
   }
-  if (!senderAllowed) throw new Error('Unauthorized breakage report.');
+  if (getPrivateController(owner)) return null;
   const rawUrl = typeof payload?.urlOrHost === 'string' ? payload.urlOrHost : '';
   const policy = getEffectiveSitePolicy(rawUrl, store.state.settings);
   return privacyBreakageReporter.addReport({
@@ -3506,9 +3709,42 @@ ipcMain.handle('privacy:clear-breakage-reports', async (event) => {
   if (privacyBreakageReporter) await privacyBreakageReporter.clear();
   return [];
 });
+function getPrivacyListsStatus() {
+  if (!privacyListsManager || !privacyMalwareGuard) return null;
+  return {
+    ...privacyListsManager.getStatus(store.state.settings),
+    malware: {
+      enabled: store.state.settings.malwareProtection !== false,
+      hostCount: privacyMalwareGuard.hostCount,
+      importedCount: privacyMalwareGuard.importedCount,
+    },
+  };
+}
+
+ipcMain.handle('privacy:import-malware-list', async (event) => {
+  const priv = assertTrustedUiSender(event);
+  if (priv) throw new Error('Manage saved malware lists in a regular window.');
+  const choice = await dialog.showOpenDialog(browserWindow, {
+    title: 'Import malware host list',
+    properties: ['openFile'],
+    filters: [{ name: 'Host files', extensions: ['txt', 'hosts', '*'] }],
+  });
+  if (choice.canceled || choice.filePaths.length !== 1) return null;
+  await privacyListsManager.importMalwareList(choice.filePaths[0]);
+  privacyMalwareGuard.reload(store.state.settings);
+  sendLibrary();
+  return getPrivacyListsStatus();
+});
+ipcMain.handle('privacy:remove-imported-malware-list', async (event) => {
+  if (assertTrustedUiSender(event)) throw new Error('Manage saved malware lists in a regular window.');
+  await privacyListsManager.removeImportedMalwareList();
+  privacyMalwareGuard.reload(store.state.settings);
+  sendLibrary();
+  return getPrivacyListsStatus();
+});
 ipcMain.handle('privacy:get-lists-status', (event) => {
   assertTrustedUiSender(event);
-  return privacyListsManager?.getStatus(store.state.settings) || null;
+  return getPrivacyListsStatus();
 });
 ipcMain.handle('privacy:update-lists-now', async (event) => {
   assertTrustedUiSender(event);
@@ -3517,7 +3753,7 @@ ipcMain.handle('privacy:update-lists-now', async (event) => {
   privacyFilterEngine?.updateFromSettings(store.state.settings, { force: true });
   privacyMalwareGuard?.reload(store.state.settings);
   sendLibrary();
-  return { results, status: privacyListsManager.getStatus(store.state.settings) };
+  return { results, status: getPrivacyListsStatus() };
 });
 ipcMain.handle('privacy:set-site-override', async (event, payload) => {
   assertTrustedUiSender(event);
@@ -3552,7 +3788,8 @@ ipcMain.handle('privacy:get-cosmetics', (event, payload) => {
   ) {
     return { styles: '' };
   }
-  const policy = getEffectiveSitePolicy(frameUrl, store.state.settings);
+  const { privateController } = findWebTabAndSecret(event.sender.id);
+  const policy = getEffectiveSitePolicy(frameUrl, privateController?.getShieldsSettings() || store.state.settings);
   const res = privacyFilterEngine?.getCosmetics({
     url: frameUrl,
     classes: Array.isArray(payload.classes) ? payload.classes : [],
@@ -3566,7 +3803,7 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
   assertTrustedUiSender(event);
   store.updateSettings(settings);
   privacyFilterEngine?.updateFromSettings(store.state.settings);
-  privacyMalwareGuard?.reload(store.state.settings);
+  if (Object.hasOwn(settings, 'enabledOptionalLists')) privacyMalwareGuard?.reload(store.state.settings);
   applyDnsSettings();
   applyWebRtcPoliciesToAllTabs();
   await persistAndSendLibrary({ errorMessage: 'Browser settings could not be saved.' });
@@ -3779,16 +4016,25 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
 });
 ipcMain.handle('browser:sound-panel', (event, state) => {
   const priv = assertTrustedUiSender(event);
-  if (!state || typeof state.open !== 'boolean' || typeof state.hold !== 'boolean') throw new TypeError('Invalid sound panel state.');
+  if (!state || typeof state.open !== 'boolean'
+    || (state.open && (!Number.isFinite(state.y) || !Number.isFinite(state.right)))) throw new TypeError('Invalid sound panel state.');
   const win = priv?.win || browserWindow;
-  const height = state.open ? Math.min(344, Math.max(106, Math.floor(win.getContentBounds().height * 0.48))) : 0;
-  if (soundDockHeights.get(win) !== height) {
-    soundDockHeights.set(win, height);
-    if (priv) priv.updateSoundBounds();
-    else updateViewBounds();
-  }
-  soundManager.panel(win, state.open, state.hold);
-  return height;
+  const open = setSoundPanel(win, state.open, state, () => soundManager.panel(win, false));
+  soundManager.panel(win, open);
+  return open;
+});
+ipcMain.handle('browser:sound-close', (event) => {
+  const win = soundPanelOwner(event);
+  if (!win) return;
+  setSoundPanel(win, false);
+  win.focus();
+});
+ipcMain.handle('browser:sound-open-settings', (event) => {
+  const win = soundPanelOwner(event);
+  if (!win) return;
+  setSoundPanel(win, false);
+  win.focus();
+  win.webContents.send('browser:sound-settings');
 });
 ipcMain.handle('browser:minimize', (event) => {
   const priv = assertTrustedUiSender(event);
@@ -3814,20 +4060,39 @@ function extractLaunchUrl(argv = []) {
   return null;
 }
 
+function shouldSaveTab(tab, serialized) {
+  return serialized.entries.some((entry) => entry.kind === 'web') || serialized.entries.length > 1
+    || ((tab.pinned || tab.group) && tab.kind === 'internal' && tab.page === 'home');
+}
+
 function captureLastSession() {
   if (!storeReady) return;
-  const restorableTabs = [...tabs.values()].filter((tab) => {
+  const restorableTabs = [...tabs.values()].flatMap((tab) => {
     const serialized = navigationService.serializeTabHistory(tab);
-    return Boolean(serialized && (serialized.entries.some((e) => e.kind === 'web') || serialized.entries.length > 1));
+    return serialized && shouldSaveTab(tab, serialized) ? [{ id: tab.id, ...serialized, ...readTabOrganization(tab) }] : [];
   });
   const activeIndex = restorableTabs.findIndex((tab) => tab.id === activeTabId);
+  const included = new Set();
+  if (activeIndex >= 0) included.add(restorableTabs[activeIndex]);
+  for (const tab of restorableTabs.filter((item) => item.pinned)) {
+    if (included.size === 20) break;
+    included.add(tab);
+  }
+  if (store.state.settings.startupBehavior === 'home' && updateStatus.state !== 'downloaded') {
+    for (const tab of restorableTabs.filter((item) => item.group)) {
+      if (included.size === 20) break;
+      included.add(tab);
+    }
+  }
   const sessionStart = Math.max(0, activeIndex - 19);
-  const sessionTabs = restorableTabs.slice(sessionStart, sessionStart + 20);
-  const sessionActiveIndex = activeIndex < sessionStart ? 0 : activeIndex - sessionStart;
-  store.setLastSession(
-    sessionTabs.map((tab) => navigationService.serializeTabHistory(tab)).filter(Boolean),
-    sessionActiveIndex,
-  );
+  for (const tab of restorableTabs.slice(sessionStart)) {
+    if (included.size === 20) break;
+    included.add(tab);
+  }
+  const sessionTabs = restorableTabs.filter((tab) => included.has(tab));
+  const pendingUpdate = app.isPackaged && updateStatus.state === 'downloaded';
+  store.setLastSession(sessionTabs, Math.max(0, sessionTabs.findIndex((tab) => tab.id === activeTabId)),
+    pendingUpdate ? app.getVersion() : undefined);
 }
 
 function createWindow() {
@@ -3883,7 +4148,7 @@ function createWindow() {
     updateViewBounds();
     positionToastWindow();
     gestureOverlayManager.position();
-    hideShieldsPanel();
+    dismissOwnedPanels(browserWindow);
   });
   browserWindow.on('blur', () => {
     gestureController.cancelActive('blur');
@@ -3891,12 +4156,12 @@ function createWindow() {
   browserWindow.on('move', () => {
     positionToastWindow();
     gestureOverlayManager.position();
-    hideShieldsPanel();
+    dismissOwnedPanels(browserWindow);
   });
   browserWindow.on('minimize', () => {
     gestureController.cancelActive('minimize');
     toastWindow?.hide();
-    hideShieldsPanel();
+    dismissOwnedPanels(browserWindow);
   });
   browserWindow.on('restore', syncToastOverlay);
   browserWindow.on('maximize', sendState);
@@ -3929,10 +4194,6 @@ function createWindow() {
     gestureOverlayManager.destroy();
     toastWindow?.close();
     toastWindow = undefined;
-    shieldsPanelWindow?.close();
-    shieldsPanelWindow = undefined;
-    toolbarPanelWindow?.close();
-    toolbarPanelWindow = undefined;
     const openTabs = [...tabs.values()];
     browserWindow = undefined;
     tabs.clear();
@@ -3948,14 +4209,19 @@ function createWindow() {
     sendLibrary();
     const launchUrl = extractLaunchUrl(process.argv);
     const savedSession = store.state.lastSession;
-    if (store.state.settings.startupBehavior === 'continue' && savedSession.tabs.length) {
+    const afterUpdate = savedSession.resumeAfterUpdateFrom && savedSession.resumeAfterUpdateFrom !== app.getVersion();
+    if (afterUpdate) {
+      delete savedSession.resumeAfterUpdateFrom;
+      scheduleLibrarySave();
+    }
+    if ((afterUpdate || store.state.settings.startupBehavior === 'continue') && savedSession.tabs.length) {
       const restored = savedSession.tabs.map((tab) => restoreSerializedTab(tab));
       activateTab(restored[Math.min(savedSession.activeIndex, restored.length - 1)]);
       if (launchUrl) createTab(launchUrl);
-    } else if (launchUrl) {
-      createTab(launchUrl);
     } else {
-      createInternalTab('home');
+      for (const tab of savedSession.tabs.filter((item) => item.pinned || item.group)) restoreSerializedTab(tab);
+      if (launchUrl) createTab(launchUrl);
+      else createInternalTab('home');
     }
   });
 }
@@ -4127,10 +4393,14 @@ app.on('before-quit', (event) => {
     const restart = restartOnQuit;
     restartOnQuit = false;
     const installUpdate = restart && app.isPackaged && updateStatus.state === 'downloaded';
-    if (installUpdate && !await savingProfile) {
-      quitPhase = 'idle';
-      setUpdateStatus('downloaded');
-      return;
+    if (app.isPackaged && updateStatus.state === 'downloaded' && !await savingProfile) {
+      if (installUpdate) {
+        quitPhase = 'idle';
+        setUpdateStatus('downloaded');
+        return;
+      }
+      // A routine close can still finish, but an update must wait for a successful profile save.
+      autoUpdater.autoInstallOnAppQuit = false;
     }
     quitPhase = 'ready';
     if (installUpdate) {

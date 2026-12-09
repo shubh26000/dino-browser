@@ -313,7 +313,7 @@ function renderPanel(data) {
 
   root.append(advBody);
 
-  if (site) {
+  if (site && !data.isPrivate) {
     const breakageRow = document.createElement('div');
     breakageRow.className = 'sp-toggle-row';
     const reportBtn = document.createElement('button');

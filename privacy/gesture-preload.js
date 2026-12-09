@@ -1,11 +1,12 @@
 /* global window, document, location, MutationObserver */
 'use strict';
 
-const INTERACTIVE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'CANVAS', 'VIDEO', 'AUDIO']);
+const INTERACTIVE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'CANVAS']);
 
 function isInteractiveSwipeTarget(node) {
   if (!node || node.nodeType !== 1) return false;
   if (INTERACTIVE_TAGS.has(node.tagName)) return true;
+  if ((node.tagName === 'VIDEO' || node.tagName === 'AUDIO') && node.controls) return true;
   if (node.isContentEditable) return true;
   const role = node.getAttribute?.('role');
   if (role === 'slider' || role === 'scrollbar' || role === 'textbox') return true;
@@ -96,11 +97,9 @@ function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win
   let mouseDown = false;
   let pendingBatch = null;
   let rafScheduled = false;
-  let captureConsumed = false;
-  let lastHorizontalMoved = false;
+  const captured = [];
 
   const docEl = () => document.scrollingElement || document.documentElement;
-  let prevScrollLeft = docEl()?.scrollLeft || 0;
 
   window.addEventListener('keydown', (event) => {
     if (!event.isTrusted) return;
@@ -119,16 +118,7 @@ function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win
   window.addEventListener('dragend', () => { mouseDown = false; }, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { mouseDown = false; composing = false; } }, { passive: true });
   window.addEventListener('blur', () => { mouseDown = false; composing = false; }, { passive: true });
-  window.addEventListener('scroll', () => {
-    const cur = docEl()?.scrollLeft || 0;
-    if (Math.abs(cur - prevScrollLeft) > 0.5) {
-      lastHorizontalMoved = true;
-    }
-    prevScrollLeft = cur;
-  }, { capture: true, passive: true });
-
   function flushBatch() {
-    rafScheduled = false;
     if (!pendingBatch) return;
     const payload = pendingBatch;
     pendingBatch = null;
@@ -140,18 +130,6 @@ function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win
   }
 
   window.addEventListener('wheel', (event) => {
-    if (!event.isTrusted || event.deltaMode > 1) {
-      captureConsumed = true;
-      return;
-    }
-    const dir = event.deltaX < 0 ? 'back' : event.deltaX > 0 ? 'forward' : null;
-    const path = typeof event.composedPath === 'function' ? event.composedPath() : null;
-    captureConsumed = dir ? !isHorizontalSwipeAllowedAtTarget(event.target, dir, document, window, path) : false;
-    lastHorizontalMoved = false;
-    prevScrollLeft = docEl()?.scrollLeft || 0;
-  }, { capture: true, passive: true });
-
-  window.addEventListener('wheel', (event) => {
     const { deltaMode } = event;
     if (!event.isTrusted || deltaMode > 1) return;
     const dx = event.deltaX;
@@ -159,9 +137,9 @@ function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
     if (dx === 0 && dy === 0) return;
 
-    const scrolledAfterCapture = lastHorizontalMoved || Math.abs((docEl()?.scrollLeft || 0) - prevScrollLeft) > 0.5;
-    const pageConsumed = Boolean(captureConsumed || event.defaultPrevented || scrolledAfterCapture);
-    const sign = Math.sign(dx);
+    const direction = dx < 0 ? 'back' : dx > 0 ? 'forward' : null;
+    const edgeAllowed = !direction
+      || isHorizontalSwipeAllowedAtTarget(event.target, direction, document, window, event.composedPath());
 
     const sample = {
       t: Date.now(),
@@ -176,8 +154,8 @@ function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win
       alt: Boolean(event.altKey),
       meta: Boolean(event.metaKey),
       isTrusted: true,
-      defaultPrevented: Boolean(event.defaultPrevented),
-      pageConsumed,
+      defaultPrevented: false,
+      pageConsumed: !edgeAllowed,
       composing,
       lastKeyAt,
       mouseDown,
@@ -186,6 +164,26 @@ function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win
       isSubframe: window !== window.top,
     };
 
+    if (captured.length < 32) captured.push({ event, sample, scrollLeft: docEl()?.scrollLeft || 0 });
+    if (!rafScheduled) {
+      rafScheduled = true;
+      requestAnimationFrame(() => {
+        rafScheduled = false;
+        // Read cancellation after site handlers run, even when propagation was stopped.
+        for (const item of captured.splice(0)) {
+          item.sample.defaultPrevented = item.event.defaultPrevented;
+          item.sample.pageConsumed ||= item.event.defaultPrevented
+            || Math.abs((docEl()?.scrollLeft || 0) - item.scrollLeft) > 0.5;
+          accumulate(item.sample);
+        }
+        flushBatch();
+      });
+    }
+  }, { capture: true, passive: true });
+
+  function accumulate(sample) {
+    const { dx, deltaMode } = sample;
+    const sign = Math.sign(dx);
     // Only coalesce small pure-pixel deltas in same frame when neither axis switches nor pageConsumed changed
     if (deltaMode === 0 && pendingBatch?.deltaMode === 0 && sign === Math.sign(pendingBatch.dx)
       && ['ctrl', 'shift', 'alt', 'meta', 'pageConsumed', 'composing', 'mouseDown', 'fullscreen']
@@ -203,11 +201,7 @@ function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win
       pendingBatch = sample;
     }
 
-    if (!rafScheduled) {
-      rafScheduled = true;
-      requestAnimationFrame(flushBatch);
-    }
-  }, { capture: false, passive: true });
+  }
 
   void MutationObserver;
 })();

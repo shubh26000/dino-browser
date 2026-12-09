@@ -208,6 +208,13 @@ async function runGestureE2E() {
       res.end(makeGuardsHtml());
       return;
     }
+    if (u === '/page/2') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><title>Video player fixture</title>
+        <video style="position:fixed;inset:0;width:100%;height:100%;background:#15151a"></video>
+        <script>document.querySelector('video').addEventListener('wheel', event => event.stopPropagation());</script>`);
+      return;
+    }
     if (u === '/subframe') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end('<!DOCTYPE html><html><body style="margin:0"><div id="sub-hscroll" style="width:220px;height:80px;overflow-x:auto"><div style="width:1200px;height:60px;background:#6366f1">Subframe HScroll</div></div></body></html>');
@@ -248,7 +255,7 @@ async function runGestureE2E() {
       });
     });
 
-    // 2. Must-navigate: slow swipe right (Back) -> lands on /guards with smooth rAF frame deltas
+    // 2. A swipe over a custom video player works even if the player stops bubbling.
     const slowBackSteps = Array.from({ length: 10 }, () => ({ dx: -36, dy: 0 }));
     await sendWebWheelBurst(app, slowBackSteps, { x: 500, y: 350, gapMs: 18 });
     await sleep(360); // releaseIdleMs (120) + commit slide (240)

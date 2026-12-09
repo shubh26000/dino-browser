@@ -45,7 +45,7 @@ Registered on active browser sessions via `session.registerPreloadScript({ id: '
 
 ## 3. UI Overlays, Storage & Persistence
 
-- **Interactive Shields Popover (`shields-panel.html` / `shields-panel.js`):** Separate sandboxed frameless `BrowserWindow` positioned above `WebContentsView`s; communicates via strictly verified `shields-panel:*` IPC handlers.
+- **Interactive Shields Popover (`shields-panel.html` / `shields-panel.js`):** A sandboxed child window above the opening window's active page. The main process derives the tab and settings from the panel's parent. Private site overrides live in the private controller and feed both its request pipeline and frame-preload policy.
 - **Browser Store (`browser-store.js`):** All settings, site overrides, history, bookmarks, downloads, and local counters persist encrypted at rest with Windows DPAPI (`safeStorage`, fail-closed).
 - **Private Windows (`privacy/private-window.js`):** Separate in-memory Chromium session partition per Private Window; zero history or last-session writes; storage/cache cleared when closed.
 - **Forget Site on Close & Clear on Exit:** Clearing triggers `session.clearStorageData` + domain cookie removal (~2s grace delay on last tab leave/close, and synchronously flushed on `before-quit`).

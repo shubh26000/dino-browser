@@ -17,11 +17,13 @@ const {
 } = require('./privacy/policy-store');
 const { isValidHttpsListUrl, validateCustomFilterLines } = require('./privacy/lists-manager');
 const { normalizeSound } = require('./audio/config');
+const { readTabOrganization } = require('./tab-organization');
 const { photos, colors, defaultId: DEFAULT_START_WALLPAPER } = require('./assets/wallpapers/catalog');
 
 const HISTORY_LIMIT = 1000;
 const HISTORY_FAVICON_LIMIT = 40;
 const BOOKMARK_LIMIT = 500;
+const ENTRY_TITLE_MAX_LENGTH = 500;
 const DOWNLOAD_LIMIT = 200;
 const ENCRYPTED_FILE_HEADER = 'ChromiumBrowserEncrypted:v1\n';
 const SEARCH_ENGINES = new Set(['google', 'bing', 'duckduckgo']);
@@ -169,6 +171,10 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function entryTitle(title, url) {
+  return ((typeof title === 'string' && title) || url).slice(0, ENTRY_TITLE_MAX_LENGTH);
+}
+
 function validateEntries(entries, label) {
   if (!Array.isArray(entries)) {
     throw new TypeError(`Saved ${label} must be an array.`);
@@ -179,7 +185,8 @@ function validateEntries(entries, label) {
       || typeof entry.id !== 'string'
       || typeof entry.title !== 'string'
       || typeof entry.url !== 'string'
-      || entry.title.length > 500
+      // Older versions sometimes wrote the entire URL as the fallback title.
+      || (entry.title.length > ENTRY_TITLE_MAX_LENGTH && entry.title !== entry.url)
       || entry.url.length > 4096
       || !isAllowedNavigation(entry.url)
       || (label === 'history' && (
@@ -451,6 +458,7 @@ class BrowserStore {
       lastSession: {
         tabs: this.state.lastSession.tabs.map((tab) => ({ ...tab })),
         activeIndex: this.state.lastSession.activeIndex,
+        resumeAfterUpdateFrom: this.state.lastSession.resumeAfterUpdateFrom,
       },
       shieldsStats: {
         ...this.state.shieldsStats,
@@ -483,17 +491,17 @@ class BrowserStore {
 
   recordVisit(url, title, visitedAt = Date.now()) {
     if (!isAllowedNavigation(url) || url.length > 4096) return;
-    const safeTitle = typeof title === 'string' ? title.slice(0, 500) : url;
+    const safeTitle = entryTitle(title, url);
 
     const existing = this.state.history.find((entry) => entry.url === url);
     if (existing) {
-      existing.title = safeTitle || url;
+      existing.title = safeTitle;
       existing.visitedAt = visitedAt;
       existing.visits += 1;
     } else {
       this.state.history.unshift({
         id: randomUUID(),
-        title: safeTitle || url,
+        title: safeTitle,
         url,
         visitedAt,
         visits: 1,
@@ -506,7 +514,7 @@ class BrowserStore {
   updateHistoryTitle(url, title) {
     const entry = this.state.history.find((item) => item.url === url);
     if (!entry || typeof title !== 'string' || !title) return false;
-    entry.title = title.slice(0, 500);
+    entry.title = entryTitle(title, url);
     return true;
   }
 
@@ -533,10 +541,9 @@ class BrowserStore {
     if (this.state.bookmarks.length >= BOOKMARK_LIMIT) {
       throw new Error(`The bookmark limit of ${BOOKMARK_LIMIT} has been reached.`);
     }
-    const safeTitle = typeof title === 'string' ? title.slice(0, 500) : url;
     this.state.bookmarks.unshift({
       id: randomUUID(),
-      title: safeTitle || url,
+      title: entryTitle(title, url),
       url,
       folder: sanitizeBookmarkFolder(options?.folder),
       favicon: sanitizeBookmarkFavicon(options?.favicon),
@@ -552,7 +559,7 @@ class BrowserStore {
     const existing = this.state.bookmarks.find((entry) => entry.url === url);
     if (existing) {
       if (typeof title === 'string') {
-        existing.title = title.trim().slice(0, 500) || existing.title || url;
+        existing.title = entryTitle(title.trim() || existing.title, url);
       }
       if (folder !== undefined) {
         existing.folder = sanitizeBookmarkFolder(folder);
@@ -566,10 +573,9 @@ class BrowserStore {
     if (this.state.bookmarks.length >= BOOKMARK_LIMIT) {
       throw new Error(`The bookmark limit of ${BOOKMARK_LIMIT} has been reached.`);
     }
-    const safeTitle = typeof title === 'string' ? title.trim().slice(0, 500) : '';
     const entry = {
       id: randomUUID(),
-      title: safeTitle || url,
+      title: entryTitle(typeof title === 'string' ? title.trim() : '', url),
       url,
       folder: sanitizeBookmarkFolder(folder),
       favicon: sanitizeBookmarkFavicon(favicon),
@@ -583,7 +589,7 @@ class BrowserStore {
     const entry = this.state.bookmarks.find((item) => item.id === id);
     if (!entry) return null;
     if (typeof title === 'string') {
-      entry.title = title.trim().slice(0, 500) || entry.url;
+      entry.title = entryTitle(title.trim(), entry.url);
     }
     if (folder !== undefined) {
       entry.folder = sanitizeBookmarkFolder(folder);
@@ -660,7 +666,7 @@ class BrowserStore {
         || existingUrls.has(entry.url)
         || this.state.bookmarks.length >= BOOKMARK_LIMIT
       ) continue;
-      const title = entry.title.trim().slice(0, 500) || entry.url;
+      const title = entryTitle(entry.title.trim(), entry.url);
       this.state.bookmarks.push({ id: randomUUID(), title, url: entry.url, createdAt: Date.now() });
       existingUrls.add(entry.url);
       imported += 1;
@@ -923,7 +929,7 @@ class BrowserStore {
     if (this.state.bookmarks.length >= BOOKMARK_LIMIT) throw new Error(`The bookmark limit of ${BOOKMARK_LIMIT} has been reached.`);
     this.state.bookmarks.unshift({
       id: randomUUID(),
-      title: typeof title === 'string' ? title.slice(0, 500) || url : url,
+      title: entryTitle(title, url),
       url,
       folder: sanitizeBookmarkFolder(options?.folder),
       favicon: sanitizeBookmarkFavicon(options?.favicon),
@@ -932,7 +938,7 @@ class BrowserStore {
     return true;
   }
 
-  setLastSession(items, activeIndex = 0) {
+  setLastSession(items, activeIndex = 0, resumeAfterUpdateFrom) {
     if (!Array.isArray(items) || items.length > 20 || !Number.isInteger(activeIndex)) {
       throw new TypeError('Saved session information is invalid.');
     }
@@ -971,6 +977,7 @@ class BrowserStore {
             : cleanEntries.length - 1;
           const active = cleanEntries[cursor];
           tabs.push({
+            ...readTabOrganization(item),
             url: active.kind === 'web' ? active.url : '',
             title: typeof item.title === 'string' ? item.title.slice(0, 500) : active.title,
             cursor,
@@ -980,12 +987,13 @@ class BrowserStore {
         continue;
       }
       if (typeof item.url === 'string' && item.url.length <= 4096 && isAllowedNavigation(item.url)) {
-        tabs.push({ url: item.url });
+        tabs.push({ url: item.url, ...readTabOrganization(item) });
       }
     }
     this.state.lastSession = {
       tabs,
       activeIndex: tabs.length ? Math.min(Math.max(0, activeIndex), tabs.length - 1) : 0,
+      resumeAfterUpdateFrom,
     };
   }
 
@@ -1238,6 +1246,7 @@ function parseState(text) {
 
   let historyIcons = 0;
   const history = saved.history.slice(0, HISTORY_LIMIT).map(({ favicon, ...entry }) => {
+    entry.title = entry.title.slice(0, ENTRY_TITLE_MAX_LENGTH);
     const safeFavicon = sanitizeBookmarkFavicon(favicon);
     if (safeFavicon && historyIcons < HISTORY_FAVICON_LIMIT) {
       entry.favicon = safeFavicon;
@@ -1251,6 +1260,7 @@ function parseState(text) {
     sound: normalizeSound(saved.sound),
     bookmarks: saved.bookmarks.slice(0, BOOKMARK_LIMIT).map((entry) => ({
       ...entry,
+      title: entry.title.slice(0, ENTRY_TITLE_MAX_LENGTH),
       folder: sanitizeBookmarkFolder(entry.folder),
       favicon: sanitizeBookmarkFavicon(entry.favicon),
     })),
@@ -1332,8 +1342,11 @@ function parseState(text) {
       hostPermissions: [...extension.hostPermissions],
     })),
     lastSession: {
-      tabs: lastSession.tabs.map((tab) => ({ ...tab })),
+      tabs: lastSession.tabs.map(({ pinned, group, ...tab }) => ({ ...tab, ...readTabOrganization({ pinned, group }) })),
       activeIndex: lastSession.activeIndex,
+      resumeAfterUpdateFrom: typeof lastSession.resumeAfterUpdateFrom === 'string'
+        && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.+-]+)?$/.test(lastSession.resumeAfterUpdateFrom)
+        ? lastSession.resumeAfterUpdateFrom : undefined,
     },
     shieldsStats: {
       ads: shieldsStats.ads,

@@ -11,6 +11,7 @@ const SCREENSHOT_DIR = path.join(LOG_DIR, 'screenshots');
 async function launchBrowser({
   packaged = false,
   userDataDir = null,
+  installedExecutable = null,
   extraArgs = [],
   logName = 'e2e',
 } = {}) {
@@ -19,10 +20,10 @@ async function launchBrowser({
   const profileDir = userDataDir || path.join(tempRoot, 'profile');
   fs.mkdirSync(profileDir, { recursive: true });
 
-  const executablePath = packaged
+  const executablePath = installedExecutable || (packaged
     ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
-    : path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
-  const args = packaged
+    : path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron.exe'));
+  const args = packaged || installedExecutable
     ? [`--user-data-dir=${profileDir}`, '--enable-logging', '--trace-warnings', ...extraArgs]
     : ['.', `--user-data-dir=${profileDir}`, '--enable-logging', '--trace-warnings', ...extraArgs];
 

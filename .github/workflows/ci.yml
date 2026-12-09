@@ -37,9 +37,27 @@ jobs:
       - name: Run theme contrast checks
         run: npm run check:theme-contrast
 
+      - name: Check E2E failure propagation
+        run: ./test/ci-exit.ps1
+
       - name: Run Playwright E2E and accessibility suites
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           node test/e2e/phase3-functional.js
+          node test/e2e/search-unicode.js
+          node test/e2e/report-clear-order.js
+          node test/e2e/malware-list-status.js
+          node test/e2e/bookmark-import.js
+          node test/e2e/tab-view-lifecycle.js
+          node test/e2e/private-context-menu.js
+          node test/e2e/private-find.js
+          node test/e2e/private-toolbar.js
+          node test/e2e/private-chrome-actions.js
+          node test/e2e/renderer-lifecycle.js
+          node test/e2e/settings.js
+          node test/e2e/tab-organization.js
+          node test/e2e/media-permissions.js
+          node test/e2e/toolbar-restart.js
           node test/e2e/phase4-security.js
           node test/e2e/phase6-a11y-compat.js
           node test/privacy/p0-e2e.js
@@ -50,4 +68,5 @@ jobs:
           node test/gestures/navigation-e2e.js
           node test/gestures/gesture-e2e.js
           node test/audio/sound-e2e.js
+          node test/audio/sound-teardown.js
           node test/privacy/perf-benchmark.js

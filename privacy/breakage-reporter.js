@@ -12,6 +12,7 @@ class BreakageReporter {
   constructor({ userDataDir = null } = {}) {
     this.filePath = userDataDir ? path.join(userDataDir, 'breakage-reports.json') : null;
     this.reports = this.loadSync();
+    this.writeQueue = Promise.resolve();
   }
 
   loadSync() {
@@ -29,10 +30,19 @@ class BreakageReporter {
 
   async save() {
     if (!this.filePath) return;
-    await fsPromises.mkdir(path.dirname(this.filePath), { recursive: true });
-    const tmp = `${this.filePath}.${randomUUID()}.tmp`;
-    await fsPromises.writeFile(tmp, JSON.stringify(this.reports, null, 2), 'utf8');
-    await fsPromises.rename(tmp, this.filePath);
+    const snapshot = JSON.stringify(this.reports, null, 2);
+    const write = async () => {
+      await fsPromises.mkdir(path.dirname(this.filePath), { recursive: true });
+      const tmp = `${this.filePath}.${randomUUID()}.tmp`;
+      try {
+        await fsPromises.writeFile(tmp, snapshot, 'utf8');
+        await fsPromises.rename(tmp, this.filePath);
+      } finally {
+        await fsPromises.rm(tmp, { force: true });
+      }
+    };
+    this.writeQueue = this.writeQueue.then(write, write);
+    return this.writeQueue;
   }
 
   list() {

@@ -19,7 +19,7 @@ function getSearchEngine(searchEngine = 'google') {
 
 function normalizeAddress(input, searchEngine = 'google') {
   const engine = getSearchEngine(searchEngine);
-  const value = input.trim();
+  const value = input.trim().toWellFormed();
   if (!value) {
     return engine.home;
   }

@@ -33,27 +33,28 @@ const ICONS = {
   shield: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
   extensions: '<path d="M4 7h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v2h-6a3 3 0 1 1-6 0H4V7Z"/>',
-  key: '<circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 8-8 2 2-2 2 2 2-3 3-2-2-3 3"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5"/><path d="M5 17v4h14v-4"/>',
   accessibility: '<circle cx="12" cy="4" r="1.5"/><path d="m5 8 7 2 7-2M12 10l-2 6-4 5m6-5 4 5m-4-5v-4"/>',
-  system: '<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.6.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.6-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.9l-1.4-1.2 1.4-2.4 1.7.7a8 8 0 0 1 1.6-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.6.9l1.7-.7 1.4 2.4-1.4 1.2a7 7 0 0 1-.1 1.8Z" transform="translate(-2 -2) scale(1.16)"/>',
   reset: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  swipe: '<path d="M4 12h16M8 8l-4 4 4 4m8-8 4 4-4 4"/>',
+  sound: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',
   inbox: '<path d="M4 4h16l2 11v5H2v-5L4 4Z"/><path d="M2 15h5l2 3h6l2-3h5M8 9h8"/>',
+  pin: '<path d="M9 3h6l-1 6 3 4v2H7v-2l3-4-1-6Zm3 12v6"/>',
+  groupChevron: '<path d="m9 5 7 7-7 7"/>',
 };
 
 const SETTINGS_SECTION_ICONS = {
   'get-started': 'profile',
   appearance: 'appearance',
+  gestures: 'swipe',
+  sound: 'sound',
   privacy: 'shield',
   'search-engine': 'search',
   extensions: 'extensions',
-  'autofill-passwords': 'key',
-  languages: 'globe',
   downloads: 'download',
   accessibility: 'accessibility',
-  system: 'system',
   reset: 'reset',
   about: 'info',
 };
@@ -120,6 +121,7 @@ let downloadsPayload = { downloads: [], defaultDownloadPath: '' };
 let downloadFolderLine;
 let resetDownloadFolderButton;
 let settingsDestination;
+let settingsPageEvents;
 let toastTimer;
 let clockTimer;
 let wallpaperTimer;
@@ -252,10 +254,72 @@ function cycleChromeFocus(reverse = false) {
   }
 }
 
+function renameTabGroup(group, returnFocus) {
+  if (document.querySelector('.tab-group-dialog')) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'shortcut-dialog tab-group-dialog';
+  dialog.setAttribute('aria-label', 'Rename tab group');
+  const form = document.createElement('form');
+  form.method = 'dialog';
+  const label = document.createElement('label');
+  label.textContent = 'Group name';
+  const input = document.createElement('input');
+  input.value = group.name;
+  input.maxLength = 40;
+  input.required = true;
+  input.autofocus = true;
+  label.append(input);
+  const actions = document.createElement('div');
+  actions.className = 'shortcut-dialog-actions';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'secondary-button';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', () => dialog.close());
+  const save = document.createElement('button');
+  save.className = 'primary-button';
+  save.textContent = 'Save';
+  actions.append(cancel, save);
+  form.append(label, actions);
+  dialog.append(form);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!input.value.trim()) return;
+    dialog.close();
+    run(window.browser.updateTabGroup(group.id, 'rename', input.value));
+  });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (returnFocus.isConnected) returnFocus.focus();
+  }, { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  input.select();
+}
+
+function makeTabGroupButton(group, members) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'tab-group-button';
+  button.dataset.groupId = group.id;
+  button.setAttribute('aria-expanded', String(!group.collapsed));
+  button.setAttribute('aria-label', `${group.name}, ${members} ${members === 1 ? 'tab' : 'tabs'}`);
+  button.title = `${group.name} · Right-click to rename`;
+  const name = document.createElement('span');
+  name.textContent = group.name;
+  button.append(makeIcon('groupChevron'), name);
+  button.addEventListener('click', () => run(window.browser.updateTabGroup(group.id, 'toggle')));
+  button.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    renameTabGroup(group, button);
+  });
+  return button;
+}
+
 function renderTabs() {
   const signature = JSON.stringify({
     activeTabId: browserState.activeTabId,
-    tabs: browserState.tabs.map((tab) => [tab.id, tab.title, tab.url, tab.favicon || '', tab.isLoading, tab.loadingPhase, tab.isBookmarked, Boolean(tab.error)]),
+    tabs: browserState.tabs.map((tab) => [tab.id, tab.title, tab.url, tab.favicon || '', tab.isLoading, tab.loadingPhase, tab.isBookmarked, Boolean(tab.error), tab.pinned, tab.group]),
   });
   if (signature === renderedTabsSignature) return;
   renderedTabsSignature = signature;
@@ -267,8 +331,14 @@ function renderTabs() {
   const oldTabElements = new Map([...tabsElement.querySelectorAll('.tab[data-tab-id]')]
     .map((element) => [element.dataset.tabId, { element, bounds: element.getBoundingClientRect() }]));
   const previousBounds = newTabButton.isConnected ? newTabButton.getBoundingClientRect() : null;
+  const focusedGroupId = document.activeElement?.dataset.groupId;
   tabsElement.replaceChildren();
   const currentTabIds = new Set();
+  const renderedGroups = new Set();
+  const groupSizes = new Map();
+  for (const { group } of browserState.tabs) {
+    if (group) groupSizes.set(group.id, (groupSizes.get(group.id) || 0) + 1);
+  }
 
   for (const tab of browserState.tabs) {
     if (tab.isLoading && !visibleLoadingTabs.has(tab.id) && !loadingTimers.has(tab.id)) {
@@ -277,7 +347,8 @@ function renderTabs() {
         const current = browserState.tabs.find((candidate) => candidate.id === tab.id);
         if (current?.isLoading) {
           visibleLoadingTabs.add(tab.id);
-          renderTabs();
+          const spinner = tabsElement.querySelector(`.tab[data-tab-id="${CSS.escape(tab.id)}"] .tab-loading-spinner`);
+          if (spinner) spinner.hidden = false;
         }
       }, 150);
       loadingTimers.set(tab.id, timer);
@@ -287,11 +358,20 @@ function renderTabs() {
       visibleLoadingTabs.delete(tab.id);
     }
 
+    const wasRendered = renderedTabIds.has(tab.id);
+    currentTabIds.add(tab.id);
+    if (tab.group && !renderedGroups.has(tab.group.id)) {
+      tabsElement.append(makeTabGroupButton(tab.group, groupSizes.get(tab.group.id)));
+      renderedGroups.add(tab.group.id);
+    }
+    if (tab.group?.collapsed && tab.id !== browserState.activeTabId) continue;
     const element = document.createElement('div');
     element.className = `tab${tab.id === browserState.activeTabId ? ' active' : ''}`;
+    element.classList.toggle('pinned-tab', Boolean(tab.pinned));
+    element.classList.toggle('grouped-tab', Boolean(tab.group));
     element.dataset.tabId = tab.id;
     element.draggable = true;
-    if (!renderedTabIds.has(tab.id)) {
+    if (!wasRendered) {
       element.classList.add('tab-entering');
     }
 
@@ -315,10 +395,12 @@ function renderTabs() {
       faviconImg.setAttribute('aria-hidden', 'true');
       title.append(loadingIcon, faviconImg, titleText);
     } else {
-      title.append(loadingIcon, titleText);
+      title.append(loadingIcon);
+      if (tab.pinned && !tab.isLoading) title.append(makeIcon('pin'));
+      title.append(titleText);
     }
     title.title = tab.title;
-    title.setAttribute('aria-label', tab.isLoading ? 'Loading page' : tab.title);
+    title.setAttribute('aria-label', tab.pinned ? `${tab.title} (pinned)` : tab.isLoading ? 'Loading page' : tab.title);
     title.setAttribute('aria-current', tab.id === browserState.activeTabId ? 'page' : 'false');
     title.tabIndex = tab.id === browserState.activeTabId ? 0 : -1;
     title.addEventListener('click', () => run(window.browser.switchTab(tab.id)));
@@ -362,7 +444,8 @@ function renderTabs() {
       hideTabHoverCard();
     });
 
-    element.append(title, close);
+    element.append(title);
+    if (!tab.pinned) element.append(close);
     element.addEventListener('auxclick', (event) => {
       if (event.button === 1) {
         event.preventDefault();
@@ -389,10 +472,16 @@ function renderTabs() {
       if (fromId && fromId !== tab.id) run(window.browser.reorderTab(fromId, tab.id));
     });
     tabsElement.append(element);
-    currentTabIds.add(tab.id);
   }
 
+  for (const id of renderedTabIds) {
+    if (currentTabIds.has(id)) continue;
+    window.clearTimeout(loadingTimers.get(id));
+    loadingTimers.delete(id);
+    visibleLoadingTabs.delete(id);
+  }
   tabsElement.append(newTabButton);
+  if (focusedGroupId) tabsElement.querySelector(`[data-group-id="${CSS.escape(focusedGroupId)}"]`)?.focus({ preventScroll: true });
   const reducedMotion = document.body.classList.contains('reduce-motion');
   if (!reducedMotion) {
     for (const [id, old] of oldTabElements) {
@@ -1606,19 +1695,13 @@ function getActiveSite() {
   }
 }
 
-function siteHasShieldException(host) {
-  return (library.settings.shieldExceptions || []).some((domain) => (
-    host === domain || host.endsWith(`.${domain}`)
-  ));
-}
-
 function renderShieldsButton() {
   const site = getActiveSite();
   const tab = site?.tab;
   const count = tab?.shieldsBlockedCount || 0;
   shieldsCount.textContent = count > 99 ? '99+' : String(count);
   shieldsCount.hidden = !tab || count === 0;
-  const enabled = Boolean(site && library.settings.shieldsEnabled && !siteHasShieldException(site.host));
+  const enabled = Boolean(tab?.shieldsActive);
   shieldsButton.classList.toggle('shields-off', !enabled);
   shieldsButton.setAttribute('aria-label', `Shields${enabled ? ' on' : ' off'}${count ? `, ${count} blocked` : ''}`);
   shieldsButton.title = enabled ? `Shields · ${count} blocked` : 'Shields off for this site';
@@ -1795,9 +1878,8 @@ function addSetting(title, description, control, destination = settingsDestinati
   const row = document.createElement('section');
   row.className = 'setting-row';
   row.dataset.settingTitle = title;
-  row.dataset.settingDescription = description;
   const copy = document.createElement('div');
-  const label = document.createElement('h2');
+  const label = document.createElement(destination.classList.contains('settings-group') ? 'h3' : 'h2');
   label.textContent = title;
   const detail = document.createElement('p');
   detail.textContent = description;
@@ -1958,35 +2040,35 @@ function saveSetting(patch) {
   });
 }
 
-function addUnavailableSetting(title, description) {
-  const control = document.createElement('button');
-  control.className = 'unsupported-control';
-  control.type = 'button';
-  control.textContent = 'Not available yet';
-  control.disabled = true;
-  addSetting(title, description, control);
-}
-
 function createSettingsSection(nav, content, id, title, description) {
   const section = document.createElement('section');
   section.className = 'settings-section';
   section.id = `settings-section-${id}`;
-  section.dataset.settingsSection = id;
+  const header = document.createElement('header');
+  header.className = 'settings-section-header';
+  const icon = makeIcon(SETTINGS_SECTION_ICONS[id]);
+  const copy = document.createElement('div');
   const heading = document.createElement('h2');
+  heading.id = `${section.id}-title`;
   heading.textContent = title;
   const detail = document.createElement('p');
   detail.className = 'settings-section-description';
   detail.textContent = description;
-  section.append(heading, detail);
+  copy.append(heading, detail);
+  header.append(icon, copy);
+  const group = document.createElement('div');
+  group.className = 'settings-group';
+  section.setAttribute('aria-labelledby', heading.id);
+  section.append(header, group);
   content.append(section);
   const navButton = document.createElement('button');
   navButton.className = 'settings-nav-link';
   navButton.type = 'button';
-  const icon = makeIcon(SETTINGS_SECTION_ICONS[id] || 'info');
-  icon.classList.add('settings-nav-icon');
+  const navIcon = makeIcon(SETTINGS_SECTION_ICONS[id]);
+  navIcon.classList.add('settings-nav-icon');
   const label = document.createElement('span');
   label.textContent = title;
-  navButton.append(icon, label);
+  navButton.append(navIcon, label);
   navButton.setAttribute('aria-controls', section.id);
   navButton.setAttribute('aria-current', 'false');
   navButton.tabIndex = nav.querySelector('.settings-nav-link') ? -1 : 0;
@@ -1999,8 +2081,8 @@ function createSettingsSection(nav, content, id, title, description) {
     const buttons = [...nav.querySelectorAll('.settings-nav-link:not([hidden])')];
     const index = buttons.indexOf(navButton);
     let nextIndex;
-    if (event.key === 'ArrowDown') nextIndex = Math.min(buttons.length - 1, index + 1);
-    else if (event.key === 'ArrowUp') nextIndex = Math.max(0, index - 1);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = Math.min(buttons.length - 1, index + 1);
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIndex = Math.max(0, index - 1);
     else if (event.key === 'Home') nextIndex = 0;
     else if (event.key === 'End') nextIndex = buttons.length - 1;
     else return;
@@ -2009,7 +2091,7 @@ function createSettingsSection(nav, content, id, title, description) {
     buttons[nextIndex]?.click();
   });
   nav.append(navButton);
-  return { section, navButton };
+  return group;
 }
 
 function setSettingsNavActive(nav, activeButton) {
@@ -2039,65 +2121,85 @@ function setHighlightedText(element, source, terms) {
   element.append(document.createTextNode(source.slice(cursor)));
 }
 
-function filterSettings(query, content, nav, noResults) {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+function filterSettings(terms, content, nav) {
+  const matchesTerms = (text) => terms.every((term) => text.toLowerCase().includes(term));
   let matches = 0;
   for (const section of content.querySelectorAll('.settings-section')) {
+    const category = section.querySelector('h2').textContent;
+    const group = section.querySelector('.settings-group');
+    const rows = group.querySelectorAll(':scope > .setting-row');
     let sectionMatches = 0;
-    for (const row of section.querySelectorAll('.setting-row')) {
-      const title = row.dataset.settingTitle || '';
-      const description = row.dataset.settingDescription || '';
-      const normalized = `${title} ${description}`.toLowerCase();
-      const visible = terms.every((term) => normalized.includes(term));
-      row.hidden = !visible;
-      if (visible) {
+    for (const row of rows) {
+      row.hidden = !matchesTerms(`${category} ${row.textContent}`);
+      if (!row.hidden) {
         sectionMatches += 1;
-        setHighlightedText(row.querySelector('h2'), title, terms);
-        setHighlightedText(row.querySelector('p'), description, terms);
+        setHighlightedText(row.querySelector('h3'), row.dataset.settingTitle, terms);
       }
     }
+    // Sound mounts a complete editor with its own labels and no standard setting rows.
+    if (!rows.length && matchesTerms(`${category} ${group.textContent}`)) sectionMatches = 1;
     section.hidden = sectionMatches === 0;
     const navButton = nav.querySelector(`[aria-controls="${section.id}"]`);
     if (navButton) navButton.hidden = section.hidden;
     matches += sectionMatches;
   }
-  noResults.hidden = matches > 0;
   const current = nav.querySelector('.settings-nav-link[aria-current="true"]');
-  if (current?.hidden) {
+  if (!current || current.hidden) {
     const firstVisible = nav.querySelector('.settings-nav-link:not([hidden])');
-    if (firstVisible) setSettingsNavActive(nav, firstVisible);
+    setSettingsNavActive(nav, firstVisible);
   }
+  return matches;
 }
 
 function renderSettingsPage() {
-  internalPage.append(makePageHeading('Settings', 'Find and update browser preferences.'));
+  settingsPageEvents = new window.AbortController();
   const shell = document.createElement('div');
   shell.className = 'settings-shell';
+  const header = document.createElement('header');
+  header.className = 'settings-header';
+  const heading = document.createElement('h1');
+  heading.textContent = 'Settings';
+  const searchBox = document.createElement('div');
+  searchBox.className = 'settings-search-box';
   const sidebar = document.createElement('aside');
   sidebar.className = 'settings-sidebar';
   const search = document.createElement('input');
   search.className = 'settings-search';
   search.type = 'search';
   search.placeholder = 'Search settings';
+  search.maxLength = 120;
+  search.autocomplete = 'off';
   search.setAttribute('aria-label', 'Search all settings');
+  const clearSearch = document.createElement('button');
+  clearSearch.type = 'button';
+  clearSearch.className = 'settings-search-clear';
+  clearSearch.setAttribute('aria-label', 'Clear settings search');
+  clearSearch.append(makeIcon('close'));
+  clearSearch.hidden = true;
+  searchBox.append(makeIcon('search'), search, clearSearch);
+  header.append(heading, searchBox);
   const nav = document.createElement('nav');
   nav.className = 'settings-nav';
   nav.setAttribute('aria-label', 'Settings sections');
-  sidebar.append(search, nav);
+  sidebar.append(nav);
   const content = document.createElement('div');
   content.className = 'settings-content';
-  const noResults = makeEmptyState('No settings match that search.');
+  const searchStatus = document.createElement('p');
+  searchStatus.className = 'settings-search-status';
+  searchStatus.setAttribute('role', 'status');
+  searchStatus.hidden = true;
+  const noResults = makeEmptyState('No matching settings. Try a shorter search.');
   noResults.classList.add('settings-no-results');
+  noResults.setAttribute('role', 'status');
   noResults.hidden = true;
-  content.append(noResults);
-  shell.append(sidebar, content);
+  content.append(searchStatus, noResults);
+  shell.append(header, sidebar, content);
   internalPage.append(shell);
   const previousDestination = settingsDestination;
 
   const section = (id, title, description) => {
-    const result = createSettingsSection(nav, content, id, title, description);
-    settingsDestination = result.section;
-    return result.section;
+    settingsDestination = createSettingsSection(nav, content, id, title, description);
+    return settingsDestination;
   };
   const toggleSetting = (key, label, checked, description) => {
     const control = makeToggle(checked, label, (value) => run(saveSetting({ [key]: value })));
@@ -2125,14 +2227,12 @@ function renderSettingsPage() {
   profileName.dataset.settingKey = 'profileName';
   profileName.addEventListener('change', () => run(saveSetting({ profileName: profileName.value })));
   addSetting('Profile name', 'A local label for this browser profile.', profileName);
-  addUnavailableSetting('Profile avatar', 'Custom profile images are not supported in this build.');
   buttonSetting(
     'Import bookmarks',
     'Import exported HTML bookmarks from Chrome, Edge, Firefox, or Safari, or a Chromium Bookmarks JSON file. History and passwords are not imported.',
     'Choose bookmarks file…',
     () => run(window.browser.importBookmarks().then((count) => showToast(count ? `Imported ${count} bookmarks.` : 'No new bookmarks imported.'))),
   );
-  addUnavailableSetting('Default browser', 'Changing Windows default-app associations is not supported in this build.');
   const startupBehavior = makeSelect(
     [['home', 'Open start page'], ['continue', 'Continue where you left off']],
     library.settings.startupBehavior,
@@ -2255,6 +2355,9 @@ function renderSettingsPage() {
   roundness.dataset.settingKey = 'roundness';
   addSetting('Corner roundness', 'Adjust the shape of controls and cards.', roundness);
   toggleSetting('showBookmarksBar', 'Bookmarks bar', library.settings.showBookmarksBar, 'Show or hide the bookmarks bar below the toolbar.');
+  buttonSetting('Start page', 'Choose wallpaper, shortcuts, and local widgets.', 'Open start page', () => run(window.browser.openInternal('home')));
+
+  section('gestures', 'Gestures', 'Set up touchpad swipes and horizontal mouse navigation.');
   toggleSetting('swipeNavigationEnabled', 'Two-finger swipe to go back/forward', library.settings.swipeNavigationEnabled !== false, 'Use two-finger horizontal trackpad swipes to navigate Back and Forward.');
   toggleSetting('swipeLegacyLineScroll', 'Legacy touchpad compatibility', library.settings.swipeLegacyLineScroll === true, 'Accept a continuous swipe from older drivers that send line-based scroll.');
   toggleSetting('swipeMouseWheelNavigation', 'Horizontal mouse wheel', library.settings.swipeMouseWheelNavigation === true, 'Let a horizontal wheel step go Back or Forward. Dedicated mouse buttons work with this setting off.');
@@ -2270,8 +2373,6 @@ function renderSettingsPage() {
   toggleSetting('animateHistoryNavigation', 'Animate back/forward from buttons and keys', library.settings.animateHistoryNavigation !== false, 'Play a quick transition when navigating history via toolbar buttons or keyboard shortcuts.');
   addSetting('Swipe direction', 'Swipe right to go back, swipe left to go forward. Independent of OS natural scrolling.');
   buttonSetting('Gesture setup', 'Try four swipes and review the suggested sensitivity and compatibility settings.', 'Set up gestures…', () => openGestureTestDialog());
-  buttonSetting('Start page', 'Choose wallpaper, shortcuts, and local widgets.', 'Open start page', () => run(window.browser.openInternal('home')));
-  addUnavailableSetting('Tab strip and toolbar buttons', 'Vertical tabs and button visibility are not implemented yet.');
 
   const soundSettings = section('sound', 'Sound', 'Equalizer, playback, and output preferences.');
   window.DinoSoundUi?.mountSettings(soundSettings);
@@ -2402,8 +2503,12 @@ function openSiteDataDialog() {
   toggleSetting('clearCacheOnExit', 'Clear cached files on exit', Boolean(library.settings.clearCacheOnExit), 'Removes HTTP cache files when Dino Browser closes.');
   toggleSetting('persistentHttpCache', 'Keep HTTP & script cache across restarts', Boolean(library.settings.persistentHttpCache), 'Stores HTTP and compiled JS caches on disk (requires restart) for faster repeat page loads while keeping cookies, Service Workers, and site storage temporary in memory unless extensions are enabled.');
   toggleSetting('speculativePreconnect', 'Allow network prediction & preconnect', Boolean(library.settings.speculativePreconnect), 'Enables Chromium network prediction (requires restart) and opens sockets early to page asset hosts during navigation, trading minimal speculative network metadata for ~70–95 ms faster TTFB.');
-  addUnavailableSetting('Site permissions and certificates', 'Camera, microphone, notifications, geolocation, MIDI, and clipboard stay denied quietly by default; denied permissions appear in the Shields menu.');
-  toggleSetting('malwareProtection', 'Local malware protection (offline URLhaus)', library.settings.malwareProtection !== false, 'Checks hostnames locally against bundled CC0 URLhaus starter rules (and optional downloaded feed). Safe Browsing URLs are never sent to Google.');
+  addSetting('Site permissions and certificates', 'Dino denies sensitive permissions by default. You can see denied requests in the Shields menu.');
+  const malwareToggle = toggleSetting('malwareProtection', 'Malware host blocking', library.settings.malwareProtection !== false, 'Checking malware list status…');
+  const malwareDetail = malwareToggle.closest('.setting-row').querySelector('p');
+  window.browser.getListsStatus().then((status) => {
+    malwareDetail.textContent = describeMalwareList(status?.malware);
+  }).catch(() => { malwareDetail.textContent = 'Malware list status unavailable.'; });
   toggleSetting('blockAutoplay', 'Block automatic media playback', library.settings.blockAutoplay !== false, 'Requires a user gesture before audio or video plays automatically (applies to newly opened tabs).');
 
   section('search-engine', 'Search engine', 'Choose the engine used for searches from the address bar and start page.');
@@ -2414,19 +2519,9 @@ function openSiteDataDialog() {
   );
   searchEngine.dataset.settingKey = 'searchEngine';
   addSetting('Default search engine', 'Used when you enter words instead of a website address.', searchEngine);
-  addUnavailableSetting('Search suggestions and Tor windows', 'Search suggestions are not fetched. Private Windows (Ctrl+Shift+N) keep history and cookies temporary in memory, while Tor network routing is out of scope for Electron.');
 
   section('extensions', 'Extensions', 'Manage experimental local unpacked extensions.');
   buttonSetting('Extensions manager', 'Load unpacked folders and review extension permissions. Electron supports only a subset of Chrome extension APIs.', 'Manage extensions', () => run(window.browser.openInternal('extensions')));
-  addUnavailableSetting('Extension keyboard shortcuts', 'The browser does not provide an editor for extension commands.');
-
-  section('autofill-passwords', 'Autofill and passwords', 'Manage form data and credentials.');
-  addSetting('Passwords', 'This browser does not save passwords. Password CSV files are not accepted or stored.');
-  addUnavailableSetting('Addresses and payment methods', 'Autofill data and payment information are not stored by this build.');
-
-  section('languages', 'Languages', 'Language tools for page content.');
-  addUnavailableSetting('Preferred languages', 'The browser UI is currently English-only.');
-  addUnavailableSetting('Spell check and translation', 'Spell-check dictionaries and page translation are not integrated.');
 
   section('downloads', 'Downloads', 'Choose where files save and manage active downloads.');
   const downloadLocationControls = document.createElement('div');
@@ -2470,13 +2565,7 @@ function openSiteDataDialog() {
   section('accessibility', 'Accessibility', 'Motion and keyboard visibility.');
   toggleSetting('reduceMotion', 'Reduce motion', library.settings.reduceMotion, 'Reduce browser UI animation. Motion is also reduced when Windows requests it.');
   toggleSetting('highContrast', 'High contrast', library.settings.highContrast, 'Use strong text and control contrast for the browser interface.');
-  addSetting('Keyboard focus', 'Browser controls keep a visible focus ring. Caret browsing is not available.');
-
-  section('system', 'System', 'Engine and operating-system integration.');
-  addUnavailableSetting('Background running and battery saver', 'The browser runs only while its window is open. Battery-aware throttling is not configured.');
-  addUnavailableSetting('Hardware acceleration, proxy, and memory saver', 'These controls require Electron launch and session integration that this build does not provide.');
-
-  section('reset', 'Reset settings', 'Restore browser preferences or clear local browsing data.');
+  section('reset', 'Reset settings', 'Restore the original browser preferences.');
   buttonSetting('Restore default settings', 'Reset appearance, search, profile label, and Shields preferences. Bookmarks and start-page data stay.', 'Reset settings', () => {
     showConfirmDialog({
       title: 'Restore default settings?',
@@ -2485,7 +2574,6 @@ function openSiteDataDialog() {
       onConfirm: () => run(window.browser.resetSettings().then(() => showToast('Settings reset.'))),
     });
   }, 'danger-button');
-  buttonSetting('Clear browsing data', 'Clear saved history and the temporary website session.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
 
   section('about', 'About', 'Version and open-source components.');
   const about = document.createElement('p');
@@ -2543,10 +2631,12 @@ function openSiteDataDialog() {
     if (Date.now() < Number(nav.dataset.scrollLockUntil || 0)) return;
     const visibleSections = [...content.querySelectorAll('.settings-section:not([hidden])')];
     if (!visibleSections.length) return;
-    const atBottom = (internalPage.scrollTop + internalPage.clientHeight) >= (internalPage.scrollHeight - 24);
+    const atBottom = internalPage.scrollTop > 0
+      && (internalPage.scrollTop + internalPage.clientHeight) >= (internalPage.scrollHeight - 24);
     let activeSection = atBottom ? visibleSections[visibleSections.length - 1] : visibleSections[0];
     if (!atBottom) {
-      const threshold = internalPage.getBoundingClientRect().top + 110;
+      const threshold = internalPage.getBoundingClientRect().top
+        + Number.parseFloat(window.getComputedStyle(internalPage).scrollPaddingTop) + 24;
       for (const candidate of visibleSections) {
         if (candidate.getBoundingClientRect().top <= threshold) {
           activeSection = candidate;
@@ -2558,16 +2648,12 @@ function openSiteDataDialog() {
     const targetButton = nav.querySelector(`[aria-controls="${activeSection.id}"]`);
     if (targetButton && targetButton.getAttribute('aria-current') !== 'true') {
       setSettingsNavActive(nav, targetButton);
-      targetButton.scrollIntoView({ block: 'nearest' });
+      targetButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   };
 
   let settingsScrollRaf = false;
   const onSettingsScroll = () => {
-    if (!nav.isConnected) {
-      internalPage.removeEventListener('scroll', onSettingsScroll);
-      return;
-    }
     if (settingsScrollRaf) return;
     settingsScrollRaf = true;
     requestAnimationFrame(() => {
@@ -2575,13 +2661,47 @@ function openSiteDataDialog() {
       syncActiveSectionFromScroll();
     });
   };
-  internalPage.addEventListener('wheel', () => { nav.dataset.scrollLockUntil = '0'; }, { passive: true });
-  internalPage.addEventListener('scroll', onSettingsScroll, { passive: true });
+  const scrollOptions = { passive: true, signal: settingsPageEvents.signal };
+  internalPage.addEventListener('wheel', () => { nav.dataset.scrollLockUntil = '0'; }, scrollOptions);
+  internalPage.addEventListener('scroll', onSettingsScroll, scrollOptions);
 
-  search.addEventListener('input', () => {
-    filterSettings(search.value, content, nav, noResults);
+  let searching = false;
+  let scrollBeforeSearch = 0;
+  const refreshSearch = () => {
+    const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const wasSearching = searching;
+    searching = terms.length > 0;
+    if (!wasSearching && searching) scrollBeforeSearch = internalPage.scrollTop;
+    const matches = filterSettings(terms, content, nav);
+    clearSearch.hidden = !search.value;
+    sidebar.hidden = matches === 0;
+    searchStatus.hidden = !searching || matches === 0;
+    searchStatus.textContent = matches === 1 ? '1 result' : `${matches} results`;
+    noResults.hidden = matches > 0;
+    nav.dataset.scrollLockUntil = '0';
+    if (searching || wasSearching) internalPage.scrollTop = searching ? 0 : scrollBeforeSearch;
     syncActiveSectionFromScroll();
+  };
+  search.addEventListener('input', refreshSearch);
+  const clear = () => {
+    search.value = '';
+    search.focus({ preventScroll: true });
+    refreshSearch();
+  };
+  clearSearch.addEventListener('click', clear);
+  search.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !search.value) return;
+    event.preventDefault();
+    event.stopPropagation();
+    clear();
   });
+}
+
+function describeMalwareList(status) {
+  if (!status) return 'Malware list status unavailable.';
+  if (!status.enabled) return 'Malware host blocking is off.';
+  if (!status.hostCount) return 'No active malware list. Import a host file in Shields or update an enabled list through your HTTPS mirror.';
+  return `Checking sites locally against ${status.hostCount.toLocaleString()} malware ${status.hostCount === 1 ? 'hostname' : 'hostnames'}.`;
 }
 
 function renderShieldsSettingsPage() {
@@ -2745,6 +2865,24 @@ function renderShieldsSettingsPage() {
 
   const listsContainer = document.createElement('section');
   listsContainer.className = 'entry-list';
+  const malwareStatus = document.createElement('p');
+  malwareStatus.setAttribute('role', 'status');
+  const malwareControls = document.createElement('div');
+  malwareControls.className = 'download-folder-controls';
+  const importHosts = document.createElement('button');
+  importHosts.type = 'button';
+  importHosts.className = 'secondary-button';
+  importHosts.textContent = 'Import malware host list';
+  importHosts.addEventListener('click', () => run(window.browser.importMalwareList().then((status) => {
+    if (status) renderListsStatus(status);
+  })));
+  const removeHosts = document.createElement('button');
+  removeHosts.type = 'button';
+  removeHosts.className = 'secondary-button';
+  removeHosts.textContent = 'Remove imported list';
+  removeHosts.hidden = true;
+  removeHosts.addEventListener('click', () => run(window.browser.removeImportedMalwareList().then(renderListsStatus)));
+  if (!isPrivateWindow) malwareControls.append(importHosts, removeHosts);
   const listsStatusNote = document.createElement('p');
   listsStatusNote.className = 'shields-help';
   listsStatusNote.textContent = 'Loading filter list status…';
@@ -2759,7 +2897,9 @@ function renderShieldsSettingsPage() {
       updateNowBtn.disabled = false;
       updateNowBtn.textContent = 'Update enabled lists now';
       renderListsStatus(res?.status);
-      showToast('Filter list check completed.');
+      const results = Object.values(res?.results || {});
+      showToast(results.some((item) => ['error', 'mirror-required'].includes(item.status))
+        ? 'Some lists could not update. See their status below.' : 'Filter list check completed.');
     }).catch(() => {
       updateNowBtn.disabled = false;
       updateNowBtn.textContent = 'Update enabled lists now';
@@ -2768,13 +2908,15 @@ function renderShieldsSettingsPage() {
 
   function renderListsStatus(status) {
     listsContainer.replaceChildren();
+    malwareStatus.textContent = describeMalwareList(status?.malware);
+    removeHosts.hidden = !status?.malware?.importedCount;
     if (!status) {
-      listsStatusNote.textContent = 'Starter MIT/CC0 bundled filter lists are active offline.';
+      listsStatusNote.textContent = 'Filter list status unavailable.';
       return;
     }
     listsStatusNote.textContent = status.autoUpdatesEnabled
       ? 'Automatic background updates are enabled for checked optional lists.'
-      : 'Automatic background updates are off. Only bundled offline lists run unless you enable and download optional lists.';
+      : 'Automatic updates are off. Use Update enabled lists now to refresh your selected downloads.';
     for (const item of [...(status.bundled || []), ...(status.optional || [])]) {
       const row = document.createElement('article');
       row.className = 'entry-row shields-exception-row';
@@ -2803,7 +2945,7 @@ function renderShieldsSettingsPage() {
       listsContainer.append(row);
     }
   }
-  internalPage.append(listsStatusNote, listsContainer, updateNowBtn);
+  internalPage.append(malwareStatus, malwareControls, listsStatusNote, listsContainer, updateNowBtn);
   window.browser.getListsStatus().then(renderListsStatus).catch(() => renderListsStatus(null));
 
   const customFilterTitle = document.createElement('h2');
@@ -2945,6 +3087,8 @@ function renderShieldsSettingsPage() {
 }
 
 function renderInternalPage(page, preserveSearch = false) {
+  settingsPageEvents?.abort();
+  settingsPageEvents = undefined;
   const previousSearch = preserveSearch ? internalPage.querySelector('.page-search') : null;
   const searchQuery = previousSearch?.value || '';
   const restoreSearchFocus = Boolean(previousSearch && document.activeElement === previousSearch);
@@ -2954,6 +3098,7 @@ function renderInternalPage(page, preserveSearch = false) {
   }
   internalPage.replaceChildren();
   internalPage.classList.toggle('home-page', page === 'home');
+  internalPage.classList.toggle('settings-page', page === 'settings');
   if (page === 'home') renderHomePage();
   else if (page === 'history') renderHistoryPage(searchQuery, restoreSearchFocus);
   else if (page === 'bookmarks') renderBookmarksPage(searchQuery, restoreSearchFocus);
@@ -3456,6 +3601,10 @@ function renderState(state) {
   secureMark.removeAttribute('aria-hidden');
   secureMark.replaceChildren(makeIcon(security.icon));
   internalPage.hidden = !state.internalPage;
+  if (!state.internalPage && settingsPageEvents) {
+    settingsPageEvents.abort();
+    settingsPageEvents = undefined;
+  }
   const tabSearchChanged = state.internalPage === 'tab-search'
     && getTabSearchSignature() !== tabSearchSignature;
   if (state.internalPage && (

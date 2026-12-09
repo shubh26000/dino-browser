@@ -41,6 +41,30 @@ test('persists settings, history, and bookmarks across loads', async (context) =
   assert.equal(state.settings.ambient, false);
 });
 
+test('loads titles generated from a long URL by current and previous versions', async (context) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-bookmark-title-'));
+  context.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, 'browser-data.enc');
+  const encryption = makeEncryption();
+  const store = new BrowserStore(filePath, encryption);
+  const url = 'https://example.com/?q=' + 'a'.repeat(700);
+  store.recordVisit(url, '');
+  assert.equal(store.importBookmarks([{ title: '', url }]), 1);
+  await store.save();
+  const current = await new BrowserStore(filePath, encryption).load();
+  assert.equal(current.history[0].title, url.slice(0, 500));
+  assert.equal(current.bookmarks[0].title, url.slice(0, 500));
+
+  // Simulate the already saved form emitted by previous versions.
+  current.bookmarks[0].title = url;
+  current.history[0].title = url;
+  const encrypted = encryption.encryptString(JSON.stringify(current));
+  await fs.writeFile(filePath, 'ChromiumBrowserEncrypted:v1\n' + encrypted.toString('base64'));
+  const recovered = await new BrowserStore(filePath, encryption).load();
+  assert.deepEqual(recovered.bookmarks.map(({ title, url }) => ({ title, url })), [{ title: url.slice(0, 500), url }]);
+  assert.equal(recovered.history[0].title, url.slice(0, 500));
+});
+
 test('keeps a bounded set of shortcut favicons with encrypted history', async (context) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-history-favicons-'));
   context.after(() => fs.rm(directory, { recursive: true, force: true }));
