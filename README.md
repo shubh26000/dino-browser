@@ -26,8 +26,8 @@ Dino Browser combines a customizable start page, adaptive browser colors, touchp
 | **Platform** | Windows desktop |
 | **App identity** | **Dino Browser** (`Dino Browser.exe`) |
 | **Built with** | Electron and its bundled Chromium engine |
-| **Windows installer** | [2.0.1](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.1) |
-| **Source on `main`** | 2.0.2 · Windows installer pending |
+| **Windows installer** | [Latest GitHub release](https://github.com/shubh26000/dino-browser/releases/latest) |
+| **Source on `main`** | 2.0.2 |
 | **Data storage** | Browser library encrypted with Windows DPAPI; website storage is temporary by default |
 | **Project status** | Early build; see the [manual QA checklist](MANUAL_QA.md) for verification status and known gaps |
 
@@ -125,13 +125,11 @@ Starting with 2.0.2, the updater restores the saved session once when it opens t
 
 ### Windows release signing
 
-The published 2.0.1 installer is unsigned. The [release workflow](.github/workflows/release-windows.yml) for 2.0.2 verifies Authenticode signatures on the app and installer and checks the updater's expected publisher before publishing. Signed release builds require a configured publisher credential. Local builds can be produced for development with `npm run build:win -- --publish never`.
+The Windows installers for 2.0.1 and 2.0.2 are unsigned. For later versions, the [release workflow](.github/workflows/release-windows.yml) requires a configured publisher credential and verifies the app, installer, and updater publisher. Local development builds use `npm run build:win -- --publish never`.
 
 ## Patch history
 
 ### Patch 2.0.2 · Settings, tabs, and site permissions
-
-Available in the repository source. The latest published Windows installer is 2.0.1.
 
 - Redesigned Settings with pinned search, a dedicated Gestures section, and searchable Sound controls.
 - Added pinned tabs, named collapsible groups, and startup restoration.

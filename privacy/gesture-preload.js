@@ -158,7 +158,8 @@ function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win
       pageConsumed: !edgeAllowed,
       composing,
       lastKeyAt,
-      mouseDown,
+      // A button may still be held when the web view regains focus.
+      mouseDown: mouseDown || (event.buttons & 1) !== 0,
       fullscreen: Boolean(document.fullscreenElement || document.pointerLockElement),
       hasSensitiveInput: hasVisiblePasswordField(document),
       isSubframe: window !== window.top,

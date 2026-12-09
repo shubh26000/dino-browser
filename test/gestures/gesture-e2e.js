@@ -413,17 +413,31 @@ async function runGestureE2E() {
 
     // 7i. Mouse button held guard
     await assertMustNotNavigate('mousedown-guard', async () => {
-      await app.evaluate(({ BrowserWindow, webContents }) => {
-        const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
-        const target = webContents.getAllWebContents().find((wc) => wc.id !== win.webContents.id && !wc.isDestroyed());
-        target.sendInputEvent({ type: 'mouseDown', x: 100, y: 150, button: 'left', clickCount: 1 });
-      });
-      await sendWebWheelBurst(app, slowBackSteps, { ...boxes['safe-zone'], gapMs: 16 });
-      await app.evaluate(({ BrowserWindow, webContents }) => {
-        const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
-        const target = webContents.getAllWebContents().find((wc) => wc.id !== win.webContents.id && !wc.isDestroyed());
-        target.sendInputEvent({ type: 'mouseUp', x: 100, y: 150, button: 'left', clickCount: 1 });
-      });
+      await focusMainWindow(app);
+      const point = boxes['safe-zone'];
+      const pressed = await app.evaluate(async ({ webContents }, { url, point }) => {
+        const target = webContents.getAllWebContents().find((wc) => !wc.isDestroyed() && wc.getURL() === url);
+        if (!target) throw new Error('Mouse guard fixture is unavailable.');
+        target.focus();
+        await target.executeJavaScript(`void (window.dinoGuardPress = new Promise((resolve) => {
+          window.addEventListener('mousedown', (event) => {
+            resolve(event.isTrusted && event.button === 0 && event.target.id === 'safe-zone');
+          }, { once: true, capture: true });
+          setTimeout(() => resolve(false), 1500);
+        }))`);
+        target.sendInputEvent({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
+        return { id: target.id, observed: await target.executeJavaScript('window.dinoGuardPress') };
+      }, { url: `${base}/guards`, point });
+      try {
+        assert.equal(pressed.observed, true, 'The guarded page must receive a trusted left-button press');
+        await sendWebWheelBurst(app, slowBackSteps, {
+          ...point, gapMs: 16, skipFocus: true, modifiers: ['leftbuttondown'],
+        });
+      } finally {
+        await app.evaluate(({ webContents }, { id, point }) => {
+          webContents.fromId(id)?.sendInputEvent({ type: 'mouseUp', ...point, button: 'left', clickCount: 1 });
+        }, { id: pressed.id, point });
+      }
     });
 
     // 7j. Open toolbar menu / findbar guard
