@@ -1,5 +1,6 @@
 package com.shubh26000.dinobrowser.browser
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +85,11 @@ internal fun BrowserStart(data: BrowserData, search: () -> Unit, open: (String) 
             sites.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
                     row.forEach { site ->
-                        OutlinedButton(onClick = { open(site.url) }, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { open(site.url) },
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(DinoMetrics.hairline, Color(palette.outline))
+                        ) {
                             Text(site.title)
                         }
                     }

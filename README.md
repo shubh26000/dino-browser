@@ -44,7 +44,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 - Omnibox suggestions come from local tabs, history, and bookmarks. Remote suggestions, one-time popup exceptions, persisted per-site desktop mode and zoom, and the in-app developer console are pending.
 - Tab groups, drag ordering, thumbnails, tablet tab strip, wallpaper picker, editable shortcuts, and start-page widgets are pending. The current start page uses a native gradient.
 - Shields, private profile isolation, transient cache cleanup on disk, camera and microphone grants, adaptive site colors, custom navigation gestures, and Sound remain separate phases. Camera and microphone requests are currently denied. Release builds require HTTPS.
-- Android extensions, default-browser role prompts, release signing, updater installation and session migration, Android 8 and 17 device checks, and long-session testing are pending.
+- Android extensions, default-browser role prompts, release signing, updater installation and session migration, and long-session testing are pending. The CI workflow currently uses an API 36 emulator. The API 26, 30, 34, and 37 matrix is pending.
 
 ## Releases
 

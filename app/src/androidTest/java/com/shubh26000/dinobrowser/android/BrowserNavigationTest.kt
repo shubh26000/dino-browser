@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.net.InetAddress
+import java.util.UUID
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -27,11 +28,14 @@ class BrowserNavigationTest {
     @Test
     fun browsesLocalPagesAndReturnsToABookmarkedPage() {
         MockWebServer().use { server ->
+            val runId = UUID.randomUUID().toString().take(8)
+            val firstPage = "Dino Fixture One " + runId
+            val secondPage = "Dino Fixture Two " + runId
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val title = when (request.path) {
-                        "/first" -> "Dino Fixture One"
-                        "/second" -> "Dino Fixture Two"
+                        "/first" -> firstPage
+                        "/second" -> secondPage
                         else -> return MockResponse().setResponseCode(404)
                     }
                     return MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
@@ -43,22 +47,24 @@ class BrowserNavigationTest {
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
             }
+            compose.onNodeWithText("1 tab").assertIsDisplayed()
             open(base + "/first")
-            awaitPage("Dino Fixture One")
+            awaitPage(firstPage)
             compose.onNodeWithContentDescription("Bookmark page").performClick()
             compose.waitUntil(10_000) {
                 compose.onAllNodesWithContentDescription("Remove bookmark").fetchSemanticsNodes().isNotEmpty()
             }
             open(base + "/second")
-            awaitPage("Dino Fixture Two")
+            awaitPage(secondPage)
             compose.onNodeWithContentDescription("Back").performClick()
-            awaitPage("Dino Fixture One")
+            awaitPage(firstPage)
             compose.onNodeWithContentDescription("Forward").performClick()
-            awaitPage("Dino Fixture Two")
+            awaitPage(secondPage)
             compose.onNodeWithContentDescription("Browser menu").performClick()
             compose.onNodeWithText("Bookmarks").performClick()
-            compose.onNodeWithText("Dino Fixture One").assertIsDisplayed().performClick()
-            awaitPage("Dino Fixture One")
+            compose.onNodeWithText(firstPage).assertIsDisplayed().performClick()
+            awaitPage(firstPage)
+            compose.onNodeWithContentDescription("Remove bookmark").performClick()
         }
     }
 

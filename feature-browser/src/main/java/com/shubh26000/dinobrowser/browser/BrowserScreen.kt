@@ -80,6 +80,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -478,7 +479,9 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
                                 ) {
                                     if (tab.atHome) newTab() else setBookmark()
                                 }
-                                TextButton(onClick = { page = BrowserPage.Tabs }) { Text(tabs.tabs.size.toString() + " tabs") }
+                                TextButton(onClick = { page = BrowserPage.Tabs }) {
+                                    Text(pluralStringResource(R.plurals.open_tab_count, tabs.tabs.size, tabs.tabs.size))
+                                }
                                 Box {
                                     DinoIconButton(Glyph.Menu, "Browser menu") { menu = true }
                                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
