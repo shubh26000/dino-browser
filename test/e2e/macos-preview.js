@@ -7,6 +7,28 @@ const path = require('node:path');
 const { launchBrowser } = require('./harness');
 const { startFixtureServers } = require('./fixture-server');
 
+async function waitForPage(browser, ui, address, step) {
+  try {
+    await ui.waitForFunction((url) => document.querySelector('#address').value === url
+      && document.querySelector('#reload').getAttribute('aria-label') === 'Reload page',
+    address, { timeout: 8000 });
+    assert.equal(await browser.evalInWebView(address, 'document.querySelector("#marker")?.textContent'), 'dino-fixture-ok');
+  } catch (error) {
+    const chrome = await ui.evaluate(async () => ({
+      address: document.querySelector('#address').value,
+      tabs: [...document.querySelectorAll('.tab-title')].map((tab) => tab.getAttribute('aria-label')),
+      savedSession: (await window.browser.getLibrary()).lastSession,
+    })).catch(() => null);
+    console.error(step, JSON.stringify({
+      chrome,
+      webViews: await browser.getWebViewUrls().catch(() => []),
+      errors: browser.logs.rendererErrors,
+      mainLog: browser.logs.mainStderr.slice(-6),
+    }));
+    throw error;
+  }
+}
+
 async function run() {
   assert.equal(process.platform, 'darwin');
   assert.ok(process.argv[2], 'Pass the executable inside the packaged Dino Browser.app.');
@@ -28,7 +50,7 @@ async function run() {
 
     await uiPage.evaluate(() => window.browser.updateSettings({ startupBehavior: 'continue' }));
     await uiPage.evaluate((url) => window.browser.navigate(url), homeUrl);
-    await uiPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
+    await waitForPage(browser, uiPage, homeUrl, 'initial navigation');
     await uiPage.evaluate(() => window.browser.toggleBookmark());
     await uiPage.evaluate((url) => window.browser.navigate(url), pageUrl);
     await uiPage.getByRole('button', { name: 'Page 2', exact: true }).waitFor();
@@ -40,7 +62,7 @@ async function run() {
       page.sendInputEvent({ type: 'keyDown', keyCode: '[', modifiers: ['meta'] });
       page.sendInputEvent({ type: 'keyUp', keyCode: '[', modifiers: ['meta'] });
     }, pageUrl);
-    await uiPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
+    await waitForPage(browser, uiPage, homeUrl, 'Command+[ navigation');
 
     // Closing the primary window should leave the Mac application running and allow Dock activation.
     const closed = uiPage.waitForEvent('close', { timeout: 8000 });
@@ -55,13 +77,14 @@ async function run() {
     });
     await electronApp.evaluate(({ app }) => { app.emit('activate'); });
     const reopenedPage = await reopened;
-    await reopenedPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
+    reopenedPage.on('pageerror', (error) => browser.logs.rendererErrors.push(error.message));
+    await waitForPage(browser, reopenedPage, homeUrl, 'Dock session restore');
     assert.deepEqual(browser.logs.rendererErrors, []);
     await browser.close();
 
     // A new process should recover the real profile through the platform key provider.
     browser = await launchBrowser({ installedExecutable, userDataDir, logName: 'macos-preview-restart' });
-    await browser.uiPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
+    await waitForPage(browser, browser.uiPage, homeUrl, 'session restore after quitting');
     const library = await browser.uiPage.evaluate(() => window.browser.getLibrary());
     assert.equal(library.bookmarks.some((bookmark) => bookmark.url === homeUrl), true);
     assert.deepEqual(browser.logs.rendererErrors, []);
