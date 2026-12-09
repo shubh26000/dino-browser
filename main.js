@@ -58,6 +58,8 @@ const {
 } = require('./navigation');
 
 const UI_URL = pathToFileURL(path.join(__dirname, 'index.html')).href;
+const IS_MAC = process.platform === 'darwin';
+const SUPPORTS_APP_UPDATES = process.platform === 'win32' && app.isPackaged;
 const THEME_GALLERY_URL = pathToFileURL(path.join(__dirname, 'docs', 'design', 'theme-gallery.html')).href;
 const TOAST_WINDOW_WIDTH = 440;
 const TOAST_WINDOW_HEIGHT = 132;
@@ -163,7 +165,7 @@ let pipelineErrorCount = 0;
 let fullscreenChromeVisible = false;
 let findBarOpen = false;
 let updateStatus = {
-  state: 'idle',
+  state: SUPPORTS_APP_UPDATES ? 'idle' : 'unsupported',
   currentVersion: app.getVersion(),
   availableVersion: null,
   percent: 0,
@@ -183,7 +185,7 @@ function setUpdateStatus(state, details = {}) {
 }
 
 function configureAutoUpdater() {
-  if (!app.isPackaged) return;
+  if (!SUPPORTS_APP_UPDATES) return;
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -227,10 +229,7 @@ function configureAutoUpdater() {
 }
 
 async function checkForBrowserUpdates() {
-  if (!app.isPackaged) {
-    setUpdateStatus('unsupported');
-    return updateStatus;
-  }
+  if (!SUPPORTS_APP_UPDATES) return updateStatus;
   if (['checking', 'downloading', 'downloaded', 'installing'].includes(updateStatus.state)) return updateStatus;
 
   setUpdateStatus('checking', { error: null });
@@ -3437,7 +3436,7 @@ ipcMain.handle('browser:check-updates', (event) => {
 });
 ipcMain.handle('browser:install-update', (event) => {
   assertTrustedUiSender(event);
-  if (!app.isPackaged || updateStatus.state !== 'downloaded') {
+  if (!SUPPORTS_APP_UPDATES || updateStatus.state !== 'downloaded') {
     throw new Error('There is no downloaded update ready to install.');
   }
   restartBrowser();
@@ -4090,19 +4089,21 @@ function captureLastSession() {
     included.add(tab);
   }
   const sessionTabs = restorableTabs.filter((tab) => included.has(tab));
-  const pendingUpdate = app.isPackaged && updateStatus.state === 'downloaded';
+  const pendingUpdate = SUPPORTS_APP_UPDATES && updateStatus.state === 'downloaded';
   store.setLastSession(sessionTabs, Math.max(0, sessionTabs.findIndex((tab) => tab.id === activeTabId)),
     pendingUpdate ? app.getVersion() : undefined);
 }
 
-function createWindow() {
+function createWindow(launchUrl = null) {
+  findBarOpen = false;
+  fullscreenChromeVisible = false;
   browserWindow = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 720,
     minHeight: 480,
     icon: path.join(__dirname, 'assets', 'browser-icon.ico'),
-    frame: false,
+    frame: IS_MAC,
     autoHideMenuBar: true,
     backgroundColor: getWindowBackgroundColor(),
     webPreferences: {
@@ -4112,9 +4113,9 @@ function createWindow() {
       sandbox: true,
     },
   });
-  browserWindow.setMenuBarVisibility(false);
-  if (!SHOW_THEME_GALLERY) {
-    browserWindow.maximize();
+  if (!IS_MAC) {
+    browserWindow.setMenuBarVisibility(false);
+    if (!SHOW_THEME_GALLERY) browserWindow.maximize();
   }
 
   browserWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -4170,7 +4171,9 @@ function createWindow() {
     fullscreenChromeVisible = false;
     updateViewBounds();
     sendState();
-    sendError('Press F11 to exit full screen · Ctrl+L or move pointer to top to show bar.');
+    sendError(IS_MAC
+      ? 'Press Control+Command+F to exit full screen. Move the pointer to the top to show the toolbar.'
+      : 'Press F11 to exit full screen · Ctrl+L or move pointer to top to show bar.');
   });
   browserWindow.on('leave-full-screen', () => {
     fullscreenChromeVisible = false;
@@ -4187,6 +4190,7 @@ function createWindow() {
   });
   browserWindow.on('close', () => {
     captureLastSession();
+    if (IS_MAC && quitPhase === 'idle' && storeReady) scheduleLibrarySave();
   });
   browserWindow.on('closed', () => {
     clearTimeout(toastTimer);
@@ -4207,7 +4211,6 @@ function createWindow() {
   browserWindow.webContents.once('did-finish-load', () => {
     if (SHOW_THEME_GALLERY) return;
     sendLibrary();
-    const launchUrl = extractLaunchUrl(process.argv);
     const savedSession = store.state.lastSession;
     const afterUpdate = savedSession.resumeAfterUpdateFrom && savedSession.resumeAfterUpdateFrom !== app.getVersion();
     if (afterUpdate) {
@@ -4239,6 +4242,7 @@ function syncNetPredictionFlag(enabled) {
 }
 
 function migrateLegacyProfileIfNeeded() {
+  if (process.platform !== 'win32') return;
   const hasCustomProfile = process.argv.some((arg) => arg === '--user-data-dir' || arg.startsWith('--user-data-dir='));
   if (hasCustomProfile) return;
   const userDataPath = app.getPath('userData');
@@ -4308,8 +4312,12 @@ if (!hasSingleInstanceLock) {
       const tStore = Date.now();
       configureRequestProtection();
       const tProtect = Date.now();
-      Menu.setApplicationMenu(null);
-      createWindow();
+      Menu.setApplicationMenu(IS_MAC ? Menu.buildFromTemplate([
+        { role: 'appMenu' },
+        { role: 'editMenu' },
+        { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'togglefullscreen' }] },
+      ]) : null);
+      createWindow(extractLaunchUrl(process.argv));
       const tWin = Date.now();
       if (perfProbeState) {
         perfProbeState.ipcCounts.startupMs = {
@@ -4340,12 +4348,12 @@ nativeTheme.on('updated', () => {
   }
 });
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
+  if (IS_MAC && storeReady && quitPhase === 'idle' && (!browserWindow || browserWindow.isDestroyed())) {
     createWindow();
   }
 });
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  if (!IS_MAC) {
     app.quit();
   }
 });
@@ -4392,8 +4400,8 @@ app.on('before-quit', (event) => {
   void Promise.allSettled(flushTasks).then(async () => {
     const restart = restartOnQuit;
     restartOnQuit = false;
-    const installUpdate = restart && app.isPackaged && updateStatus.state === 'downloaded';
-    if (app.isPackaged && updateStatus.state === 'downloaded' && !await savingProfile) {
+    const installUpdate = restart && SUPPORTS_APP_UPDATES && updateStatus.state === 'downloaded';
+    if (SUPPORTS_APP_UPDATES && updateStatus.state === 'downloaded' && !await savingProfile) {
       if (installUpdate) {
         quitPhase = 'idle';
         setUpdateStatus('downloaded');

@@ -241,6 +241,8 @@ See [MANUAL_QA.md](MANUAL_QA.md) for the broader gap list and outstanding manual
 
 ## Project files
 
+- [macOS preview roadmap](docs/macos/ROADMAP.md)
+
 - [Privacy notes](PRIVACY.md)
 - [Manual QA checklist](MANUAL_QA.md)
 - [Gesture navigation architecture](docs/gestures/ARCHITECTURE.md) and [Touchpad manual QA](docs/gestures/MANUAL_QA.md)

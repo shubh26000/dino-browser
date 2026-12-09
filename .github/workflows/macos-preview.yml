@@ -1,0 +1,44 @@
+name: CI (macOS preview)
+
+on:
+  push:
+    branches: [main, 'feature/macos-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and run unit tests
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+          npm test
+
+      - name: Build Apple Silicon preview
+        run: npm run build:mac:preview -- --arm64
+
+      - name: Test the packaged preview
+        run: node test/e2e/macos-preview.js 'dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser'
+
+      - name: Archive the app bundle
+        run: ditto -c -k --keepParent 'dist/mac-preview/mac-arm64/Dino Browser.app' 'dist/mac-preview/Dino-Browser-macOS-arm64-preview.zip'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dino-Browser-macOS-arm64-preview
+          path: dist/mac-preview/Dino-Browser-macOS-arm64-preview.zip
+          if-no-files-found: error
+          retention-days: 7

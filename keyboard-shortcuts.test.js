@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
 
 function key(keyName, modifiers = {}) {
-  return resolveBrowserShortcut({ type: 'keyDown', key: keyName, ...modifiers });
+  return resolveBrowserShortcut({ type: 'keyDown', key: keyName, ...modifiers }, 'win32');
 }
 
 test('maps Windows tab, history, bookmark, and focus shortcuts', () => {
@@ -14,6 +14,18 @@ test('maps Windows tab, history, bookmark, and focus shortcuts', () => {
   assert.deepEqual(key('d', { control: true, shift: true }), { action: 'bookmarkAllTabs' });
   assert.deepEqual(key('F6'), { action: 'focusCycle', reverse: false });
   assert.deepEqual(key('d', { alt: true }), { action: 'focusAddress' });
+});
+
+test('maps Mac browser shortcuts and leaves app Hide and Quit to the native menu', () => {
+  const command = (key) => resolveBrowserShortcut({ type: 'keyDown', key, meta: true }, 'darwin');
+  assert.deepEqual(command('t'), { action: 'newTab' });
+  assert.deepEqual(command('['), { action: 'back' });
+  assert.deepEqual(command(']'), { action: 'forward' });
+  assert.deepEqual(command('y'), { action: 'history' });
+  assert.equal(command('h'), null);
+  assert.equal(command('q'), null);
+  assert.equal(resolveBrowserShortcut({ type: 'keyDown', key: 'f', meta: true, control: true }, 'darwin'), null);
+  assert.equal(resolveBrowserShortcut({ type: 'keyDown', key: 'ArrowLeft', alt: true }, 'darwin'), null);
 });
 
 test('maps page, privacy, zoom, and navigation shortcuts', () => {

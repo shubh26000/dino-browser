@@ -22,7 +22,7 @@ async function launchBrowser({
 
   const executablePath = installedExecutable || (packaged
     ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
-    : path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron.exe'));
+    : require('electron'));
   const args = packaged || installedExecutable
     ? [`--user-data-dir=${profileDir}`, '--enable-logging', '--trace-warnings', ...extraArgs]
     : ['.', `--user-data-dir=${profileDir}`, '--enable-logging', '--trace-warnings', ...extraArgs];

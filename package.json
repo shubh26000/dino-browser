@@ -9,6 +9,7 @@
     "theme-gallery": "electron . --theme-gallery",
     "check:theme-contrast": "node docs/design/check-theme-contrast.js",
     "build:win": "electron-builder --win nsis",
+    "build:mac:preview": "electron-builder --mac dir --config build/macos-preview.js --publish never",
     "lint": "eslint .",
     "test": "node --test *.test.js test/fuzz/*.test.js test/privacy/*.test.js test/gestures/*.test.js test/audio/*.test.js",
     "test:audio-offline": "node spikes/audio-feasibility.js --dsp-only --out=dist/audio-lab",

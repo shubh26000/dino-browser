@@ -399,7 +399,8 @@ body.high-contrast {
   white-space: nowrap;
 }
 
-.fullscreen .window-controls {
+.fullscreen .window-controls,
+.macos .window-controls {
   display: none;
 }
 

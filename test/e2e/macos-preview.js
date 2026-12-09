@@ -1,0 +1,76 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { launchBrowser } = require('./harness');
+const { startFixtureServers } = require('./fixture-server');
+
+async function run() {
+  assert.equal(process.platform, 'darwin');
+  assert.ok(process.argv[2], 'Pass the executable inside the packaged Dino Browser.app.');
+  const installedExecutable = path.resolve(process.argv[2]);
+  await fs.access(installedExecutable);
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-mac-preview-'));
+  const fixture = await startFixtureServers();
+  const homeUrl = `${fixture.httpUrl}/normal`;
+  const pageUrl = `${fixture.httpUrl}/page2`;
+  let browser;
+
+  try {
+    browser = await launchBrowser({ installedExecutable, userDataDir, logName: 'macos-preview' });
+    const { uiPage, electronApp } = browser;
+    assert.equal(await uiPage.evaluate(() => window.browser.platform), 'darwin');
+    assert.equal(await uiPage.locator('.window-controls').isVisible(), false);
+    assert.equal(await electronApp.evaluate(({ Menu }) => Menu.getApplicationMenu().items.length), 3);
+    assert.equal(await uiPage.evaluate(() => window.browser.checkForUpdates().then((status) => status.state)), 'unsupported');
+
+    await uiPage.evaluate(() => window.browser.updateSettings({ startupBehavior: 'continue' }));
+    await uiPage.evaluate((url) => window.browser.navigate(url), homeUrl);
+    await uiPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
+    await uiPage.evaluate(() => window.browser.toggleBookmark());
+    await uiPage.evaluate((url) => window.browser.navigate(url), pageUrl);
+    await uiPage.getByRole('button', { name: 'Page 2', exact: true }).waitFor();
+
+    await electronApp.evaluate(({ webContents }, url) => {
+      const page = webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL() === url);
+      if (!page) throw new Error('The Mac navigation fixture is unavailable.');
+      page.focus();
+      page.sendInputEvent({ type: 'keyDown', keyCode: '[', modifiers: ['meta'] });
+      page.sendInputEvent({ type: 'keyUp', keyCode: '[', modifiers: ['meta'] });
+    }, pageUrl);
+    await uiPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
+
+    // Closing the primary window should leave the Mac application running and allow Dock activation.
+    const closed = uiPage.waitForEvent('close', { timeout: 8000 });
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().endsWith('/index.html'));
+      win.close();
+    });
+    await closed;
+    const reopened = electronApp.waitForEvent('window', {
+      predicate: (page) => page.waitForURL('**/index.html', { timeout: 3500 }).then(() => true, () => false),
+      timeout: 8000,
+    });
+    await electronApp.evaluate(({ app }) => { app.emit('activate'); });
+    const reopenedPage = await reopened;
+    await reopenedPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
+    assert.deepEqual(browser.logs.rendererErrors, []);
+    await browser.close();
+
+    // A new process should recover the real profile through the platform key provider.
+    browser = await launchBrowser({ installedExecutable, userDataDir, logName: 'macos-preview-restart' });
+    await browser.uiPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
+    const library = await browser.uiPage.evaluate(() => window.browser.getLibrary());
+    assert.equal(library.bookmarks.some((bookmark) => bookmark.url === homeUrl), true);
+    assert.deepEqual(browser.logs.rendererErrors, []);
+    console.log('PASS Mac packaged navigation, Command shortcut, Dock activation, and encrypted profile restore');
+  } finally {
+    await browser?.close();
+    await fixture.close();
+    await fs.rm(userDataDir, { recursive: true, force: true });
+  }
+}
+
+run().catch((error) => { console.error(error); process.exitCode = 1; });

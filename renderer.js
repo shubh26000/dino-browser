@@ -1,4 +1,6 @@
 const browserChrome = document.querySelector('.browser-chrome');
+const isMac = window.browser.platform === 'darwin';
+if (isMac) document.body.classList.add('macos');
 const tabsElement = document.querySelector('#tabs');
 const addressInput = document.querySelector('#address');
 const secureMark = document.querySelector('.secure-mark');
@@ -166,7 +168,7 @@ function renderUpdateStatus(status) {
     installing: 'Installing the update and restarting Dino Browser…',
     'install-error': 'Could not start the update. Check for updates and try again.',
     'not-available': 'Dino Browser is up to date.',
-    unsupported: 'Updates are available in installed versions of Dino Browser.',
+    unsupported: isMac ? 'Automatic updates are unavailable in the Mac preview.' : 'Updates are available in installed versions of Dino Browser.',
     error: 'Could not check for updates. Check your connection and try again.',
   };
   updateStatusLine.textContent = labels[status.state] || labels.idle;
@@ -2495,7 +2497,9 @@ function openSiteDataDialog() {
   dialog.showModal();
 }
 
-  toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
+  if (!isMac) {
+    toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
+  }
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
   buttonSetting('Manage cookies and site data', 'Inspect stored cookies by site and clear individual domains.', 'Manage site data…', () => openSiteDataDialog());
   toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Clears local visit history automatically when Dino Browser closes.');
@@ -2616,7 +2620,8 @@ function openSiteDataDialog() {
   updateControls.append(updateStatusLine, checkUpdateButton, restartUpdateButton);
   addSetting(
     'Updates',
-    'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
+    isMac ? 'Mac preview builds are updated manually.'
+      : 'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
     updateControls,
   );
   window.browser.getUpdateStatus().then(renderUpdateStatus).catch(() => {});

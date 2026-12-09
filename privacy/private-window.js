@@ -87,7 +87,7 @@ function createPrivateWindowController(deps) {
     minWidth: 720,
     minHeight: 480,
     icon: iconPath,
-    frame: false,
+    frame: process.platform === 'darwin',
     autoHideMenuBar: true,
     backgroundColor: getWindowBackgroundColor(),
     webPreferences: {
@@ -97,8 +97,10 @@ function createPrivateWindowController(deps) {
       sandbox: true,
     },
   });
-  win.setMenuBarVisibility(false);
-  win.maximize();
+  if (process.platform !== 'darwin') {
+    win.setMenuBarVisibility(false);
+    win.maximize();
+  }
 
   function getTabState(tab) {
     const url = tab.kind === 'internal'

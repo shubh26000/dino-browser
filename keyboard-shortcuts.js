@@ -1,18 +1,25 @@
-function resolveBrowserShortcut(input) {
+function resolveBrowserShortcut(input, platform = process.platform) {
   if (!input || input.type !== 'keyDown') return null;
   const key = String(input.key || '').toLowerCase();
   const control = Boolean(input.control || input.meta);
   const shift = Boolean(input.shift);
   const alt = Boolean(input.alt);
 
+  if (platform === 'darwin' && input.meta) {
+    if (key === 'h') return null; // Keep the macOS Hide shortcuts with the application menu.
+    if (key === 'f' && input.control && !shift && !alt) return null; // Let the Window menu toggle full screen.
+    if (!shift && !alt && key === 'y') return { action: 'history' };
+    if (!shift && !alt && key === '[') return { action: 'back' };
+    if (!shift && !alt && key === ']') return { action: 'forward' };
+  }
   if (key === 'escape' && !control && !alt) return { action: 'stop' };
   if (key === 'f5') return { action: 'reload' };
   if (key === 'f6') return { action: 'focusCycle', reverse: shift };
   if (key === 'f11') return { action: 'fullscreen' };
   if (!control && alt && key === 'd') return { action: 'focusAddress' };
   if (key === 'f12' || (control && shift && key === 'i')) return { action: 'devTools' };
-  if (alt && ['arrowleft', 'left'].includes(key)) return { action: 'back' };
-  if (alt && ['arrowright', 'right'].includes(key)) return { action: 'forward' };
+  if (platform !== 'darwin' && alt && ['arrowleft', 'left'].includes(key)) return { action: 'back' };
+  if (platform !== 'darwin' && alt && ['arrowright', 'right'].includes(key)) return { action: 'forward' };
   if (alt && key === 'home') return { action: 'home' };
   if (!control || alt) return null;
 

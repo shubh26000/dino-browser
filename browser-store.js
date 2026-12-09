@@ -387,7 +387,7 @@ class BrowserStore {
   }
 
   async load() {
-    await this.ensureEncryptionAvailable('Windows account encryption is unavailable; browser data was not opened.');
+    await this.ensureEncryptionAvailable('Browser data could not be opened because device encryption is unavailable.');
 
     let encryptedText;
     try {
@@ -412,7 +412,7 @@ class BrowserStore {
         plaintext = this.encryption.decryptString(encrypted);
       }
     } catch (error) {
-      throw new Error('Browser data could not be decrypted for this Windows account.', { cause: error });
+      throw new Error('Browser data could not be decrypted for this account.', { cause: error });
     }
 
     this.state = parseState(plaintext);
@@ -998,7 +998,7 @@ class BrowserStore {
   }
 
   async save() {
-    await this.ensureEncryptionAvailable('Windows account encryption is unavailable; browser data was not saved.');
+    await this.ensureEncryptionAvailable('Browser data could not be saved because device encryption is unavailable.');
 
     const snapshot = this.snapshot();
     const tempPath = `${this.filePath}.${randomUUID()}.tmp`;
