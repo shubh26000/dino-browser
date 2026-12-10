@@ -1,7 +1,11 @@
 package com.shubh26000.dinobrowser.android
 
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -10,12 +14,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.shubh26000.dinobrowser.data.LibraryState
+import com.shubh26000.dinobrowser.data.PanelTile
 import java.net.InetAddress
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,12 +55,14 @@ class BrowserNavigationTest {
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithText("1 tab").assertIsDisplayed()
-            open(base + "/first")
+            compose.onNodeWithContentDescription("1 tab").assertIsDisplayed()
+            open(base + "/first?utm_source=compose")
             awaitPage(firstPage)
-            compose.onNodeWithContentDescription("Bookmark page").performClick()
+            panelAction("Bookmark page")
             compose.waitUntil(10_000) {
-                compose.onAllNodesWithContentDescription("Remove bookmark").fetchSemanticsNodes().isNotEmpty()
+                compose.activity.library.state.value.let { value ->
+                    (value as? LibraryState.Ready)?.data?.bookmarks?.any { it.title == firstPage } == true
+                }
             }
             open(base + "/second")
             awaitPage(secondPage)
@@ -60,12 +70,53 @@ class BrowserNavigationTest {
             awaitPage(firstPage)
             compose.onNodeWithContentDescription("Forward").performClick()
             awaitPage(secondPage)
-            compose.onNodeWithContentDescription("Browser menu").performClick()
-            compose.onNodeWithText("Bookmarks").performClick()
+            panelAction("Bookmarks")
             compose.onNodeWithText(firstPage).assertIsDisplayed().performClick()
             awaitPage(firstPage)
-            compose.onNodeWithContentDescription("Remove bookmark").performClick()
+            panelAction("Remove bookmark")
         }
+    }
+
+    @Test
+    fun commandSearchFindsSettingsByAliasAndDeepLinksToTheControl() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        val library = compose.activity.library
+        val original = (library.state.value as LibraryState.Ready).data.preferences
+        try {
+            runBlocking { library.changePreferences { it.copy(keepSiteData = false, tiles = listOf(PanelTile.SiteData)) } }
+            panelAction("Keep site data between sessions", "sign out")
+            compose.onNodeWithText("Keep site data between sessions").assertIsDisplayed().performClick()
+            compose.waitUntil(10_000) { (library.state.value as LibraryState.Ready).data.preferences.keepSiteData }
+            compose.onNodeWithContentDescription("Return to browser").performClick()
+            compose.onNodeWithContentDescription("Browser menu").performClick()
+            compose.onNodeWithText("Keep site data between sessions").assertIsDisplayed().performClick()
+            compose.waitUntil(10_000) { !(library.state.value as LibraryState.Ready).data.preferences.keepSiteData }
+        } finally {
+            runBlocking { library.changePreferences { it.copy(keepSiteData = original.keepSiteData, tiles = original.tiles) } }
+        }
+    }
+
+    private fun panelAction(label: String, search: String = label) {
+        val viewport = pageViewport()
+        compose.onNodeWithContentDescription("Browser menu").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement(search)
+        if (viewport != null) assertEquals(viewport, pageViewport())
+        compose.onNode(hasText(label) and !hasSetTextAction()).performClick()
+    }
+
+    private fun pageViewport(): Pair<Int, Int>? = compose.runOnIdle {
+        findWebView(compose.activity.window.decorView)?.let { it.width to it.height }
+    }
+
+    private fun findWebView(view: View): WebView? {
+        if (view is WebView) return view
+        if (view !is ViewGroup) return null
+        for (i in 0 until view.childCount) {
+            findWebView(view.getChildAt(i))?.let { return it }
+        }
+        return null
     }
 
     private fun open(url: String) {

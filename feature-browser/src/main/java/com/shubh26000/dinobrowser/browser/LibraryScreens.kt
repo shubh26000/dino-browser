@@ -2,7 +2,6 @@ package com.shubh26000.dinobrowser.browser
 
 import android.app.DownloadManager
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,12 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,16 +22,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.webkit.WebViewCompat
 import com.shubh26000.dinobrowser.data.Bookmark
 import com.shubh26000.dinobrowser.data.BrowserData
-import com.shubh26000.dinobrowser.data.BrowserTheme
-import com.shubh26000.dinobrowser.data.Preferences
-import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.Visit
-import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
-import com.shubh26000.dinobrowser.ui.DinoPalettes
 import com.shubh26000.dinobrowser.ui.Glyph
 import java.time.Instant
 import java.time.ZoneId
@@ -51,9 +46,9 @@ internal fun LibraryScreen(
     deleteVisit: (Visit) -> Unit,
     deleteRange: (Long, Long) -> Unit,
     downloadAction: (Int, Long) -> Unit,
-    change: ((Preferences) -> Preferences) -> Unit,
     modifier: Modifier
 ) {
+    val context = LocalContext.current
     var query by remember(page) { mutableStateOf("") }
     var clearHistory by remember(page) { mutableStateOf(false) }
     val filteredBookmarks = data.bookmarks.filter { matches(query, it.title, it.url, it.folder) }.groupBy(Bookmark::folder)
@@ -112,63 +107,18 @@ internal fun LibraryScreen(
                         )
                     }
                 }
-                BrowserPage.Settings -> {
-                    if (matches(query, "Search engine", "Google", "Bing", "DuckDuckGo")) {
-                        item { Section("Search engine") }
-                        items(SearchEngine.entries) { engine ->
-                            val selected = engine == data.preferences.engine
-                            ListItem(
-                                headlineContent = { Text(engine.label) },
-                                trailingContent = { if (selected) Text("Selected") },
-                                modifier = Modifier.clickable { change { it.copy(engine = engine) } }
-                            )
-                        }
-                    }
-                    if (matches(query, "Appearance", "Theme", "Dino Night", "Light", "Dark", "Ember", "Green", "Contrast")) {
-                        item { Section("Appearance") }
-                        items(BrowserTheme.entries.chunked(3)) { row ->
-                            Row(Modifier.padding(horizontal = DinoMetrics.gutter), horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
-                                row.forEach { theme ->
-                                    val palette = DinoPalettes.resolve(theme)
-                                    FilterChip(
-                                        selected = data.preferences.theme == theme,
-                                        onClick = { change { it.copy(theme = theme) } },
-                                        label = { Text(theme.title) },
-                                        leadingIcon = { DinoGlyph(Glyph.Globe, androidx.compose.ui.graphics.Color(palette.accent)) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (matches(query, "Move address bar to bottom")) {
-                        item {
-                            SettingSwitch("Move address bar to bottom", data.preferences.bottomAddressBar) { next ->
-                                change { it.copy(bottomAddressBar = next) }
-                            }
-                        }
-                    }
-                    if (matches(query, "Continue where you left off", "Tabs")) {
-                        item {
-                            Section("Tabs")
-                            SettingSwitch("Continue where you left off", data.preferences.restoreTabs) { next ->
-                                change { it.copy(restoreTabs = next) }
-                            }
-                        }
-                    }
-                    if (matches(query, "Site data", "Keep site data between sessions")) {
-                        item {
-                            Section("Site data")
-                            SettingSwitch("Keep site data between sessions", data.preferences.keepSiteData) { next ->
-                                change { it.copy(keepSiteData = next) }
-                            }
-                        }
-                    }
-                }
                 BrowserPage.About -> if (matches(query, "Dino", "Android", "WebView")) {
                     item {
                         ListItem(
                             headlineContent = { Text("Dino Browser for Android") },
-                            supportingContent = { Text("Version 0.2.0 · Android System WebView") }
+                            supportingContent = {
+                                val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+                                val web = remember { WebViewCompat.getCurrentWebViewPackage(context)?.versionName.orEmpty() }
+                                Column {
+                                    Text(stringResource(R.string.panel_version, version, android.os.Build.VERSION.RELEASE))
+                                    Text(stringResource(R.string.panel_webview_version, web))
+                                }
+                            }
                         )
                     }
                 }
@@ -206,15 +156,6 @@ private fun Section(label: String) {
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(horizontal = DinoMetrics.gutter, vertical = DinoMetrics.compact)
-    )
-}
-
-@Composable
-private fun SettingSwitch(title: String, checked: Boolean, change: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = change) },
-        modifier = Modifier.clickable { change(!checked) }
     )
 }
 

@@ -33,13 +33,13 @@ internal data class Download(val id: Long, val title: String, val status: Int, v
 internal class PageActions(private val context: Context) {
     private val downloads = context.getSystemService(DownloadManager::class.java)
 
-    fun startDownload(url: String, disposition: String?, mime: String?) {
+    fun startDownload(url: String, disposition: String?, mime: String?, notifyComplete: Boolean = true) {
         require(isWebAddress(url)) { "Only web-address downloads are supported by this build." }
         val title = URLUtil.guessFileName(url, disposition, mime).replace(Regex("[/\\\\\\p{Cntrl}]"), "_").take(110)
         val name = System.currentTimeMillis().toString() + "-" + title
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle(title)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setNotificationVisibility(if (notifyComplete) DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED else DownloadManager.Request.VISIBILITY_VISIBLE)
         if (Build.VERSION.SDK_INT >= 29) {
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
         } else {

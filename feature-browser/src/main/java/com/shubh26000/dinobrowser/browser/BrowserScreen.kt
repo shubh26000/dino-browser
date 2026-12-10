@@ -1,14 +1,24 @@
 package com.shubh26000.dinobrowser.browser
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.app.role.RoleManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +29,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,6 +38,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -39,9 +55,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -56,12 +70,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -69,8 +85,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -78,9 +96,10 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -96,6 +115,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.shubh26000.dinobrowser.data.BrowserData
 import com.shubh26000.dinobrowser.data.BrowserRepository
+import com.shubh26000.dinobrowser.data.MotionMode
+import com.shubh26000.dinobrowser.data.PanelTile
+import com.shubh26000.dinobrowser.data.Preferences
+import com.shubh26000.dinobrowser.data.SitePreferences
+import com.shubh26000.dinobrowser.data.ToolbarSlot
+import com.shubh26000.dinobrowser.data.withSite
 import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
@@ -147,10 +172,18 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
     val latestData by rememberUpdatedState(data)
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
-    var page by remember { mutableStateOf(BrowserPage.Browser) }
+    var page by rememberSaveable { mutableStateOf(BrowserPage.Browser) }
     var editing by remember { mutableStateOf(false) }
     var address by remember { mutableStateOf(TextFieldValue("")) }
-    var menu by remember { mutableStateOf(false) }
+    var overlay by rememberSaveable { mutableStateOf<BrowserOverlay?>(null) }
+    var detent by rememberSaveable { mutableStateOf(Detent.Half) }
+    var targetSetting by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmCloseOthers by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var pendingDownload by remember { mutableStateOf<Triple<String, String?, String?>?>(null) }
+    val menuFocus = remember { FocusRequester() }
+    var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var restoreMenuFocus by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf<String?>(null) }
     var zoom by remember { mutableStateOf(false) }
     var folder by remember { mutableStateOf<String?>(null) }
@@ -172,17 +205,25 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
             }
         }
     }
+    fun updatePreferences(change: (Preferences) -> Preferences) = launchAction { library.changePreferences(change) }
+    fun beginDownload(url: String, disposition: String?, mime: String?) {
+        launchAction {
+            actions.startDownload(url, disposition, mime, latestData.preferences.showDownloadNotifications)
+            notice("Download started")
+        }
+    }
 
     val tabs = remember {
         WebTabs(
             context,
-            data.session.takeIf { data.preferences.restoreTabs },
+            data.session,
             { latestData.preferences },
             onVisit = { url, title -> launchAction { library.addVisit(url, title) } },
             onDownload = { _, url, disposition, mime ->
-                launchAction {
-                    actions.startDownload(url, disposition, mime)
-                    notice("Download started")
+                if (latestData.preferences.askDownloads) {
+                    pendingDownload = Triple(url, disposition, mime)
+                } else {
+                    beginDownload(url, disposition, mime)
                 }
             },
             onPopupBlocked = { notice("Dino blocked an unrequested popup") }
@@ -191,12 +232,16 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
     val tab = tabs.active
     val pageUrl = tab.url.takeUnless { tab.atHome }
     val bookmark = pageUrl?.let { url -> data.bookmarks.any { it.url == url } } == true
-    val downloads by produceState(emptyList<Download>(), page) {
-        if (page == BrowserPage.Downloads) {
-            while (true) {
-                value = runCatching { actions.downloads() }.getOrDefault(emptyList())
-                delay(900)
+    val downloads by produceState(emptyList<Download>()) {
+        while (true) {
+            value = try {
+                actions.downloads()
+            } catch (canceled: CancellationException) {
+                throw canceled
+            } catch (_: Exception) {
+                emptyList()
             }
+            delay(1500)
         }
     }
     val archivePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("multipart/related")) { uri ->
@@ -220,6 +265,19 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
         page = BrowserPage.Browser
         tabs.open(url)
     }
+    fun settings(path: String? = null) {
+        doneEditing()
+        overlay = null
+        targetSetting = path
+        page = BrowserPage.Settings
+    }
+    fun openPanel() {
+        if (!editing) overlay = BrowserOverlay.Panel
+    }
+    fun closePanel() {
+        overlay = null
+        restoreMenuFocus = page == BrowserPage.Browser && !editing
+    }
     fun edit() {
         page = BrowserPage.Browser
         val url = pageUrl.orEmpty()
@@ -233,6 +291,7 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
                 doneEditing()
                 page = target.page
             }
+            is Destination.SettingLink -> settings(target.path)
             Destination.Home -> {
                 doneEditing()
                 page = BrowserPage.Browser
@@ -292,7 +351,7 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
         showHistoryOffsets = indices.take(30).map { index ->
             val entry = list.getItemAtIndex(index)
             (index - current) to (entry.title ?: entry.url)
-        }.takeIf { it.isNotEmpty() }
+        }
     }
 
     BackHandler(
@@ -316,17 +375,24 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
     }
     LaunchedEffect(externalUrl) {
         externalUrl?.let {
-            open(it)
+            if (latestData.preferences.externalNewTab && !tabs.active.atHome) {
+                if (tabs.newTab(it) != null) page = BrowserPage.Browser else open(it)
+            } else {
+                open(it)
+            }
             consumeExternal()
+        }
+    }
+    LaunchedEffect(data.preferences) { tabs.refreshPreferences(data.preferences) }
+    LaunchedEffect(restoreMenuFocus) {
+        if (restoreMenuFocus) {
+            runCatching { menuFocus.requestFocus() }
+            restoreMenuFocus = false
         }
     }
     LaunchedEffect(tabs, data.preferences.restoreTabs) {
         try {
-            if (data.preferences.restoreTabs) {
-                snapshotFlow(tabs::session).collect { session -> library.saveSession(session) }
-            } else {
-                library.saveSession(null)
-            }
+            snapshotFlow(tabs::session).collect { session -> library.saveSession(session) }
         } catch (canceled: CancellationException) {
             throw canceled
         } catch (_: Exception) {
@@ -347,7 +413,18 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
         return
     }
     val palette = LocalDinoPalette.current
-    val suggestions = if (editing && address.text.isNotBlank()) {
+    val uiConfiguration = LocalConfiguration.current
+    val inlineToolbar = uiConfiguration.screenWidthDp >= 600 || uiConfiguration.screenWidthDp > uiConfiguration.screenHeightDp
+    val chromeVisible = !data.preferences.hideToolbars || !tab.chromeHidden || tab.atHome || editing || overlay != null
+    val showChrome = if (data.preferences.motion == MotionMode.System) expandVertically() else EnterTransition.None
+    val hideChrome = if (data.preferences.motion == MotionMode.System) shrinkVertically() else ExitTransition.None
+    val themeTarget = tab.siteColor?.takeIf { data.preferences.matchSiteColors && pageUrl != null }
+    val chrome by animateColorAsState(
+        themeTarget?.let { lerp(Color(palette.surface), Color(it), .15f) } ?: Color(palette.surface),
+        tween(if (data.preferences.motion == MotionMode.System) DinoMetrics.CHROME_MILLIS else 0),
+        label = "site chrome"
+    )
+    val suggestions = if (data.preferences.suggestions && editing && address.text.isNotBlank()) {
         val query = address.text.trim()
         (
             tabs.tabs.mapNotNull { other ->
@@ -364,7 +441,7 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
     val toolbar: @Composable () -> Unit = {
         AddressBar(
             pageUrl, tab.title, tab.progress, editing, address, { address = it }, focus, ::edit,
-            { submit(address.text) }, ::doneEditing, tabs::reload
+            { submit(address.text) }, ::doneEditing, tabs::reload, data.preferences.fullAddress
         )
         if (editing) {
             Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
@@ -390,10 +467,213 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
         }
     }
 
+    val preferences = data.preferences
+    val rememberMenu = { overlay = BrowserOverlay.Panel }
+    val host = siteHost(pageUrl)
+    val site = preferences.sites[host] ?: SitePreferences()
+    val policy = ShieldPolicy.resolve(preferences, site)
+    val hasSite = host != null
+    val canUsePage = pageUrl != null && tab.web != null
+    val activeDownload = downloads.any { item ->
+        item.status == DownloadManager.STATUS_RUNNING || item.status == DownloadManager.STATUS_PENDING
+    }
+    val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+    var alreadyDefault by remember { mutableStateOf(Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_BROWSER) == true) }
+    val roleRequest = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Build.VERSION.SDK_INT >= 29) alreadyDefault = roleManager?.isRoleHeld(RoleManager.ROLE_BROWSER) == true
+    }
+    val useDefault: (() -> Unit)? = if (Build.VERSION.SDK_INT >= 29 &&
+        roleManager?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true &&
+        !alreadyDefault
+    ) {
+        { roleRequest.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)) }
+    } else {
+        null
+    }
+    fun changeSite(editSite: (SitePreferences) -> SitePreferences) {
+        host?.let { current -> updatePreferences { it.withSite(current, editSite) } }
+    }
+    fun closeThen(action: () -> Unit) = {
+        overlay = null
+        action()
+    }
+    fun navigatePage(target: BrowserPage) {
+        overlay = null
+        page = target
+    }
+    fun requestDesktop() {
+        if (hasSite) {
+            changeSite { it.copy(desktop = !tab.desktop) }
+        }
+    }
+    fun changeZoom(next: Int) {
+        if (hasSite) {
+            val value = next.coerceIn(50, 300)
+            tabs.zoom(value)
+            changeSite { it.copy(zoom = value.takeUnless { it == preferences.defaultZoom }) }
+        }
+    }
+    fun pageShare() {
+        pageUrl?.let { launchAction { actions.share(it) } }
+    }
+    fun pagePrint() {
+        tab.web?.let { web -> launchAction { actions.print(web, tab.title) } }
+    }
+    fun pageSource() {
+        pageUrl?.let { url -> launchAction { source = actions.source(url, tab.web?.settings?.userAgentString) } }
+    }
+    fun pageArchive() {
+        if (canUsePage) {
+            archiveTab = tab.id
+            archivePicker.launch("Dino-page.mht")
+        }
+    }
+    fun pageShortcut() {
+        if (activity != null && pageUrl != null) launchAction { actions.pinShortcut(activity, pageUrl, tab.title) }
+    }
+    fun settingCommand(command: SettingCommand) {
+        when (command) {
+            SettingCommand.Toolbar -> overlay = BrowserOverlay.Toolbar
+            SettingCommand.Tiles -> overlay = BrowserOverlay.Tiles
+            SettingCommand.Downloads -> navigatePage(BrowserPage.Downloads)
+            SettingCommand.History -> navigatePage(BrowserPage.History)
+            SettingCommand.About -> navigatePage(BrowserPage.About)
+            SettingCommand.Reset -> confirmReset = true
+            SettingCommand.Session, SettingCommand.Filters, SettingCommand.Permissions -> Unit
+        }
+    }
+
+    val groups = listOf(
+        ActionGroup(
+            R.string.panel_navigate,
+            listOf(
+                ControlAction(R.string.panel_newtab, Glyph.Add, closeThen(::newTab), shortcut = "Ctrl+T"),
+                ControlAction(R.string.panel_recent, Glyph.Tabs, { navigatePage(BrowserPage.Tabs) }),
+                ControlAction(R.string.panel_reopen, Glyph.Reload, closeThen { if (!tabs.undoClose()) notice(context.getString(R.string.panel_no_reopen)) }, tabs.canReopen),
+                ControlAction(R.string.panel_desktop_site, Glyph.Globe, ::requestDesktop, hasSite)
+            )
+        ),
+        ActionGroup(
+            R.string.panel_library,
+            listOf(
+                ControlAction(R.string.panel_bookmarks, Glyph.Bookmark, { navigatePage(BrowserPage.Bookmarks) }),
+                ControlAction(R.string.panel_history, Glyph.Back, { navigatePage(BrowserPage.History) }, shortcut = "Ctrl+H"),
+                ControlAction(R.string.panel_downloads, Glyph.Download, { navigatePage(BrowserPage.Downloads) }, shortcut = "Ctrl+J")
+            )
+        )
+    ) + (
+        if (hasSite) {
+            listOf(
+                ActionGroup(
+                    R.string.panel_this_page,
+                    listOf(
+                        ControlAction(R.string.panel_share, Glyph.Share, closeThen(::pageShare)),
+                        ControlAction(R.string.panel_find, Glyph.Search, closeThen { findQuery = "" }, shortcut = "Ctrl+F"),
+                        ControlAction(R.string.panel_print, Glyph.Download, closeThen(::pagePrint), canUsePage),
+                        ControlAction(R.string.panel_save, Glyph.Download, closeThen(::pageArchive), canUsePage),
+                        ControlAction(R.string.panel_source, Glyph.Globe, closeThen(::pageSource)),
+                        ControlAction(R.string.panel_home_shortcut, Glyph.Home, closeThen(::pageShortcut), activity != null),
+                        ControlAction(R.string.panel_info, Glyph.Shield, { overlay = BrowserOverlay.Shields }),
+                        ControlAction(if (bookmark) R.string.panel_remove_bookmark else R.string.panel_add_bookmark, Glyph.Bookmark, closeThen(::setBookmark), shortcut = "Ctrl+D"),
+                        ControlAction(R.string.panel_bookmark_folder, Glyph.Bookmark, closeThen { folder = "" }, !bookmark)
+                    )
+                )
+            )
+        } else {
+            emptyList()
+        }
+        ) + ActionGroup(
+        R.string.panel_browser,
+        listOf(
+            ControlAction(R.string.panel_settings, Glyph.Menu, { settings() }),
+            ControlAction(R.string.panel_gestures, Glyph.Forward, { settings("gestures/swipe-panel") }),
+            ControlAction(R.string.panel_shields_settings, Glyph.Shield, { settings("shields/enabled") }),
+            ControlAction(R.string.panel_about, Glyph.Globe, { navigatePage(BrowserPage.About) }),
+            ControlAction(R.string.panel_exit, Glyph.Close, closeThen(::exitBrowser))
+        )
+    )
+
+    val toolbarActions = mapOf(
+        ToolbarSlot.Back to ControlAction(R.string.panel_back, Glyph.Back, { tabs.back() }, !tab.atHome, detail = { historyOffsets(true) }),
+        ToolbarSlot.Forward to ControlAction(
+            R.string.panel_forward,
+            Glyph.Forward,
+            tabs::forward,
+            if (tab.atHome) tab.url != null else tab.canGoForward,
+            detail = { historyOffsets(false) }
+        ),
+        ToolbarSlot.Reload to ControlAction(
+            if (tab.progress < 100) R.string.panel_stop else R.string.panel_reload,
+            if (tab.progress < 100) Glyph.Stop else Glyph.Reload,
+            tabs::reload,
+            hasSite
+        ),
+        ToolbarSlot.NewTab to ControlAction(R.string.panel_newtab, Glyph.Add, ::newTab, detail = { overlay = BrowserOverlay.NewTab }),
+        ToolbarSlot.Home to ControlAction(R.string.panel_start, Glyph.Home, tabs::home, detail = { overlay = BrowserOverlay.Toolbar }),
+        ToolbarSlot.Bookmark to ControlAction(if (bookmark) R.string.panel_remove_bookmark else R.string.panel_add_bookmark, Glyph.Bookmark, ::setBookmark, hasSite),
+        ToolbarSlot.Share to ControlAction(R.string.panel_share, Glyph.Share, ::pageShare, hasSite),
+        ToolbarSlot.Shields to ControlAction(R.string.panel_shields, Glyph.Shield, { overlay = BrowserOverlay.Shields }, hasSite),
+        ToolbarSlot.Sound to ControlAction(R.string.panel_sound, Glyph.Speaker, { overlay = BrowserOverlay.Sound }, hasSite && tabs.canMute),
+        ToolbarSlot.Downloads to ControlAction(R.string.panel_downloads, Glyph.Download, { navigatePage(BrowserPage.Downloads) }),
+        ToolbarSlot.Tabs to ControlAction(R.string.panel_tabs, Glyph.Tabs, { navigatePage(BrowserPage.Tabs) }, detail = { overlay = BrowserOverlay.Tabs }),
+        ToolbarSlot.Menu to ControlAction(R.string.browser_menu, Glyph.Menu, rememberMenu, detail = { settings() })
+    )
+    val controls: @Composable (Modifier) -> Unit = { modifier ->
+        ControlToolbar(
+            preferences, tabs.tabs.size, activeDownload, toolbarActions, menuFocus, { menuAnchor = it }, ::openPanel, tabs::adjacent,
+            { overlay = BrowserOverlay.Toolbar }, modifier
+        )
+    }
+
+    fun flag(value: Boolean) = context.getString(if (value) R.string.panel_on else R.string.panel_off)
+    val tileControls = preferences.tiles.map { tile ->
+        fun tile(icon: Glyph, enabled: Boolean = true, state: String? = null, detail: (() -> Unit)? = null, action: () -> Unit) = TileControl(tile, ControlAction(tile.title(), icon, action, enabled, detail = detail), state)
+        when (tile) {
+            PanelTile.Sound -> tile(Glyph.Speaker, hasSite && tabs.canMute, flag(!tab.muted)) {
+                overlay = BrowserOverlay.Sound
+            }.copy(reason = if (tabs.canMute) R.string.panel_unavailable else R.string.panel_sound_unsupported)
+            PanelTile.Shields -> tile(Glyph.Shield, hasSite, flag(policy.enabled), { overlay = BrowserOverlay.Shields }) {
+                changeSite { it.copy(shields = !policy.enabled) }
+            }
+            PanelTile.Https -> tile(Glyph.Shield, hasSite && policy.enabled, flag(policy.https), { settings("shields/https-first") }) {
+                changeSite { it.copy(https = !policy.https) }
+            }
+            PanelTile.Desktop -> tile(
+                Glyph.Globe,
+                hasSite,
+                context.getString(if (tab.desktop) R.string.panel_desktop else R.string.panel_mobile),
+                { settings("site-settings/desktop-default") },
+                ::requestDesktop
+            )
+            PanelTile.Mute -> tile(Glyph.Speaker, hasSite && tabs.canMute, flag(tab.muted), { overlay = BrowserOverlay.Sound }) {
+                changeSite { it.copy(muted = !tab.muted) }
+            }.copy(reason = if (tabs.canMute) R.string.panel_unavailable else R.string.panel_sound_unsupported)
+            PanelTile.Find -> tile(Glyph.Search, hasSite, action = closeThen { findQuery = "" })
+            PanelTile.Bookmark -> tile(Glyph.Bookmark, hasSite, flag(bookmark), { navigatePage(BrowserPage.Bookmarks) }, ::setBookmark)
+            PanelTile.Zoom -> tile(Glyph.Search, hasSite, tab.textZoom.toString() + "%", action = closeThen { zoom = true })
+            PanelTile.Save -> tile(Glyph.Download, canUsePage, action = closeThen(::pageArchive))
+            PanelTile.Print -> tile(Glyph.Download, canUsePage, action = closeThen(::pagePrint))
+            PanelTile.SiteData -> tile(Glyph.Globe, state = flag(preferences.keepSiteData), detail = { settings("shields/keep-site-data") }) {
+                updatePreferences { it.copy(keepSiteData = !it.keepSiteData) }
+            }
+            PanelTile.Share -> tile(Glyph.Share, hasSite, action = closeThen(::pageShare))
+            PanelTile.HomeShortcut -> tile(Glyph.Home, hasSite && activity != null, action = closeThen(::pageShortcut))
+            PanelTile.Tracking -> tile(Glyph.Shield, hasSite && policy.enabled, flag(policy.tracking), { settings("shields/tracking-parameters") }) {
+                changeSite { it.copy(trackingParameters = !policy.tracking) }
+            }
+            PanelTile.History -> tile(Glyph.Back, action = { navigatePage(BrowserPage.History) })
+            PanelTile.Theme -> tile(Glyph.Globe, state = flag(preferences.matchSiteColors), detail = { settings("appearance/site-colors") }) {
+                updatePreferences { it.copy(matchSiteColors = !it.matchSiteColors) }
+            }
+        }
+    }
+
     Scaffold(
-        modifier = Modifier.fillMaxSize().background(Color(palette.surface)).safeDrawingPadding().imePadding()
+        modifier = Modifier.fillMaxSize().background(if (preferences.tintSystemBars) chrome else Color(palette.background))
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+            .then(if (overlay == null) Modifier.imePadding() else Modifier)
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown || !preferences.keyboardShortcuts) return@onPreviewKeyEvent false
                 when {
                     event.key == Key.Escape -> dismissBack()
                     event.isAltPressed && event.key == Key.DirectionLeft -> tabs.back()
@@ -444,92 +724,26 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
                     Text(page.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     if (page == BrowserPage.Tabs) DinoIconButton(Glyph.Add, "New tab", onClick = ::newTab)
                 }
-            } else if (!data.preferences.bottomAddressBar) {
-                Surface { Column { toolbar() } }
+            } else if (inlineToolbar) {
+                AnimatedVisibility(chromeVisible, enter = showChrome, exit = hideChrome) {
+                    Surface(color = chrome) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { toolbar() }
+                            if (!editing) controls(Modifier.width(248.dp))
+                        }
+                    }
+                }
+            } else if (!preferences.bottomAddressBar) {
+                AnimatedVisibility(chromeVisible, enter = showChrome, exit = hideChrome) { Surface(color = chrome) { Column { toolbar() } } }
             }
         },
         bottomBar = {
-            if (page == BrowserPage.Browser) {
-                Surface(color = Color(palette.surface)) {
-                    Column {
-                        if (data.preferences.bottomAddressBar) toolbar()
-                        if (!editing) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.compact),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                HistoryControl(Glyph.Back, "Back", !tab.atHome, { tabs.back() }, { historyOffsets(true) })
-                                HistoryControl(
-                                    Glyph.Forward,
-                                    "Forward",
-                                    if (tab.atHome) tab.url != null else tab.canGoForward,
-                                    tabs::forward,
-                                    { historyOffsets(false) }
-                                )
-                                DinoIconButton(
-                                    if (tab.atHome) Glyph.Add else Glyph.Bookmark,
-                                    if (tab.atHome) {
-                                        "New tab"
-                                    } else if (bookmark) {
-                                        "Remove bookmark"
-                                    } else {
-                                        "Bookmark page"
-                                    }
-                                ) {
-                                    if (tab.atHome) newTab() else setBookmark()
-                                }
-                                TextButton(onClick = { page = BrowserPage.Tabs }) {
-                                    Text(pluralStringResource(R.plurals.open_tab_count, tabs.tabs.size, tabs.tabs.size))
-                                }
-                                Box {
-                                    DinoIconButton(Glyph.Menu, "Browser menu") { menu = true }
-                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        @Composable fun item(label: String, enabled: Boolean = true, action: () -> Unit) {
-                                            DropdownMenuItem(
-                                                text = { Text(label) },
-                                                enabled = enabled,
-                                                onClick = {
-                                                    menu = false
-                                                    action()
-                                                }
-                                            )
-                                        }
-                                        item("New tab", action = ::newTab)
-                                        item("Start page") { tabs.home() }
-                                        item("Bookmarks") { page = BrowserPage.Bookmarks }
-                                        item("History") { page = BrowserPage.History }
-                                        item("Downloads") { page = BrowserPage.Downloads }
-                                        if (pageUrl != null) {
-                                            HorizontalDivider()
-                                            item("Bookmark in folder", !bookmark) { folder = "" }
-                                            item("Find in page") { findQuery = "" }
-                                            item("Text size") { zoom = true }
-                                            item("Print or save as PDF", tab.web != null) {
-                                                tab.web?.let { view -> launchAction { actions.print(view, tab.title) } }
-                                            }
-                                            item("Save page", tab.web != null) {
-                                                archiveTab = tab.id
-                                                archivePicker.launch("Dino-page.mht")
-                                            }
-                                            item("View source") {
-                                                launchAction { source = actions.source(pageUrl, tab.web?.settings?.userAgentString) }
-                                            }
-                                            item(if (tab.desktop) "Request mobile site" else "Request desktop site") {
-                                                tabs.desktopMode(!tab.desktop)
-                                            }
-                                            item("Share page") { launchAction { actions.share(pageUrl) } }
-                                            item("Add to Home screen", activity != null) {
-                                                activity?.let { launchAction { actions.pinShortcut(it, pageUrl, tab.title) } }
-                                            }
-                                        }
-                                        HorizontalDivider()
-                                        item("Settings") { page = BrowserPage.Settings }
-                                        item("About Dino") { page = BrowserPage.About }
-                                        item("Exit", action = ::exitBrowser)
-                                    }
-                                }
-                            }
+            if (page == BrowserPage.Browser && !inlineToolbar) {
+                AnimatedVisibility(chromeVisible, enter = showChrome, exit = hideChrome) {
+                    Surface(color = chrome) {
+                        Column {
+                            if (preferences.bottomAddressBar) toolbar()
+                            if (!editing) controls(Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -566,7 +780,8 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
             BrowserPage.Tabs -> TabBoard(tabs.tabs, tab, {
                 tabs.select(it)
                 page = BrowserPage.Browser
-            }, ::closeTab, body)
+            }, ::closeTab, body, preferences.tabList)
+            BrowserPage.Settings -> SettingsScreen(preferences, targetSetting, { targetSetting = it }, ::updatePreferences, ::settingCommand, body)
             else -> LibraryScreen(
                 page, data, downloads, ::open,
                 { launchAction { library.deleteBookmark(it.id) } },
@@ -581,8 +796,78 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
                         }
                     }
                 },
-                { change -> launchAction { library.changePreferences(change) } }, body
+                body
             )
+        }
+    }
+
+    when (overlay) {
+        BrowserOverlay.Panel -> {
+            val stats by tab.visit.collectAsState()
+            BrowserControlPanel(
+                preferences, pageUrl, tab.favicon, policy, stats, tab.muted, tabs.canMute,
+                downloads, detent, { detent = it }, tileControls, groups, tab.textZoom, ::changeZoom, closeThen { zoom = true },
+                { overlay = BrowserOverlay.Shields }, { overlay = BrowserOverlay.Sound }, { overlay = BrowserOverlay.Tiles },
+                { path -> settings(path) }, useDefault, ::closePanel, anchor = menuAnchor
+            )
+        }
+        BrowserOverlay.Toolbar, BrowserOverlay.Tiles -> PanelEditor(overlay == BrowserOverlay.Toolbar, preferences, ::updatePreferences, ::closePanel)
+        BrowserOverlay.Shields -> if (host != null) {
+            val stats by tab.visit.collectAsState()
+            ShieldsSheet(preferences, host, stats, ::closePanel, { settings("shields/enabled") }, ::changeSite, tabs::reload)
+        }
+        BrowserOverlay.Sound -> if (hasSite) {
+            OverlaySurface(stringResource(R.string.panel_sound), preferences, Detent.Peek, {}, ::closePanel) {
+                PreferenceToggle(R.string.panel_muted, tab.muted, site.muted, tabs.canMute) { muted -> changeSite { it.copy(muted = muted) } }
+            }
+        }
+        BrowserOverlay.NewTab, BrowserOverlay.Tabs -> {
+            val tabMenu = overlay == BrowserOverlay.Tabs
+            OverlaySurface(
+                stringResource(if (tabMenu) R.string.panel_tabs else R.string.panel_newtab),
+                preferences,
+                Detent.Peek,
+                {},
+                ::closePanel
+            ) {
+                TextButton(onClick = closeThen(::newTab)) { Text(stringResource(R.string.panel_newtab)) }
+                if (tabMenu) {
+                    TextButton(onClick = closeThen { closeTab(tab) }) { Text(stringResource(R.string.panel_close_tab)) }
+                    TextButton(enabled = tabs.tabs.size > 1, onClick = {
+                        overlay = null
+                        if (preferences.confirmCloseMany) confirmCloseOthers = true else tabs.closeOthers()
+                    }) { Text(stringResource(R.string.panel_close_others)) }
+                }
+                TextButton(enabled = tabs.canReopen, onClick = closeThen { tabs.undoClose() }) { Text(stringResource(R.string.panel_reopen)) }
+                TextButton(onClick = { overlay = BrowserOverlay.Toolbar }) { Text(stringResource(R.string.panel_toolbar)) }
+            }
+        }
+        null -> Unit
+    }
+    if (confirmCloseOthers) {
+        ConfirmChange(
+            R.string.panel_close_others_question,
+            R.string.panel_close_others_summary,
+            { confirmCloseOthers = false },
+            R.string.panel_close_confirm
+        ) {
+            tabs.closeOthers()
+            confirmCloseOthers = false
+        }
+    }
+    if (confirmReset) {
+        ConfirmChange(R.string.panel_reset_all, R.string.panel_reset_summary, { confirmReset = false }) {
+            updatePreferences { p ->
+                SettingsRegistry.entries.fold(p) { current, row -> row.reset(current) }
+                    .copy(toolbar = ToolbarSlot.default, tiles = PanelTile.default, sites = emptyMap())
+            }
+            confirmReset = false
+        }
+    }
+    pendingDownload?.let { (url, disposition, mime) ->
+        ConfirmChange(R.string.panel_download_confirm, null, { pendingDownload = null }, R.string.panel_download_start) {
+            pendingDownload = null
+            beginDownload(url, disposition, mime)
         }
     }
 
@@ -590,7 +875,7 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
         AlertDialog(onDismissRequest = { zoom = false }, title = { Text("Page text size") }, text = {
             Column {
                 Text(tab.textZoom.toString() + "%")
-                Slider(value = tab.textZoom.toFloat(), onValueChange = { tabs.zoom(it.toInt()) }, valueRange = 70f..200f)
+                Slider(value = tab.textZoom.toFloat(), onValueChange = { tabs.zoom(it.toInt()) }, valueRange = 50f..300f, onValueChangeFinished = { changeZoom(tab.textZoom) })
             }
         }, confirmButton = { TextButton(onClick = { zoom = false }) { Text("Done") } })
     }
@@ -608,8 +893,9 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
     }
 
     showHistoryOffsets?.let { options ->
-        AlertDialog(onDismissRequest = { showHistoryOffsets = null }, title = { Text("Tab history") }, text = {
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+        OverlaySurface(stringResource(R.string.panel_tab_history), preferences, Detent.Half, {}, { showHistoryOffsets = null }) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (options.isEmpty()) SettingsHeading(stringResource(R.string.panel_no_history))
                 options.forEach { (offset, title) ->
                     TextButton(onClick = {
                         showHistoryOffsets = null
@@ -617,7 +903,7 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
                     }) { Text(title) }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { showHistoryOffsets = null }) { Text("Close") } })
+        }
     }
     source?.let { html -> SourceDialog(html) { source = null } }
 }
@@ -634,7 +920,8 @@ private fun AddressBar(
     edit: () -> Unit,
     go: () -> Unit,
     close: () -> Unit,
-    reload: () -> Unit
+    reload: () -> Unit,
+    fullAddress: Boolean
 ) {
     val palette = LocalDinoPalette.current
     Row(
@@ -666,7 +953,7 @@ private fun AddressBar(
                 horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)
             ) {
                 DinoGlyph(if (url == null) Glyph.Search else Glyph.Globe, Color(palette.accent))
-                Text(url?.let { Uri.parse(it).host } ?: "Search or enter address", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(url?.let { if (fullAddress) it else Uri.parse(it).host } ?: "Search or enter address", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (url != null) {
                 DinoIconButton(
@@ -725,9 +1012,9 @@ private fun PageMessage(title: String, message: String, button: String, retry: (
 }
 
 @Composable
-private fun TabBoard(all: List<WebTab>, active: WebTab, select: (WebTab) -> Unit, close: (WebTab) -> Unit, modifier: Modifier) {
+private fun TabBoard(all: List<WebTab>, active: WebTab, select: (WebTab) -> Unit, close: (WebTab) -> Unit, modifier: Modifier, list: Boolean) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(170.dp),
+        columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive(170.dp),
         modifier = modifier,
         contentPadding = PaddingValues(DinoMetrics.gutter),
         verticalArrangement = Arrangement.spacedBy(DinoMetrics.compact),

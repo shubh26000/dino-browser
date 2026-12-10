@@ -31,7 +31,7 @@ class BrowserDataCodecTest {
     @Test
     fun refusesAFileFromANewerSchema() {
         assertThrows(NewerBrowserDataException::class.java) {
-            BrowserDataCodec.decode("""{"schema":2}""".toByteArray())
+            BrowserDataCodec.decode("""{"schema":3}""".toByteArray())
         }
     }
 

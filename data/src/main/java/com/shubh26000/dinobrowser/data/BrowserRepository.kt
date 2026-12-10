@@ -79,7 +79,15 @@ class BrowserRepository(context: Context) {
     }
 
     suspend fun saveSession(session: SavedSession?) = update {
-        it.copy(session = session.takeIf { _ -> it.preferences.restoreTabs })
+        val retained = if (it.preferences.restoreTabs) {
+            session
+        } else {
+            session?.let { current ->
+                val pins = current.tabs.filter(SavedTab::pinned)
+                pins.takeIf(List<SavedTab>::isNotEmpty)?.let { SavedSession(pins.first().id, pins) }
+            }
+        }
+        it.copy(session = retained)
     }
 
     private suspend fun update(retainPrevious: Boolean = true, change: (BrowserData) -> BrowserData) = withContext(Dispatchers.IO) {

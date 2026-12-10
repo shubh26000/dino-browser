@@ -48,7 +48,7 @@ internal fun BrowserStart(data: BrowserData, search: () -> Unit, open: (String) 
     val time by produceState(LocalDateTime.now()) {
         while (true) {
             value = LocalDateTime.now()
-            delay(15_000)
+            delay(if (data.preferences.showSeconds) 1_000 else 15_000)
         }
     }
     Box(
@@ -71,26 +71,37 @@ internal fun BrowserStart(data: BrowserData, search: () -> Unit, open: (String) 
                 if (icon != 0) Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(36.dp))
                 Text("Dino Browser", style = MaterialTheme.typography.titleMedium)
             }
-            Column {
-                Text(time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)), fontSize = 48.sp, fontWeight = FontWeight.Light)
-                Text(time.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)), color = Color(palette.muted))
+            if (data.preferences.showClock) {
+                Column {
+                    val format = if (data.preferences.clock24) {
+                        DateTimeFormatter.ofPattern(if (data.preferences.showSeconds) "HH:mm:ss" else "HH:mm")
+                    } else {
+                        DateTimeFormatter.ofPattern(if (data.preferences.showSeconds) "h:mm:ss a" else "h:mm a")
+                    }
+                    Text(time.format(format), fontSize = 48.sp, fontWeight = FontWeight.Light)
+                    if (data.preferences.showDate) Text(time.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)), color = Color(palette.muted))
+                }
             }
-            FilledTonalButton(onClick = search, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(vertical = DinoMetrics.compact), horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
-                    DinoGlyph(Glyph.Search, Color(palette.accent))
-                    Text("Search with " + data.preferences.engine.label)
+            if (data.preferences.showSearchBox) {
+                FilledTonalButton(onClick = search, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = DinoMetrics.compact), horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
+                        DinoGlyph(Glyph.Search, Color(palette.accent))
+                        Text("Search with " + data.preferences.engine.label)
+                    }
                 }
             }
             val sites = data.shortcuts ?: defaults
-            sites.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
-                    row.forEach { site ->
-                        OutlinedButton(
-                            onClick = { open(site.url) },
-                            modifier = Modifier.weight(1f),
-                            border = BorderStroke(DinoMetrics.hairline, Color(palette.outline))
-                        ) {
-                            Text(site.title)
+            if (data.preferences.showShortcuts) {
+                sites.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
+                        row.forEach { site ->
+                            OutlinedButton(
+                                onClick = { open(site.url) },
+                                modifier = Modifier.weight(1f),
+                                border = BorderStroke(DinoMetrics.hairline, Color(palette.outline))
+                            ) {
+                                Text(site.title)
+                            }
                         }
                     }
                 }

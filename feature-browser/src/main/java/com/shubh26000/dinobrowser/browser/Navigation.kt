@@ -19,6 +19,7 @@ internal enum class BrowserPage(val title: String) {
 internal sealed interface Destination {
     data class Web(val url: String) : Destination
     data class Internal(val page: BrowserPage) : Destination
+    data class SettingLink(val path: String) : Destination
     data object Home : Destination
     data object Blocked : Destination
 }
@@ -32,6 +33,10 @@ internal object Navigation {
         val text = wellFormed(input.trim())
         if (text.isEmpty()) return Destination.Web(engine.home)
         if (text.startsWith("dino://", ignoreCase = true)) {
+            if (text.startsWith("dino://settings/", ignoreCase = true)) {
+                val path = text.substringAfter("://").substringAfter('/').trimEnd('/').lowercase(Locale.ROOT)
+                return if (SettingsRegistry.find(path) != null) Destination.SettingLink(path) else Destination.Blocked
+            }
             return when (text.trimEnd('/').lowercase(Locale.ROOT)) {
                 "dino://newtab", "dino://start" -> Destination.Home
                 "dino://settings" -> Destination.Internal(BrowserPage.Settings)

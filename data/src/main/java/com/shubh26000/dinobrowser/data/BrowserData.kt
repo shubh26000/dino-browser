@@ -22,15 +22,113 @@ enum class BrowserTheme(val title: String) {
     HighContrast("High contrast")
 }
 
+enum class ToolbarSlot {
+    Back,
+    Forward,
+    Reload,
+    NewTab,
+    Home,
+    Bookmark,
+    Share,
+    Shields,
+    Sound,
+    Downloads,
+    Tabs,
+    Menu;
+
+    companion object {
+        val default = listOf(Back, Forward, NewTab, Tabs, Menu)
+        fun normalize(items: List<ToolbarSlot>): List<ToolbarSlot> = items.distinct().takeIf { it.size == 5 && Tabs in it && Menu in it } ?: default
+    }
+}
+
+enum class PanelTile {
+    Shields,
+    Sound,
+    Https,
+    Desktop,
+    Mute,
+    Find,
+    Bookmark,
+    Zoom,
+    Save,
+    Print,
+    SiteData,
+    Share,
+    HomeShortcut,
+    Tracking,
+    History,
+    Theme;
+
+    companion object {
+        val default = listOf(Shields, Sound, Https, Desktop, Theme, Mute, Find, Bookmark)
+    }
+}
+
+enum class MotionMode { System, Reduced, Off }
+
+data class SitePreferences(
+    val shields: Boolean? = null,
+    val trackers: Boolean? = null,
+    val trackingParameters: Boolean? = null,
+    val https: Boolean? = null,
+    val thirdPartyCookies: Boolean? = null,
+    val desktop: Boolean? = null,
+    val zoom: Int? = null,
+    val muted: Boolean = false,
+    val allowedDomains: Set<String> = emptySet()
+)
+
 data class Preferences(
     val engine: SearchEngine = SearchEngine.Google,
     val theme: BrowserTheme = BrowserTheme.Dino,
     val bottomAddressBar: Boolean = false,
-    val restoreTabs: Boolean = false,
+    val restoreTabs: Boolean = true,
     val keepSiteData: Boolean = false,
     val persistCache: Boolean = false,
-    val matchSiteColors: Boolean = true
+    val matchSiteColors: Boolean = true,
+    val suggestions: Boolean = true,
+    val fullAddress: Boolean = false,
+    val externalNewTab: Boolean = true,
+    val showClock: Boolean = true,
+    val showDate: Boolean = true,
+    val clock24: Boolean = false,
+    val showSeconds: Boolean = false,
+    val showSearchBox: Boolean = true,
+    val showShortcuts: Boolean = true,
+    val haptic: Boolean = true,
+    val swipePanel: Boolean = true,
+    val swipeTabs: Boolean = true,
+    val keyboardShortcuts: Boolean = true,
+    val tintSystemBars: Boolean = true,
+    val hideToolbars: Boolean = true,
+    val tabList: Boolean = false,
+    val desktopByDefault: Boolean = false,
+    val openNextToCurrent: Boolean = false,
+    val confirmCloseMany: Boolean = true,
+    val blockPopups: Boolean = true,
+    val shieldsEnabled: Boolean = true,
+    val blockTrackers: Boolean = true,
+    val stripTracking: Boolean = true,
+    val httpsFirst: Boolean = true,
+    val blockThirdParty: Boolean = true,
+    val showDownloadNotifications: Boolean = true,
+    val askDownloads: Boolean = false,
+    val zoomEnabled: Boolean = true,
+    val defaultZoom: Int = 100,
+    val motion: MotionMode = MotionMode.System,
+    val toolbar: List<ToolbarSlot> = ToolbarSlot.default,
+    val tiles: List<PanelTile> = PanelTile.default,
+    val sites: Map<String, SitePreferences> = emptyMap()
 )
+
+fun Preferences.withSite(host: String, change: (SitePreferences) -> SitePreferences): Preferences {
+    val next = change(sites[host] ?: SitePreferences())
+    val updates = sites - host
+    return copy(sites = if (next == SitePreferences()) updates else updates.entries.takeLastLimited(249) + (host to next))
+}
+
+private fun <K, V> Set<Map.Entry<K, V>>.takeLastLimited(limit: Int): Map<K, V> = toList().takeLast(limit).associate { it.key to it.value }
 
 data class Visit(val url: String, val title: String, val timeMillis: Long)
 data class Bookmark(val id: String, val url: String, val title: String, val folder: String = "")

@@ -43,7 +43,8 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 - Downloads use Android’s Download Manager for regular web URLs. Blob and data downloads, authenticated downloads, explicit pause and resume, and the full MediaStore workflow are still pending. Android 8 and 9 use app-scoped download storage.
 - Omnibox suggestions come from local tabs, history, and bookmarks. Remote suggestions, one-time popup exceptions, persisted per-site desktop mode and zoom, and the in-app developer console are pending.
 - Tab groups, drag ordering, thumbnails, tablet tab strip, wallpaper picker, editable shortcuts, and start-page widgets are pending. The current start page uses a native gradient.
-- Shields, private profile isolation, transient cache cleanup on disk, camera and microphone grants, adaptive site colors, custom navigation gestures, and Sound remain separate phases. Camera and microphone requests are currently denied. Release builds require HTTPS.
+- Shields uses bundled host rules, tracking-parameter cleanup, HTTPS upgrades and WebView’s third-party cookie policy. Remote filter lists, cosmetic filtering, per-cookie request counts and HTTP fallback prompts are pending. Camera and microphone requests are currently denied. Release builds require HTTPS.
+- Private profile isolation, the full Sound equalizer, transient cache cleanup on disk, and page-level navigation gesture calibration remain pending. The current Sound control mutes a site on WebView providers that support it. Adaptive chrome uses the page’s declared theme color.
 - Android extensions, default-browser role prompts, release signing, updater installation and session migration, and long-session testing are pending. The CI workflow currently uses an API 36 emulator. The API 26, 30, 34, and 37 matrix is pending.
 
 ## Releases
@@ -53,3 +54,9 @@ The releases are planned to use the `android-v<version>` tag series. The Gradle 
 Before the first public APK, use Android Studio’s **Build > Generate Signed Bundle / APK** and **Create new** to generate a release keystore outside this repository. Choose a validity of at least 25 years, keep an encrypted backup offline, and store the passwords separately in a password manager. Record the signing certificate fingerprint and verify the public APK with `apksigner verify --print-certs`. Updates to an existing GitHub installation need its signing identity. For the Play flavor, use Play App Signing and protect the upload key. [Android signing guide](https://developer.android.com/studio/publish/app-signing)
 
 Source code is MIT licensed. See [LICENSE](LICENSE), [PRIVACY.md](PRIVACY.md), and [MANUAL_QA.md](MANUAL_QA.md).
+
+## Control Panel and Settings
+
+Open the browser Menu for site controls, quick tiles, and searchable actions. Long-press Menu to open Settings directly. The toolbar and quick tiles can be edited under **Appearance**. Settings and command search use the same registry and accept links such as `dino://settings/shields/https-first`.
+
+The current revision covers the registry entries in [SETTINGS.md](SETTINGS.md). Wallpaper controls, tab-group settings, private browsing, EQ, updater, advanced storage and diagnostics, and the full device screenshot matrix are still open.

@@ -8,7 +8,7 @@ internal class NewerBrowserDataException : IllegalStateException("A newer Dino v
 
 internal object BrowserDataCodec {
     fun encode(data: BrowserData): ByteArray = JSONObject().apply {
-        put("schema", 1)
+        put("schema", 2)
         put(
             "preferences",
             JSONObject().apply {
@@ -19,6 +19,59 @@ internal object BrowserDataCodec {
                 put("keepSiteData", data.preferences.keepSiteData)
                 put("persistCache", data.preferences.persistCache)
                 put("matchSiteColors", data.preferences.matchSiteColors)
+                put("suggestions", data.preferences.suggestions)
+                put("fullAddress", data.preferences.fullAddress)
+                put("externalNewTab", data.preferences.externalNewTab)
+                put("showClock", data.preferences.showClock)
+                put("showDate", data.preferences.showDate)
+                put("clock24", data.preferences.clock24)
+                put("showSeconds", data.preferences.showSeconds)
+                put("showSearchBox", data.preferences.showSearchBox)
+                put("showShortcuts", data.preferences.showShortcuts)
+                put("haptic", data.preferences.haptic)
+                put("swipePanel", data.preferences.swipePanel)
+                put("swipeTabs", data.preferences.swipeTabs)
+                put("keyboardShortcuts", data.preferences.keyboardShortcuts)
+                put("tintSystemBars", data.preferences.tintSystemBars)
+                put("hideToolbars", data.preferences.hideToolbars)
+                put("tabList", data.preferences.tabList)
+                put("desktopByDefault", data.preferences.desktopByDefault)
+                put("openNextToCurrent", data.preferences.openNextToCurrent)
+                put("confirmCloseMany", data.preferences.confirmCloseMany)
+                put("blockPopups", data.preferences.blockPopups)
+                put("shieldsEnabled", data.preferences.shieldsEnabled)
+                put("blockTrackers", data.preferences.blockTrackers)
+                put("stripTracking", data.preferences.stripTracking)
+                put("httpsFirst", data.preferences.httpsFirst)
+                put("blockThirdParty", data.preferences.blockThirdParty)
+                put("showDownloadNotifications", data.preferences.showDownloadNotifications)
+                put("askDownloads", data.preferences.askDownloads)
+                put("zoomEnabled", data.preferences.zoomEnabled)
+                put("defaultZoom", data.preferences.defaultZoom)
+                put("motion", data.preferences.motion.name)
+                put("toolbar", JSONArray(data.preferences.toolbar.map { it.name }))
+                put("tiles", JSONArray(data.preferences.tiles.map { it.name }))
+                put(
+                    "sites",
+                    JSONObject().apply {
+                        data.preferences.sites.entries.take(250).forEach { (host, rule) ->
+                            put(
+                                host,
+                                JSONObject().apply {
+                                    put("shields", rule.shields)
+                                    put("trackers", rule.trackers)
+                                    put("trackingParameters", rule.trackingParameters)
+                                    put("https", rule.https)
+                                    put("thirdPartyCookies", rule.thirdPartyCookies)
+                                    put("desktop", rule.desktop)
+                                    put("zoom", rule.zoom)
+                                    put("muted", rule.muted)
+                                    put("allowed", JSONArray(rule.allowedDomains.take(100)))
+                                }
+                            )
+                        }
+                    }
+                )
             }
         )
         put(
@@ -69,7 +122,7 @@ internal object BrowserDataCodec {
         val state = JSONObject(bytes.toString(Charsets.UTF_8))
         val rawVersion = state.opt("schema")
         if (rawVersion !is Int) throw JSONException("Missing or invalid Dino library schema.")
-        if (rawVersion > 1) throw NewerBrowserDataException()
+        if (rawVersion > 2) throw NewerBrowserDataException()
         if (rawVersion < 0) throw JSONException("Invalid Dino library schema.")
         // Schema 0 stored preferences directly in the root object.
         val prefs = if (rawVersion == 0) state else state.getJSONObject("preferences")
@@ -78,10 +131,43 @@ internal object BrowserDataCodec {
                 engine = choice(prefs.text("engine", 32), SearchEngine.Google),
                 theme = choice(prefs.text("theme", 32), BrowserTheme.Dino),
                 bottomAddressBar = prefs.flag("bottomAddressBar"),
-                restoreTabs = prefs.flag("restoreTabs"),
+                restoreTabs = prefs.flag("restoreTabs", true),
                 keepSiteData = prefs.flag("keepSiteData"),
                 persistCache = prefs.flag("persistCache"),
-                matchSiteColors = prefs.flag("matchSiteColors", true)
+                matchSiteColors = prefs.flag("matchSiteColors", true),
+                suggestions = prefs.flag("suggestions", true),
+                fullAddress = prefs.flag("fullAddress", false),
+                externalNewTab = prefs.flag("externalNewTab", true),
+                showClock = prefs.flag("showClock", true),
+                showDate = prefs.flag("showDate", true),
+                clock24 = prefs.flag("clock24", false),
+                showSeconds = prefs.flag("showSeconds", false),
+                showSearchBox = prefs.flag("showSearchBox", true),
+                showShortcuts = prefs.flag("showShortcuts", true),
+                haptic = prefs.flag("haptic", true),
+                swipePanel = prefs.flag("swipePanel", true),
+                swipeTabs = prefs.flag("swipeTabs", true),
+                keyboardShortcuts = prefs.flag("keyboardShortcuts", true),
+                tintSystemBars = prefs.flag("tintSystemBars", true),
+                hideToolbars = prefs.flag("hideToolbars", true),
+                tabList = prefs.flag("tabList", false),
+                desktopByDefault = prefs.flag("desktopByDefault", false),
+                openNextToCurrent = prefs.flag("openNextToCurrent", false),
+                confirmCloseMany = prefs.flag("confirmCloseMany", true),
+                blockPopups = prefs.flag("blockPopups", true),
+                shieldsEnabled = prefs.flag("shieldsEnabled", true),
+                blockTrackers = prefs.flag("blockTrackers", true),
+                stripTracking = prefs.flag("stripTracking", true),
+                httpsFirst = prefs.flag("httpsFirst", true),
+                blockThirdParty = prefs.flag("blockThirdParty", true),
+                showDownloadNotifications = prefs.flag("showDownloadNotifications", true),
+                askDownloads = prefs.flag("askDownloads", false),
+                zoomEnabled = prefs.flag("zoomEnabled", true),
+                defaultZoom = prefs.optInt("defaultZoom", 100).coerceIn(50, 300),
+                motion = choice(prefs.text("motion", 32), MotionMode.System),
+                toolbar = ToolbarSlot.normalize(prefs.names<ToolbarSlot>("toolbar") ?: ToolbarSlot.default),
+                tiles = prefs.names<PanelTile>("tiles") ?: PanelTile.default,
+                sites = readSites(prefs.optJSONObject("sites"))
             ),
             bookmarks = state.entries("bookmarks", MAX_BOOKMARKS) { entry ->
                 val id = entry.id() ?: return@entries null
@@ -105,6 +191,38 @@ internal object BrowserDataCodec {
             },
             session = state.optJSONObject("session")?.let(::decodeSession)
         )
+    }
+
+    private fun readSites(sites: JSONObject?): Map<String, SitePreferences> = buildMap {
+        if (sites == null) return@buildMap
+        for (host in sites.keys().asSequence().take(250)) {
+            if (host.isBlank() || host.length > 253 || !isWebAddress("https://$host/")) continue
+            val rule = sites.optJSONObject(host) ?: continue
+            val allowed = rule.optJSONArray("allowed")
+            put(
+                host,
+                SitePreferences(
+                    shields = rule.opt("shields") as? Boolean,
+                    trackers = rule.opt("trackers") as? Boolean,
+                    trackingParameters = rule.opt("trackingParameters") as? Boolean,
+                    https = rule.opt("https") as? Boolean,
+                    thirdPartyCookies = rule.opt("thirdPartyCookies") as? Boolean,
+                    desktop = rule.opt("desktop") as? Boolean,
+                    zoom = (rule.opt("zoom") as? Int)?.takeIf { it in 50..300 },
+                    muted = rule.flag("muted"),
+                    allowedDomains = (0 until minOf(100, allowed?.length() ?: 0))
+                        .mapNotNull { allowed?.opt(it) as? String }
+                        .filter { it.length <= 253 && isWebAddress("https://$it/") }.toSet()
+                )
+            )
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> JSONObject.names(key: String): List<T>? {
+        val array = optJSONArray(key) ?: return null
+        return (0 until minOf(array.length(), 32)).mapNotNull { i ->
+            enumValues<T>().find { it.name == array.optString(i) }
+        }.distinct()
     }
 
     private fun decodeSession(session: JSONObject): SavedSession? {

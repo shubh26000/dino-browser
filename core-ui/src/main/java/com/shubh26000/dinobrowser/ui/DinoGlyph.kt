@@ -17,6 +17,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 enum class Glyph {
+    Shield,
+    Share,
+    Download,
+    Speaker,
     Back,
     Forward,
     Reload,
@@ -47,6 +51,49 @@ fun DinoGlyph(glyph: Glyph, color: Color) {
             fun path(draw: Path.() -> Unit) = drawPath(Path().apply(draw), color, style = stroke)
             fun line(x: Float, y: Float, toX: Float, toY: Float) = drawLine(color, Offset(x, y), Offset(toX, toY), 1.7f, StrokeCap.Round)
             when (glyph) {
+                Glyph.Shield -> path {
+                    moveTo(12f, 2f)
+                    lineTo(20f, 6f)
+                    lineTo(19f, 15f)
+                    quadraticTo(17f, 19f, 12f, 22f)
+                    quadraticTo(7f, 19f, 5f, 15f)
+                    lineTo(4f, 6f)
+                    close()
+                    moveTo(8f, 12f)
+                    lineTo(11f, 15f)
+                    lineTo(16f, 10f)
+                }
+                Glyph.Share -> {
+                    line(7f, 11f, 17f, 5f)
+                    line(7f, 13f, 17f, 19f)
+                    drawCircle(color, 2.5f, Offset(5f, 12f), style = stroke)
+                    drawCircle(color, 2.5f, Offset(19f, 4f), style = stroke)
+                    drawCircle(color, 2.5f, Offset(19f, 20f), style = stroke)
+                }
+                Glyph.Download -> {
+                    line(12f, 3f, 12f, 15f)
+                    line(7f, 10f, 12f, 15f)
+                    line(17f, 10f, 12f, 15f)
+                    path {
+                        moveTo(4f, 16f)
+                        lineTo(4f, 21f)
+                        lineTo(20f, 21f)
+                        lineTo(20f, 16f)
+                    }
+                }
+                Glyph.Speaker -> path {
+                    moveTo(3f, 9f)
+                    lineTo(7f, 9f)
+                    lineTo(12f, 5f)
+                    lineTo(12f, 19f)
+                    lineTo(7f, 15f)
+                    lineTo(3f, 15f)
+                    close()
+                    moveTo(16f, 9f)
+                    quadraticTo(20f, 12f, 16f, 15f)
+                    moveTo(19f, 6f)
+                    quadraticTo(25f, 12f, 19f, 18f)
+                }
                 Glyph.Back -> path {
                     moveTo(19f, 12f)
                     lineTo(5f, 12f)

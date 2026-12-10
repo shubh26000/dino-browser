@@ -11,6 +11,10 @@ Record the device, Android version, WebView version, build flavor, and pass or f
 - [ ] Download a public file, open and share it, remove it, export a page archive, and print to PDF.
 - [ ] Check phone portrait and landscape, a tablet, and a foldable in both postures. Try 200% font size and multiple keyboards.
 - [ ] Check TalkBack focus and edit, submit, close, and navigation controls using a hardware keyboard and mouse.
+- [ ] Open the Control Panel without changing the page viewport. Drag through Peek, Half, and Full, type an alias such as “sign out”, and confirm the correct Settings row opens.
+- [ ] Move the address bar to the bottom, reorder controls and tiles, restart, and check the layout and tab-count badge.
+- [ ] Check phone landscape and tablet panel placement. Try 200% font size, RTL, hardware keyboard focus, and system motion reduction.
+- [ ] Toggle a site’s Shields policy, reload, inspect request counts, and reset the host’s overrides.
 - [ ] Run the browser for two hours, record Android memory and battery usage, and repeat 100 tab open/close operations.
 
 ## Later release gates
