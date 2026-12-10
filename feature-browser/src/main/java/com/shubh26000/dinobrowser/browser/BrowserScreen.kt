@@ -629,7 +629,11 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
     val tileControls = preferences.tiles.map { tile ->
         fun tile(icon: Glyph, enabled: Boolean = true, state: String? = null, detail: (() -> Unit)? = null, action: () -> Unit) = TileControl(tile, ControlAction(tile.title(), icon, action, enabled, detail = detail), state)
         when (tile) {
-            PanelTile.Sound -> tile(Glyph.Speaker, hasSite && tabs.canMute, flag(!tab.muted)) {
+            PanelTile.Sound -> tile(
+                Glyph.Speaker,
+                hasSite && tabs.canMute,
+                context.getString(if (tab.muted) R.string.panel_muted_state else R.string.panel_unmuted_state)
+            ) {
                 overlay = BrowserOverlay.Sound
             }.copy(reason = if (tabs.canMute) R.string.panel_unavailable else R.string.panel_sound_unsupported)
             PanelTile.Shields -> tile(Glyph.Shield, hasSite, flag(policy.enabled), { overlay = BrowserOverlay.Shields }) {
@@ -808,7 +812,8 @@ private fun RunningBrowser(data: BrowserData, library: BrowserRepository, extern
                 preferences, pageUrl, tab.favicon, policy, stats, tab.muted, tabs.canMute,
                 downloads, detent, { detent = it }, tileControls, groups, tab.textZoom, ::changeZoom, closeThen { zoom = true },
                 { overlay = BrowserOverlay.Shields }, { overlay = BrowserOverlay.Sound }, { overlay = BrowserOverlay.Tiles },
-                { path -> settings(path) }, useDefault, ::closePanel, anchor = menuAnchor
+                { path -> settings(path) }, useDefault, ::closePanel, anchor = menuAnchor,
+                secure = pageUrl?.startsWith("https:") == true && tab.error == null && tab.progress == 100
             )
         }
         BrowserOverlay.Toolbar, BrowserOverlay.Tiles -> PanelEditor(overlay == BrowserOverlay.Toolbar, preferences, ::updatePreferences, ::closePanel)

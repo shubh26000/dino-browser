@@ -430,7 +430,8 @@ internal fun BrowserControlPanel(
     resolve: (String) -> Unit,
     offerDefault: (() -> Unit)?,
     dismiss: () -> Unit,
-    anchor: Rect? = null
+    anchor: Rect? = null,
+    secure: Boolean = false
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var hidden by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
@@ -456,7 +457,7 @@ internal fun BrowserControlPanel(
                         stringResource(
                             if (url == null) {
                                 R.string.panel_dino
-                            } else if (url.startsWith("https:")) {
+                            } else if (secure) {
                                 R.string.panel_secure
                             } else {
                                 R.string.panel_insecure
@@ -471,7 +472,7 @@ internal fun BrowserControlPanel(
                     }, leadingIcon = { DinoGlyph(Glyph.Shield, MaterialTheme.colorScheme.primary) })
                     if (muteSupported) {
                         TextButton(onClick = sound) {
-                            Text(stringResource(if (muted) R.string.panel_off else R.string.panel_sound))
+                            Text(stringResource(if (muted) R.string.panel_muted_state else R.string.panel_sound))
                         }
                     }
                 }

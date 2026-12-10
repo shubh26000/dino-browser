@@ -10,7 +10,7 @@
     <string name="panel_detent">Panel size: %1$s</string>
     <string name="panel_close">Close Control Panel</string>
     <string name="panel_newtab">New tab</string>
-    <string name="panel_secure">Secure address</string>
+    <string name="panel_secure">Secure</string>
     <string name="panel_insecure">Not secure</string>
     <string name="panel_dino">Dino page</string>
     <string name="panel_no_results">No results. Try zoom, history, or privacy.</string>
@@ -71,6 +71,8 @@
     <string name="panel_browser">Browser</string>
     <string name="panel_menu_sections">Settings sections</string>
     <string name="panel_muted">Mute site</string>
+    <string name="panel_muted_state">Muted</string>
+    <string name="panel_unmuted_state">Unmuted</string>
     <string name="panel_sound">Sound</string>
     <string name="panel_sound_unsupported">This WebView provider cannot mute a single site.</string>
     <string name="panel_not_in_build">Unavailable in this build</string>

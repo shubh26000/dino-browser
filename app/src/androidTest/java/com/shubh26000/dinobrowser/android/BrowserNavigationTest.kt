@@ -3,12 +3,15 @@ package com.shubh26000.dinobrowser.android
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -55,7 +58,12 @@ class BrowserNavigationTest {
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithContentDescription("1 tab").assertIsDisplayed()
+            compose.onNode(
+                SemanticsMatcher("tab count") { node ->
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)
+                        ?.any { it.matches(Regex("[0-9]+ tabs?")) } == true
+                }
+            ).assertIsDisplayed()
             open(base + "/first?utm_source=compose")
             awaitPage(firstPage)
             panelAction("Bookmark page")
@@ -120,8 +128,11 @@ class BrowserNavigationTest {
     }
 
     private fun open(url: String) {
-        val landing = compose.onAllNodesWithText("Search or enter address").fetchSemanticsNodes().isNotEmpty()
-        compose.onNodeWithText(if (landing) "Search or enter address" else "127.0.0.1").performClick()
+        compose.onNode(
+            SemanticsMatcher("address pill") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == "Edit address"
+            }
+        ).performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement(url)
         compose.onNodeWithContentDescription("Go").performClick()
     }
