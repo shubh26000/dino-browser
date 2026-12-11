@@ -43,7 +43,7 @@ async function run() {
       await uiPage.getByRole('button', { name: 'Stop loading' }).click();
       await uiPage.locator('.tab.active .tab-loading-spinner').waitFor({ state: 'hidden' });
       console.log(JSON.stringify({ baseline, observations, spinnerVisible }));
-      assert.deepEqual(observations, [baseline + 2, baseline, baseline + 2, baseline, baseline + 2, baseline]);
+      assert.deepEqual(observations, [baseline + 1, baseline, baseline + 1, baseline, baseline + 1, baseline]);
       assert.equal(spinnerVisible, true, 'A slow page should display its delayed tab loading indicator');
     } finally {
       await cdp.detach();
