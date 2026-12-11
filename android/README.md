@@ -1,0 +1,88 @@
+# Dino Browser for Android
+
+Dino is a native Android browser built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. This standalone repository continues the [Windows Dino Browser](https://github.com/shubh26000/dino-browser) project with a mobile interface and Dino’s own artwork.
+
+## Download the Android preview
+
+[**Download Dino for Android 0.5.0**](https://github.com/shubh26000/dino-browser-android/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk) · [Release notes](https://github.com/shubh26000/dino-browser-android/releases/tag/android-preview-v0.5.0) · [SHA-256](https://github.com/shubh26000/dino-browser-android/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk.sha256)
+
+This preview is a debug APK for Android 8.0 and newer. It installs as `com.shubh26000.dinobrowser.android.debug` and uses the Android debug signing certificate. Install it manually from the release. A future production APK will use its own package identity and signing key, so back up any preview data you want to move.
+
+For 0.5.0, 15 unit tests, six connected tests on Android 16.1 with WebView 158, and Android lint for both variants passed. See [manual QA](MANUAL_QA.md) for the tested flows and outstanding physical-device checks.
+
+## Run on Windows
+
+1. Open this repository in Android Studio.
+2. Use JDK 21 and install Android SDK 37.2 and Build Tools 37.0.0 in SDK Manager.
+3. Select the `githubDebug` or `playDebug` build variant in the **Build Variants** panel.
+4. Run `app` on an Android 8.0 or newer device with WebView 110 or newer. The debug package ends in `.debug` so it can coexist with the earlier Dino preview.
+
+```powershell
+.\gradlew.bat :app:assembleGithubDebug :app:assemblePlayDebug
+.\gradlew.bat ktlintCheck testDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug
+.\gradlew.bat :data:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
+```
+
+Debug APKs are under `app/build/outputs/apk/github/debug/` and `app/build/outputs/apk/play/debug/`. The connected tests require a running emulator or USB device with a supported WebView. They use loopback fixtures enabled only in debug builds.
+
+The local build passed Kotlin style checks, Android lint for both flavors, unit tests, and the browser and Keystore device tests on the Android 16.1 emulator with WebView 158.
+
+## Windows-to-Android map
+
+| Windows source | Android implementation |
+| --- | --- |
+| `tokens.css`, theme contrast checker | `core-ui` palettes, spacing, shape, icon, and contrast tests |
+| `browser-store.js` | `data` browser library, validators, migration, and Android Keystore encryption |
+| `navigation.js`, `navigation.test.js` | `feature-browser` address parser and ported navigation vectors |
+| `main.js`, renderer UI and site views | `app` entry point and `feature-browser` Compose screens and WebView controller |
+| `tab-organization.js`, start page, and settings | `feature-browser` includes tab groups and reordering, wallpaper and shortcut customization, and a searchable Settings registry. |
+| `privacy/`, `audio/`, desktop updater | Isolated WebView profiles, the native Sound panel with a Web Audio graph, and a GitHub APK updater powered by Android Package Installer. |
+
+## Phase status
+
+| Phase | Files and behavior | Acceptance checks |
+| --- | --- | --- |
+| 1. Foundation | `app/build.gradle`, `DinoApplication.kt`, `core-ui/DinoTheme.kt`, and `data`. Android distribution flavors, Hilt bindings, ten theme choices, and a versioned AES-256-GCM library with atomic writes and backup recovery. | Palette contrast, existing-schema migration, authenticated ciphertext, backup recovery, and Android Keystore reopening. |
+| 2. Browser essentials | `Navigation.kt`, `WebTabs.kt`, `BrowserScreen.kt`, `LibraryScreens.kt`, and `PageActions.kt`. Address editing, navigation, history, folder bookmarks, download list, page find, PDF print, archive export, source, sharing, and desktop user agent. | Windows URL vectors and a local Compose/WebView navigation test. Remaining Phase 2 scope is below. |
+| 3–4. Tabs, start page, and settings | The browser already includes a responsive tab grid, pinning, Undo, opt-in URL session restoration, a clock and shortcuts, search engine choices, themes, and address bar placement. | Wider layouts, full tab organization, and advanced settings have additional acceptance criteria. |
+| 0.4.0 Android revision | Private windows, ten-band per-site Sound, GitHub APK updates, site overrides, and portable encrypted backups. | Connected WebView tests cover private isolation and measured audio, with unit tests for portable backups and the library codec. |
+
+## New in 0.4.0
+
+- Open **New private tab** from Menu. Private windows use isolated WebView profiles, avoid adding pages to Dino history, and block screenshots by default. Private mode requires WebView support for both isolated profiles and browsing-data deletion.
+- Open **Sound** on a page that is playing media. Enable EQ for that site, select a preset or adjust ten bands, and use Compare to hear the original balance. The signal meter follows the processed audio. Media that WebView cannot capture, including protected streams, keeps its original playback.
+- Open **Settings → Data and storage** to clear selected categories, transfer HTML bookmarks, or create and restore an offline passphrase-encrypted backup. Reopen Dino after restoring a backup. **Site settings → All sites** shows stored overrides and lets you edit or reset them.
+- In the GitHub flavor, use **Settings → Updates** to check for a release or choose a local APK. Dino verifies the version, package, installed signer and Android compatibility. Release downloads also have a SHA-256 and size check. Android can request installation permission or confirmation. Dino restores regular tabs once on the first launch after the update.
+
+## New in 0.5.0
+
+- Use **Customize** on the start page to pick a wallpaper, add or edit shortcuts, and toggle the Shields and recent-page widgets. The wallpaper photos are reused from Dino’s desktop gallery. See [wallpaper credits](WALLPAPER_CREDITS.md).
+- Use **Group** on a tab card to create a group or move the tab into an existing one. Long-press and drag to reorder tabs within a group. Wide layouts show a tab strip, and regular tab cards show previews after switching away.
+- **Settings → Gestures** adds a practice area that recommends a swipe distance, plus page history gestures, mouse navigation and optional pull to refresh.
+- **Settings → Sound** adds speaker and headphone curves, custom preset JSON transfer, Android media controls, a background playback switch and fullscreen picture-in-picture.
+- **Settings → Site settings** opens Android permissions and can enable one-time camera and microphone prompts for the active HTTPS site. **Shields** can import a hosts file, fetch a custom list by HTTPS, hide known ad containers, and opt into WebView Safe Browsing.
+- **Settings → About → Diagnostics** shows runtime information and can save a local report. The optional live console stays in memory. **Data and storage** shows estimates for the encrypted library and its records.
+- Same-origin signed-in GET downloads use the Android document picker. Dino sends cookies only to the same origin, including on redirects.
+
+## Known gaps
+
+- Downloads use Android Download Manager for ordinary web URLs and the document picker for same-origin signed-in GET requests. Blob, data, POST-backed downloads, explicit pause or resume and full MediaStore integration remain open.
+- Omnibox suggestions use local tabs, history, and bookmarks. Remote suggestions, one-time popup exceptions and extension support remain open.
+- Custom Shields lists accept hostnames and hosts-file lines. Broad EasyList rule syntax, per-cookie request counts and HTTP fallback remain open. Release builds require HTTPS.
+- Device-specific calibration, the physical-device matrix, TalkBack, output switching on real Bluetooth devices, wide-layout screenshot coverage, and long-session tests remain open.
+
+## Releases
+
+Preview tags use `android-preview-v<version>`. They ship the debug APK and its checksum for manual installation. Production updates use the separate signed release feed.
+
+The tagged release workflow uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The updater repository is set in `app/build.gradle`. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
+
+Before the first production APK, use Android Studio’s **Build > Generate Signed Bundle / APK** and **Create new** to generate a release keystore outside this repository. Choose a validity of at least 25 years, keep an encrypted backup offline, and store the passwords separately in a password manager. Record the signing certificate fingerprint and verify the public APK with `apksigner verify --print-certs`. Updates to an existing GitHub installation need its signing identity. For the Play flavor, use Play App Signing and protect the upload key. [Android signing guide](https://developer.android.com/studio/publish/app-signing)
+
+Source code is MIT licensed. See [LICENSE](LICENSE), [PRIVACY.md](PRIVACY.md), and [MANUAL_QA.md](MANUAL_QA.md).
+
+## Control Panel and Settings
+
+Open the browser Menu for site controls, quick tiles, and searchable actions. Long-press Menu to open Settings directly. The toolbar and quick tiles can be edited under **Appearance**. Settings and command search use the same registry and accept links such as `dino://settings/shields/https-first`.
+
+See [SETTINGS.md](SETTINGS.md) for each setting, its default, and where it takes effect.

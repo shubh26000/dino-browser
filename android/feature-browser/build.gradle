@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+apply from: rootProject.file('gradle/android-defaults.gradle')
+
+android {
+    namespace = 'com.shubh26000.dinobrowser.browser'
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    api project(':core-ui')
+    api project(':data')
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    debugImplementation 'androidx.compose.ui:ui-tooling-preview'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250107'
+}

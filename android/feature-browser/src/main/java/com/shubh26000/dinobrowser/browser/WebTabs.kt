@@ -1,0 +1,672 @@
+package com.shubh26000.dinobrowser.browser
+
+import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.http.SslError
+import android.os.Bundle
+import android.os.Message
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.shubh26000.dinobrowser.data.MAX_SAVED_TABS
+import com.shubh26000.dinobrowser.data.Preferences
+import com.shubh26000.dinobrowser.data.SavedSession
+import com.shubh26000.dinobrowser.data.SavedTab
+import com.shubh26000.dinobrowser.data.SitePreferences
+import com.shubh26000.dinobrowser.data.isWebAddress
+import java.util.UUID
+import kotlin.coroutines.resume
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+internal object WebStartup {
+    private val mutex = Mutex()
+    private var prepared = false
+
+    fun providerVersion(context: Context): Int = WebViewCompat.getCurrentWebViewPackage(context)?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0
+
+    suspend fun prepare(preferences: Preferences) = mutex.withLock {
+        if (!prepared) {
+            PrivateProfiles.purgePreviousSessions()
+            if (!preferences.keepSiteData) clearSiteData()
+        }
+        prepared = true
+    }
+
+    suspend fun clearSiteData() {
+        suspendCancellableCoroutine { continuation ->
+            val cookies = CookieManager.getInstance()
+            cookies.removeAllCookies {
+                cookies.flush()
+                continuation.resume(Unit)
+            }
+        }
+        WebStorage.getInstance().deleteAllData()
+    }
+}
+
+internal class WebTab(val id: String = UUID.randomUUID().toString()) {
+    var url by mutableStateOf<String?>(null)
+    var title by mutableStateOf("Start page")
+    var error by mutableStateOf<String?>(null)
+    var progress by mutableIntStateOf(100)
+    var atHome by mutableStateOf(true)
+    var favicon by mutableStateOf<Bitmap?>(null)
+    var canGoBack by mutableStateOf(false)
+    var canGoForward by mutableStateOf(false)
+    var pinned by mutableStateOf(false)
+    var group by mutableStateOf<String?>(null)
+    var thumbnail by mutableStateOf<Bitmap?>(null)
+    val console = mutableStateListOf<String>()
+    var desktop by mutableStateOf(false)
+    var textZoom by mutableIntStateOf(100)
+    var web by mutableStateOf<WebView?>(null)
+    var lastUsed = System.currentTimeMillis()
+    var saved: Bundle? = null
+    var mobileAgent: String? = null
+    var scroll = 0
+    var siteColor by mutableStateOf<Int?>(null)
+    var chromeHidden by mutableStateOf(false)
+    var toolbarScrollDelta = 0
+    var muted by mutableStateOf(false)
+
+    @Volatile var policy = ShieldPolicy.resolve(Preferences())
+
+    @Volatile var shieldStats = MutableStateFlow(ShieldStats())
+    var visit by mutableStateOf(shieldStats)
+    var preparedAddress: String? = null
+}
+
+internal class WebTabs(
+    private val context: Context,
+    session: SavedSession?,
+    private val getPreferences: () -> Preferences,
+    private val onVisit: (String, String) -> Unit,
+    private val onDownload: (WebTab, String, String?, String?) -> Unit,
+    private val onPopupBlocked: () -> Unit,
+    private val privateProfile: String? = null
+) {
+    val tabs = mutableStateListOf<WebTab>()
+    val blockedRequests = MutableStateFlow(0)
+    private val closed = ArrayDeque<SavedTab>()
+    var canReopen by mutableStateOf(false)
+        private set
+    val canMute = WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)
+    var active by mutableStateOf(WebTab())
+        private set
+    var findMatches by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    var fullscreen by mutableStateOf<View?>(null)
+        private set
+    var mediaRequest by mutableStateOf<SiteMediaRequest?>(null)
+        private set
+    private var hideFullscreen: WebChromeClient.CustomViewCallback? = null
+    private val liveLimit: Int = context.getSystemService(ActivityManager::class.java).let {
+        if (it.isLowRamDevice) {
+            2
+        } else if (it.memoryClass < 256) {
+            3
+        } else {
+            5
+        }
+    }
+
+    init {
+        session?.tabs?.mapTo(tabs, ::fromSaved)
+        if (tabs.isEmpty()) tabs.add(active)
+        active = tabs.firstOrNull { it.id == session?.active } ?: tabs.first()
+    }
+
+    fun select(tab: WebTab) {
+        if (active != tab) denyMedia()
+        if (active != tab && privateProfile == null) captureThumbnail(active)
+        clearFind()
+        active = tab
+        tab.lastUsed = System.currentTimeMillis()
+        if (!tab.atHome && tab.error == null) ensureWeb(tab)
+    }
+
+    fun move(tab: WebTab, target: WebTab) {
+        if (tab == target || tab.group != target.group || tab.pinned != target.pinned) return
+        val index = tabs.indexOf(target)
+        if (index < 0 || !tabs.remove(tab)) return
+        tabs.add(index, tab)
+    }
+
+    private fun captureThumbnail(tab: WebTab) {
+        val web = tab.web ?: return
+        if (tab.atHome || tab.error != null || web.width < 1 || web.height < 1) return
+        val bitmap = Bitmap.createBitmap(220, 124, Bitmap.Config.RGB_565)
+        val canvas = android.graphics.Canvas(bitmap)
+        val scale = 220f / web.width
+        canvas.scale(scale, scale)
+        web.draw(canvas)
+        tab.thumbnail = bitmap
+    }
+
+    fun newTab(url: String? = null): WebTab? {
+        if (tabs.size >= 40) return null
+        val tab = WebTab()
+        if (getPreferences().openNextToCurrent) tabs.add(tabs.indexOf(active) + 1, tab) else tabs.add(tab)
+        select(tab)
+        url?.let(::open)
+        return tab
+    }
+
+    fun close(tab: WebTab) {
+        val index = tabs.indexOf(tab)
+        if (index < 0) return
+        if (tab.url != null) {
+            closed.addFirst(toSaved(tab))
+            canReopen = true
+            if (closed.size > 10) closed.removeLast()
+        }
+        tabs.removeAt(index)
+        if (active == tab) select(tabs.getOrNull(index) ?: tabs.lastOrNull() ?: WebTab().also { tabs.add(it) })
+        destroy(tab)
+    }
+
+    fun undoClose(): Boolean {
+        if (tabs.size >= 40) return false
+        val previous = closed.removeFirstOrNull() ?: return false
+        canReopen = closed.isNotEmpty()
+        fromSaved(previous).let {
+            tabs.add(it)
+            select(it)
+        }
+        return true
+    }
+
+    fun open(url: String) {
+        if (!isWebAddress(url)) return
+        val tab = active
+        clearFind()
+        if (tab.atHome) {
+            destroy(tab)
+            tab.saved = null
+            tab.scroll = 0
+        }
+        tab.atHome = false
+        val next = beginNavigation(tab, url)
+        tab.url = next
+        tab.error = null
+        tab.progress = 0
+        val web = tab.web ?: create(tab)
+        web.loadUrl(next)
+    }
+
+    fun adjacent(offset: Int) {
+        tabs.getOrNull(tabs.indexOf(active) + offset)?.let(::select)
+    }
+
+    fun closeOthers() {
+        tabs.filter { it != active }.forEach(::close)
+    }
+
+    fun home() {
+        active.atHome = true
+        clearFind()
+    }
+
+    fun back(): Boolean {
+        if (fullscreen != null) {
+            exitFullscreen()
+            return true
+        }
+        val tab = active
+        if (tab.atHome) return false
+        clearFind()
+        if (tab.web?.canGoBack() == true) tab.web?.goBack() else home()
+        return true
+    }
+
+    fun forward() {
+        val tab = active
+        if (tab.atHome && tab.url != null) {
+            tab.atHome = false
+            if (tab.error == null) ensureWeb(tab)
+        } else {
+            tab.web?.goForward()
+        }
+    }
+
+    fun goTo(offset: Int) {
+        active.atHome = false
+        active.web?.goBackOrForward(offset)
+    }
+
+    fun reload() {
+        val tab = active
+        val url = tab.url ?: return
+        if (tab.atHome) return
+        when {
+            tab.error != null || tab.web == null -> open(url)
+            tab.progress < 100 -> {
+                tab.web?.stopLoading()
+                tab.progress = 100
+            }
+            else -> open(url)
+        }
+    }
+
+    fun desktopMode(enabled: Boolean) {
+        val tab = active
+        tab.desktop = enabled
+        tab.web?.let {
+            applyAgent(tab, it)
+            it.reload()
+        }
+    }
+
+    fun zoom(percent: Int) {
+        active.textZoom = percent.coerceIn(50, 300)
+        active.web?.settings?.textZoom = active.textZoom
+    }
+
+    fun find(query: String) {
+        val web = active.web ?: return
+        if (query.isEmpty()) clearFind() else web.findAllAsync(query)
+    }
+
+    fun nextMatch(forward: Boolean) {
+        active.web?.findNext(forward)
+    }
+
+    fun clearFind() {
+        active.web?.clearMatches()
+        findMatches = null
+    }
+
+    fun exitFullscreen() {
+        fullscreen = null
+        hideFullscreen?.onCustomViewHidden()
+        hideFullscreen = null
+    }
+
+    fun denyMedia() {
+        val request = mediaRequest ?: return
+        mediaRequest = null
+        request.request.deny()
+    }
+
+    fun answerMedia(candidate: SiteMediaRequest, permissions: (String) -> Boolean) {
+        if (mediaRequest != candidate) return
+        if (active != candidate.tab ||
+            !getPreferences().askForMedia ||
+            !matchesSecureOrigin(candidate.request.origin.toString(), active.web?.url)
+        ) {
+            denyMedia()
+            return
+        }
+        val granted = candidate.permissions.filterValues(permissions).keys.toTypedArray()
+        if (granted.isEmpty()) {
+            denyMedia()
+        } else {
+            mediaRequest = null
+            candidate.request.grant(granted)
+        }
+    }
+
+    fun session(): SavedSession {
+        val included = tabs.sortedWith(compareByDescending<WebTab> { it == active }.thenByDescending { it.pinned }.thenByDescending { it.lastUsed })
+            .take(MAX_SAVED_TABS).toSet()
+        return SavedSession(active.id, tabs.filter { it in included }.map(::toSaved))
+    }
+
+    fun ensureWeb(tab: WebTab) {
+        if (tab.web != null || tab.atHome) return
+        tab.url?.let { tab.url = beginNavigation(tab, it) }
+        val web = create(tab)
+        val restored = tab.saved?.let(web::restoreState) != null
+        tab.saved = null
+        if (!restored) tab.url?.let(web::loadUrl)
+    }
+
+    fun dispose() {
+        denyMedia()
+        exitFullscreen()
+        tabs.forEach(::destroy)
+    }
+
+    fun clearCache() {
+        val existing = tabs.firstNotNullOfOrNull { it.web }
+        if (existing != null) {
+            existing.clearCache(true)
+        } else {
+            val temporary = WebView(context)
+            try {
+                temporary.clearCache(true)
+            } finally {
+                temporary.destroy()
+            }
+        }
+    }
+
+    fun refreshPreferences(p: Preferences) {
+        tabs.forEach { tab ->
+            updateSite(tab, tab.url, p)
+            if (!p.recordConsole) tab.console.clear()
+            tab.web?.let { updateCosmetics(tab, it, p) }
+        }
+    }
+
+    private fun updateSite(tab: WebTab, url: String?, p: Preferences) {
+        val rule = p.sites[siteHost(url)] ?: SitePreferences()
+        tab.policy = ShieldPolicy.resolve(p, rule)
+        tab.textZoom = rule.zoom ?: p.defaultZoom
+        tab.desktop = rule.desktop ?: p.desktopByDefault
+        tab.muted = rule.muted
+        tab.web?.let { applySite(tab, it, p) }
+    }
+
+    private fun beginNavigation(tab: WebTab, url: String): String {
+        if (tab == active) denyMedia()
+        updateSite(tab, url, getPreferences())
+        tab.siteColor = null
+        tab.console.clear()
+        tab.chromeHidden = false
+        tab.toolbarScrollDelta = 0
+        val next = ShieldRules.navigate(url, tab.policy)
+        val stats = MutableStateFlow(ShieldStats(removed = next.removed, upgraded = if (next.upgraded) 1 else 0))
+        tab.shieldStats = stats
+        tab.visit = stats
+        tab.preparedAddress = next.url
+        return next.url
+    }
+
+    private fun applySite(tab: WebTab, web: WebView, p: Preferences) {
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, !tab.policy.enabled || !tab.policy.thirdParty)
+        web.settings.textZoom = tab.textZoom
+        web.settings.setSupportZoom(p.zoomEnabled)
+        web.settings.safeBrowsingEnabled = p.safeBrowsing && privateProfile == null
+        web.settings.cacheMode = if (p.persistCache) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_NO_CACHE
+        if (canMute) WebViewCompat.setAudioMuted(web, tab.muted)
+        applyAgent(tab, web)
+    }
+
+    private fun updateCosmetics(tab: WebTab, view: WebView, p: Preferences) {
+        view.evaluateJavascript(
+            "(function(){let s=document.getElementById('dino-cosmetic-filters');" +
+                if (p.cosmeticFiltering && tab.policy.enabled && tab.policy.trackers) {
+                    "if(!s&&document.head){s=document.createElement('style');s.id='dino-cosmetic-filters';" +
+                        "s.textContent='ins.adsbygoogle,[id^=google_ads_iframe_],[data-ad-client][data-ad-slot]{display:none!important}';document.head.append(s);}})()"
+                } else {
+                    "s?.remove();})()"
+                },
+            null
+        )
+    }
+
+    private fun toSaved(tab: WebTab): SavedTab = SavedTab(tab.id, tab.url.takeUnless { tab.atHome }, tab.title, tab.pinned, tab.lastUsed, tab.group)
+
+    private fun fromSaved(tab: SavedTab): WebTab = WebTab(tab.id).apply {
+        url = tab.url
+        title = tab.title
+        atHome = tab.url == null
+        pinned = tab.pinned
+        group = tab.group
+        lastUsed = tab.lastUsed
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun create(tab: WebTab): WebView {
+        while (tabs.count { it.web != null } >= liveLimit) {
+            val oldest = tabs.filter { it != tab && it.web != null }.minByOrNull { it.lastUsed } ?: break
+            oldest.web?.let { web ->
+                oldest.saved = Bundle().also { web.saveState(it) }
+                oldest.scroll = web.scrollY
+            }
+            destroy(oldest)
+        }
+        val web = WebView(context)
+        privateProfile?.let { WebViewCompat.setProfile(web, it) }
+        tab.web = web
+        with(web.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            safeBrowsingEnabled = false
+            mediaPlaybackRequiresUserGesture = true
+            builtInZoomControls = true
+            displayZoomControls = false
+            cacheMode = if (getPreferences().persistCache) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_NO_CACHE
+            setSupportMultipleWindows(true)
+            textZoom = tab.textZoom
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, false)
+        }
+        applySite(tab, web, getPreferences())
+        web.webViewClient = createClient(tab)
+        web.webChromeClient = createChrome(tab)
+        EqualizerEngine.install(context, web)
+        installPageGestures(web, getPreferences, { tab == active && tab.web == web && fullscreen == null }, ::back, ::forward, ::reload)
+        val threshold = (context.resources.displayMetrics.density * 40).toInt().coerceAtLeast(1)
+        web.setOnScrollChangeListener { _, _, y, _, previous ->
+            val delta = y - previous
+            if (tab.web == web && delta != 0) {
+                val accumulated = tab.toolbarScrollDelta
+                tab.toolbarScrollDelta = if ((accumulated > 0) == (delta > 0)) accumulated + delta else delta
+                if (y < threshold || tab.toolbarScrollDelta < -threshold) {
+                    tab.chromeHidden = false
+                    tab.toolbarScrollDelta = 0
+                } else if (tab.toolbarScrollDelta > threshold) {
+                    tab.chromeHidden = true
+                    tab.toolbarScrollDelta = 0
+                }
+            }
+        }
+        web.setFindListener { ordinal, total, finished ->
+            if (tab == active && tab.web == web && finished) {
+                findMatches = (if (total > 0) ordinal + 1 else 0) to total
+            }
+        }
+        web.setDownloadListener { url, _, disposition, mime, _ ->
+            if (tab.web == web) onDownload(tab, url, disposition, mime)
+        }
+        return web
+    }
+
+    private fun createClient(tab: WebTab) = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (!request.isForMainFrame) return false
+            val url = request.url.toString()
+            if (!isWebAddress(url)) return true
+            if (tab.web != view) return true
+            val target = beginNavigation(tab, url)
+            if (target == url) return false
+            view.loadUrl(target)
+            return true
+        }
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+            val host = request.url.host?.lowercase() ?: return null
+            if (request.isForMainFrame || !ShieldRules.block(host, tab.policy)) return null
+            ShieldRules.blocked(host, tab.shieldStats)
+            blockedRequests.update { it + 1 }
+            return android.webkit.WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(byteArrayOf()))
+        }
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            if (tab.web != view || !isWebAddress(url)) return
+            if (tab.preparedAddress != url) beginNavigation(tab, url)
+            tab.preparedAddress = null
+            tab.url = url
+            tab.error = null
+            tab.progress = 0
+            tab.favicon = favicon
+            refreshHistory(tab, view)
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            if (tab.web != view || !isWebAddress(url)) return
+            tab.url = url
+            refreshHistory(tab, view)
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            if (tab.web == view) updateCosmetics(tab, view, getPreferences())
+            if (tab.web != view || tab.url != url) return
+            tab.progress = 100
+            refreshHistory(tab, view)
+            if (tab.error == null) {
+                tab.title = view.title?.takeIf(String::isNotBlank) ?: url
+                onVisit(url, tab.title)
+                view.evaluateJavascript(
+                    """(function(){const t=[...document.querySelectorAll('meta[name="theme-color"]')].find(e=>!e.media||matchMedia(e.media).matches);return t?t.content:''})()"""
+                ) { value ->
+                    if (tab.web == view && tab.url == url) {
+                        val hex = value.trim('"').takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }
+                        if (hex != null) tab.siteColor = android.graphics.Color.parseColor(hex)
+                    }
+                }
+            }
+            if (tab.scroll > 0) {
+                view.scrollTo(0, tab.scroll)
+                tab.scroll = 0
+            }
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (tab.web != view || !request.isForMainFrame || tab.url != request.url.toString() || tab.error != null) return
+            fail(tab, if ("CLEARTEXT" in error.description) "This address requires HTTPS." else "Check the address and your connection, then try again.")
+        }
+
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            handler.cancel()
+            if (tab.web == view && tab.url == error.url) fail(tab, "Dino blocked an untrusted connection.")
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (tab.web == view) {
+                destroy(tab)
+                fail(tab, "The page stopped responding. Reload it to continue.")
+            }
+            return true
+        }
+    }
+
+    private fun createChrome(tab: WebTab) = object : WebChromeClient() {
+        override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+            if (privateProfile == null && getPreferences().recordConsole) {
+                if (tab.console.size == 30) tab.console.removeAt(0)
+                tab.console.add(message.messageLevel().name + " · " + message.message().take(400))
+            }
+            return true
+        }
+        override fun onProgressChanged(view: WebView, progress: Int) {
+            if (tab.web == view && tab.error == null) tab.progress = progress
+        }
+
+        override fun onReceivedTitle(view: WebView, title: String) {
+            if (tab.web == view && tab.error == null && title.isNotBlank()) tab.title = title
+        }
+
+        override fun onReceivedIcon(view: WebView, icon: Bitmap) {
+            if (tab.web == view) tab.favicon = icon
+        }
+
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val allowed = mediaPermissions(request.resources)
+            if (tab != active ||
+                privateProfile != null ||
+                !getPreferences().askForMedia ||
+                allowed.isEmpty() ||
+                !matchesSecureOrigin(request.origin.toString(), tab.web?.url) ||
+                mediaRequest != null
+            ) {
+                request.deny()
+                return
+            }
+            mediaRequest = SiteMediaRequest(tab, request, allowed)
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (mediaRequest?.request == request) mediaRequest = null
+        }
+
+        override fun onCreateWindow(view: WebView, dialog: Boolean, userGesture: Boolean, message: Message): Boolean {
+            if (tab.web != view || tab != active || (!userGesture && getPreferences().blockPopups)) {
+                if (tab.web == view && tab == active) onPopupBlocked()
+                return false
+            }
+            val transport = message.obj as? WebView.WebViewTransport ?: return false
+            val next = newTab() ?: return false
+            next.atHome = false
+            transport.webView = create(next)
+            message.sendToTarget()
+            return true
+        }
+
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            if (tab == active && tab.web != null && fullscreen == null) {
+                fullscreen = view
+                hideFullscreen = callback
+            } else {
+                callback.onCustomViewHidden()
+            }
+        }
+
+        override fun onHideCustomView() {
+            if (tab == active) exitFullscreen()
+        }
+    }
+
+    private fun fail(tab: WebTab, error: String) {
+        tab.error = error
+        tab.progress = 100
+    }
+
+    private fun refreshHistory(tab: WebTab, view: WebView) {
+        tab.canGoBack = view.canGoBack()
+        tab.canGoForward = view.canGoForward()
+    }
+
+    private fun applyAgent(tab: WebTab, web: WebView) {
+        val settings = web.settings
+        val original = tab.mobileAgent ?: settings.userAgentString.also { tab.mobileAgent = it }
+        val userAgent = if (tab.desktop) {
+            val version = Regex("Chrome/([0-9.]+)").find(original)?.groupValues?.get(1)
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" +
+                (version ?: "110.0.0.0") + " Safari/537.36"
+        } else {
+            original
+        }
+        if (settings.userAgentString != userAgent) settings.userAgentString = userAgent
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = tab.desktop
+    }
+
+    private fun destroy(tab: WebTab) {
+        if (mediaRequest?.tab == tab) denyMedia()
+        val web = tab.web ?: return
+        tab.web = null
+        (web.parent as? ViewGroup)?.removeView(web)
+        web.destroy()
+    }
+}

@@ -1,0 +1,343 @@
+package com.shubh26000.dinobrowser.data
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+internal class NewerBrowserDataException : IllegalStateException("A newer Dino version wrote this library.")
+
+internal object BrowserDataCodec {
+    fun encode(data: BrowserData): ByteArray = JSONObject().apply {
+        put("schema", 3)
+        put(
+            "preferences",
+            JSONObject().apply {
+                put("engine", data.preferences.engine.name)
+                put("theme", data.preferences.theme.name)
+                put("bottomAddressBar", data.preferences.bottomAddressBar)
+                put("restoreTabs", data.preferences.restoreTabs)
+                put("keepSiteData", data.preferences.keepSiteData)
+                put("persistCache", data.preferences.persistCache)
+                put("matchSiteColors", data.preferences.matchSiteColors)
+                put("suggestions", data.preferences.suggestions)
+                put("fullAddress", data.preferences.fullAddress)
+                put("externalNewTab", data.preferences.externalNewTab)
+                put("showClock", data.preferences.showClock)
+                put("showDate", data.preferences.showDate)
+                put("clock24", data.preferences.clock24)
+                put("showSeconds", data.preferences.showSeconds)
+                put("showSearchBox", data.preferences.showSearchBox)
+                put("showShortcuts", data.preferences.showShortcuts)
+                put("wallpaper", data.preferences.wallpaper.name)
+                put("startWidgets", data.preferences.startWidgets)
+                put("pageGestures", data.preferences.pageGestures)
+                put("invertGestures", data.preferences.invertGestures)
+                put("gestureDistance", data.preferences.gestureDistance)
+                put("mouseHistory", data.preferences.mouseHistory)
+                put("horizontalWheel", data.preferences.horizontalWheel)
+                put("pullRefresh", data.preferences.pullRefresh)
+                put("soundOutput", data.preferences.soundOutput.name)
+                put("soundUseRoute", data.preferences.soundUseRoute)
+                put("soundBackground", data.preferences.soundBackground)
+                put("mediaNotification", data.preferences.mediaNotification)
+                put("pictureInPicture", data.preferences.pictureInPicture)
+                put("customPresets", JSONObject().apply { data.preferences.customPresets.forEach { (name, curve) -> put(name, JSONArray(curve)) } })
+                put("customHosts", JSONArray(data.preferences.customHosts))
+                put("customHostsEnabled", data.preferences.customHostsEnabled)
+                put("cosmeticFiltering", data.preferences.cosmeticFiltering)
+                put("safeBrowsing", data.preferences.safeBrowsing)
+                put("askForMedia", data.preferences.askForMedia)
+                put("recordConsole", data.preferences.recordConsole)
+                put("haptic", data.preferences.haptic)
+                put("swipePanel", data.preferences.swipePanel)
+                put("swipeTabs", data.preferences.swipeTabs)
+                put("keyboardShortcuts", data.preferences.keyboardShortcuts)
+                put("tintSystemBars", data.preferences.tintSystemBars)
+                put("hideToolbars", data.preferences.hideToolbars)
+                put("securePrivate", data.preferences.securePrivate)
+                put("closePrivateOnLeave", data.preferences.closePrivateOnLeave)
+                put("privateNotification", data.preferences.privateNotification)
+                put("soundEnabled", data.preferences.soundEnabled)
+                put("soundLimiter", data.preferences.soundLimiter)
+                put("soundPreamp", data.preferences.soundPreamp)
+                put("rememberEqualizer", data.preferences.rememberEqualizer)
+                put("soundCompareToggle", data.preferences.soundCompareToggle)
+                put("autoUpdate", data.preferences.autoUpdate)
+                put("updatesWiFi", data.preferences.updatesWiFi)
+                put("tabList", data.preferences.tabList)
+                put("desktopByDefault", data.preferences.desktopByDefault)
+                put("openNextToCurrent", data.preferences.openNextToCurrent)
+                put("confirmCloseMany", data.preferences.confirmCloseMany)
+                put("blockPopups", data.preferences.blockPopups)
+                put("shieldsEnabled", data.preferences.shieldsEnabled)
+                put("blockTrackers", data.preferences.blockTrackers)
+                put("stripTracking", data.preferences.stripTracking)
+                put("httpsFirst", data.preferences.httpsFirst)
+                put("blockThirdParty", data.preferences.blockThirdParty)
+                put("showDownloadNotifications", data.preferences.showDownloadNotifications)
+                put("askDownloads", data.preferences.askDownloads)
+                put("zoomEnabled", data.preferences.zoomEnabled)
+                put("defaultZoom", data.preferences.defaultZoom)
+                put("motion", data.preferences.motion.name)
+                put("toolbar", JSONArray(data.preferences.toolbar.map { it.name }))
+                put("tiles", JSONArray(data.preferences.tiles.map { it.name }))
+                put(
+                    "sites",
+                    JSONObject().apply {
+                        data.preferences.sites.entries.take(250).forEach { (host, rule) ->
+                            put(
+                                host,
+                                JSONObject().apply {
+                                    put("shields", rule.shields)
+                                    put("trackers", rule.trackers)
+                                    put("trackingParameters", rule.trackingParameters)
+                                    put("https", rule.https)
+                                    put("thirdPartyCookies", rule.thirdPartyCookies)
+                                    put("desktop", rule.desktop)
+                                    put("zoom", rule.zoom)
+                                    put("muted", rule.muted)
+                                    put("equalizer", rule.equalizer)
+                                    put("bands", JSONArray(rule.bands.take(10)))
+                                    put("allowed", JSONArray(rule.allowedDomains.take(100)))
+                                }
+                            )
+                        }
+                    }
+                )
+            }
+        )
+        put(
+            "bookmarks",
+            JSONArray(
+                data.bookmarks.take(MAX_BOOKMARKS).map {
+                    link(it.url, it.title).put("id", it.id).put("folder", it.folder)
+                }
+            )
+        )
+        put(
+            "history",
+            JSONArray(
+                data.history.take(MAX_VISITS).map {
+                    link(it.url, it.title).put("at", it.timeMillis)
+                }
+            )
+        )
+        data.shortcuts?.let { shortcuts ->
+            put(
+                "shortcuts",
+                JSONArray(
+                    shortcuts.take(MAX_SHORTCUTS).map {
+                        link(it.url, it.title).put("id", it.id)
+                    }
+                )
+            )
+        }
+        data.session?.let { put("session", encodeSession(it)) }
+        data.pendingUpdate?.let { pending ->
+            put("pendingUpdate", JSONObject().put("versionCode", pending.versionCode).put("session", encodeSession(pending.session)))
+        }
+    }.toString().toByteArray(Charsets.UTF_8)
+
+    private fun encodeSession(session: SavedSession) = JSONObject().apply {
+        put("active", session.active)
+        put(
+            "tabs",
+            JSONArray(
+                session.tabs.take(MAX_SAVED_TABS).map {
+                    link(it.url, it.title).put("id", it.id).put("pin", it.pinned).put("used", it.lastUsed).put("group", it.group)
+                }
+            )
+        )
+    }
+
+    fun decode(bytes: ByteArray): BrowserData {
+        val state = JSONObject(bytes.toString(Charsets.UTF_8))
+        val rawVersion = state.opt("schema")
+        if (rawVersion !is Int) throw JSONException("Missing or invalid Dino library schema.")
+        if (rawVersion > 3) throw NewerBrowserDataException()
+        if (rawVersion < 0) throw JSONException("Invalid Dino library schema.")
+        // Schema 0 stored preferences directly in the root object.
+        val prefs = if (rawVersion == 0) state else state.getJSONObject("preferences")
+        return BrowserData(
+            preferences = Preferences(
+                engine = choice(prefs.text("engine", 32), SearchEngine.Google),
+                theme = choice(prefs.text("theme", 32), BrowserTheme.Dino),
+                bottomAddressBar = prefs.flag("bottomAddressBar"),
+                restoreTabs = prefs.flag("restoreTabs", true),
+                keepSiteData = prefs.flag("keepSiteData"),
+                persistCache = prefs.flag("persistCache"),
+                matchSiteColors = prefs.flag("matchSiteColors", true),
+                suggestions = prefs.flag("suggestions", true),
+                fullAddress = prefs.flag("fullAddress", false),
+                externalNewTab = prefs.flag("externalNewTab", true),
+                showClock = prefs.flag("showClock", true),
+                showDate = prefs.flag("showDate", true),
+                clock24 = prefs.flag("clock24", false),
+                showSeconds = prefs.flag("showSeconds", false),
+                showSearchBox = prefs.flag("showSearchBox", true),
+                showShortcuts = prefs.flag("showShortcuts", true),
+                wallpaper = choice(prefs.text("wallpaper", 32), StartWallpaper.Theme),
+                startWidgets = prefs.flag("startWidgets", true),
+                pageGestures = prefs.flag("pageGestures", true),
+                invertGestures = prefs.flag("invertGestures"),
+                gestureDistance = prefs.optInt("gestureDistance", 72).coerceIn(36, 144),
+                mouseHistory = prefs.flag("mouseHistory", true),
+                horizontalWheel = prefs.flag("horizontalWheel"),
+                pullRefresh = prefs.flag("pullRefresh"),
+                soundOutput = choice(prefs.text("soundOutput", 32), SoundOutput.Auto),
+                soundUseRoute = prefs.flag("soundUseRoute"),
+                soundBackground = prefs.flag("soundBackground", true),
+                mediaNotification = prefs.flag("mediaNotification"),
+                pictureInPicture = prefs.flag("pictureInPicture", true),
+                customPresets = readPresets(prefs.optJSONObject("customPresets")),
+                customHosts = readHosts(prefs.optJSONArray("customHosts")),
+                customHostsEnabled = prefs.flag("customHostsEnabled", true),
+                cosmeticFiltering = prefs.flag("cosmeticFiltering"),
+                safeBrowsing = prefs.flag("safeBrowsing"),
+                askForMedia = prefs.flag("askForMedia"),
+                recordConsole = prefs.flag("recordConsole"),
+                haptic = prefs.flag("haptic", true),
+                swipePanel = prefs.flag("swipePanel", true),
+                swipeTabs = prefs.flag("swipeTabs", true),
+                keyboardShortcuts = prefs.flag("keyboardShortcuts", true),
+                tintSystemBars = prefs.flag("tintSystemBars", true),
+                hideToolbars = prefs.flag("hideToolbars", true),
+                securePrivate = prefs.flag("securePrivate", true),
+                closePrivateOnLeave = prefs.flag("closePrivateOnLeave", false),
+                privateNotification = prefs.flag("privateNotification", true),
+                soundEnabled = prefs.flag("soundEnabled", true),
+                soundLimiter = prefs.flag("soundLimiter", true),
+                soundPreamp = prefs.optInt("soundPreamp").coerceIn(-12, 6),
+                rememberEqualizer = prefs.flag("rememberEqualizer", true),
+                soundCompareToggle = prefs.flag("soundCompareToggle", false),
+                autoUpdate = prefs.flag("autoUpdate", true),
+                updatesWiFi = prefs.flag("updatesWiFi", true),
+                tabList = prefs.flag("tabList", false),
+                desktopByDefault = prefs.flag("desktopByDefault", false),
+                openNextToCurrent = prefs.flag("openNextToCurrent", false),
+                confirmCloseMany = prefs.flag("confirmCloseMany", true),
+                blockPopups = prefs.flag("blockPopups", true),
+                shieldsEnabled = prefs.flag("shieldsEnabled", true),
+                blockTrackers = prefs.flag("blockTrackers", true),
+                stripTracking = prefs.flag("stripTracking", true),
+                httpsFirst = prefs.flag("httpsFirst", true),
+                blockThirdParty = prefs.flag("blockThirdParty", true),
+                showDownloadNotifications = prefs.flag("showDownloadNotifications", true),
+                askDownloads = prefs.flag("askDownloads", false),
+                zoomEnabled = prefs.flag("zoomEnabled", true),
+                defaultZoom = prefs.optInt("defaultZoom", 100).coerceIn(50, 300),
+                motion = choice(prefs.text("motion", 32), MotionMode.System),
+                toolbar = ToolbarSlot.normalize(prefs.names<ToolbarSlot>("toolbar") ?: ToolbarSlot.default),
+                tiles = prefs.names<PanelTile>("tiles") ?: PanelTile.default,
+                sites = readSites(prefs.optJSONObject("sites"))
+            ),
+            bookmarks = state.entries("bookmarks", MAX_BOOKMARKS) { entry ->
+                val id = entry.id() ?: return@entries null
+                val url = entry.url() ?: return@entries null
+                Bookmark(id, url, entry.title(url), entry.text("folder", 160))
+            }.distinctBy(Bookmark::id),
+            history = state.entries("history", MAX_VISITS) { entry ->
+                val url = entry.url() ?: return@entries null
+                val time = entry.optLong("at", -1)
+                if (time < 0) return@entries null
+                Visit(url, entry.title(url), time)
+            }.sortedByDescending(Visit::timeMillis),
+            shortcuts = if (state.has("shortcuts")) {
+                state.entries("shortcuts", MAX_SHORTCUTS) { entry ->
+                    val id = entry.id() ?: return@entries null
+                    val url = entry.url() ?: return@entries null
+                    Shortcut(id, url, entry.title(url))
+                }.distinctBy(Shortcut::id)
+            } else {
+                null
+            },
+            session = state.optJSONObject("session")?.let(::decodeSession),
+            pendingUpdate = state.optJSONObject("pendingUpdate")?.let { item ->
+                val code = item.optLong("versionCode")
+                if (code <= 0) null else item.optJSONObject("session")?.let(::decodeSession)?.let { PendingUpdateSession(code, it) }
+            }
+        )
+    }
+
+    private fun readHosts(hosts: JSONArray?): Set<String> = buildSet {
+        if (hosts == null) return@buildSet
+        repeat(minOf(hosts.length(), 5000)) { index ->
+            val host = hosts.optString(index)
+            if (host.matches(Regex("[a-z0-9.-]{1,253}")) && isWebAddress("https://$host/")) add(host)
+        }
+    }
+
+    private fun readPresets(presets: JSONObject?): Map<String, List<Int>> = buildMap {
+        if (presets == null) return@buildMap
+        for (name in presets.keys().asSequence().take(24)) {
+            if (name.isBlank() || name.length > 40) continue
+            val bands = presets.optJSONArray(name) ?: continue
+            if (bands.length() == 10) put(name, List(10) { bands.optInt(it).coerceIn(-12, 12) })
+        }
+    }
+
+    private fun readSites(sites: JSONObject?): Map<String, SitePreferences> = buildMap {
+        if (sites == null) return@buildMap
+        for (host in sites.keys().asSequence().take(250)) {
+            if (host.isBlank() || host.length > 253 || !isWebAddress("https://$host/")) continue
+            val rule = sites.optJSONObject(host) ?: continue
+            val allowed = rule.optJSONArray("allowed")
+            put(
+                host,
+                SitePreferences(
+                    shields = rule.opt("shields") as? Boolean,
+                    trackers = rule.opt("trackers") as? Boolean,
+                    trackingParameters = rule.opt("trackingParameters") as? Boolean,
+                    https = rule.opt("https") as? Boolean,
+                    thirdPartyCookies = rule.opt("thirdPartyCookies") as? Boolean,
+                    desktop = rule.opt("desktop") as? Boolean,
+                    zoom = (rule.opt("zoom") as? Int)?.takeIf { it in 50..300 },
+                    muted = rule.flag("muted"),
+                    equalizer = rule.flag("equalizer"),
+                    bands = List(10) { index -> (rule.optJSONArray("bands")?.opt(index) as? Int ?: 0).coerceIn(-12, 12) },
+                    allowedDomains = (0 until minOf(100, allowed?.length() ?: 0))
+                        .mapNotNull { allowed?.opt(it) as? String }
+                        .filter { it.length <= 253 && isWebAddress("https://$it/") }.toSet()
+                )
+            )
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> JSONObject.names(key: String): List<T>? {
+        val array = optJSONArray(key) ?: return null
+        return (0 until minOf(array.length(), 32)).mapNotNull { i ->
+            enumValues<T>().find { it.name == array.optString(i) }
+        }.distinct()
+    }
+
+    private fun decodeSession(session: JSONObject): SavedSession? {
+        val tabs = session.entries("tabs", MAX_SAVED_TABS) { tab ->
+            val id = tab.id() ?: return@entries null
+            val url = if (tab.has("url")) tab.url() ?: return@entries null else null
+            SavedTab(id, url, tab.title(url.orEmpty()), tab.flag("pin"), tab.optLong("used").coerceAtLeast(0), tab.text("group", 40).trim().ifBlank { null })
+        }.distinctBy(SavedTab::id)
+        if (tabs.isEmpty()) return null
+        val active = session.text("active", 64).takeIf { id -> tabs.any { it.id == id } }
+        return SavedSession(active ?: tabs.first().id, tabs)
+    }
+
+    private fun link(url: String?, title: String) = JSONObject().put("url", url).put("title", title.take(512))
+
+    private fun JSONObject.text(key: String, limit: Int) = (opt(key) as? String).orEmpty().take(limit)
+    private fun JSONObject.flag(key: String, fallback: Boolean = false) = opt(key) as? Boolean ?: fallback
+    private fun JSONObject.url() = (opt("url") as? String)?.takeIf(::isWebAddress)
+    private fun JSONObject.id() = (opt("id") as? String)?.takeIf {
+        it.length in 1..64 &&
+            it.all { c ->
+                c.isLetterOrDigit() || c == '-' || c == '_'
+            }
+    }
+    private fun JSONObject.title(fallback: String) = text("title", 512).ifBlank { fallback.take(512) }
+
+    private fun <T : Any> JSONObject.entries(key: String, limit: Int, read: (JSONObject) -> T?): List<T> {
+        val array = optJSONArray(key) ?: return emptyList()
+        return (0 until minOf(array.length(), limit)).mapNotNull { array.optJSONObject(it)?.let(read) }
+    }
+
+    private inline fun <reified T : Enum<T>> choice(value: String, default: T) = enumValues<T>().firstOrNull { it.name.equals(value, ignoreCase = true) } ?: default
+}
