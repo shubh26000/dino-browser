@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { setTimeout: sleep } = require('node:timers/promises');
+const { extractFile, uncache } = require('@electron/asar');
 const { version } = require('../../package.json');
 const { launchBrowser } = require('./harness');
 const { startFixtureServers } = require('./fixture-server');
@@ -34,11 +35,33 @@ async function waitForUninstall(exe) {
   }
 }
 
+async function waitForInstalledVersion(installDir, uninstall) {
+  const archive = path.join(installDir, 'resources', 'app.asar');
+  const deadline = Date.now() + 90000;
+  while (Date.now() < deadline) {
+    try {
+      uncache(archive);
+      const installedVersion = JSON.parse(extractFile(archive, 'package.json').toString('utf8')).version;
+      if (installedVersion === version) {
+        await fs.access(uninstall);
+        return;
+      }
+    } catch {
+      // The installer can temporarily remove or lock these files during the upgrade.
+    }
+    await sleep(500);
+  }
+  throw new Error(`The automatic installer did not upgrade Dino to ${version}.`);
+}
+
 async function run() {
   assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Use an isolated GitHub Actions runner for the real installer test.');
   assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted', 'The runner must be disposable.');
   assert.ok(process.argv[2], 'Pass the previous release installer path.');
   const previous = path.resolve(process.argv[2]);
+  const previousVersion = process.argv[3] || '2.0.1';
+  const automatic = process.argv.includes('--automatic');
+  const startupBehavior = automatic ? 'home' : 'continue';
   const candidate = path.resolve('dist', `Dino-Browser-Setup-${version}.exe`);
   await fs.access(previous);
   await fs.access(candidate);
@@ -52,22 +75,38 @@ async function run() {
   try {
     await runInstaller(previous, ['/S', `/D=${installDir}`]);
     browser = await launchBrowser({ installedExecutable, userDataDir, logName: 'installer-old-version' });
-    assert.equal(await browser.electronApp.evaluate(({ app }) => app.getVersion()), '2.0.1');
+    assert.equal(await browser.electronApp.evaluate(({ app }) => app.getVersion()), previousVersion);
     const url = `${fixture.httpUrl}/normal`;
-    await browser.uiPage.evaluate(() => window.browser.updateSettings({ startupBehavior: 'continue', autoUpdateApp: false }));
+    await browser.uiPage.evaluate(({ startupBehavior, automatic }) => window.browser.updateSettings(
+      automatic ? { startupBehavior } : { startupBehavior, autoUpdateApp: false },
+    ), { startupBehavior, automatic });
     await browser.uiPage.evaluate((address) => window.browser.navigate(address), url);
     await browser.uiPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
     await browser.uiPage.evaluate(() => window.browser.toggleBookmark());
+    if (automatic) {
+      const update = await browser.uiPage.waitForFunction(async () => {
+        const status = await window.browser.getUpdateStatus();
+        return ['downloaded', 'error', 'not-available'].includes(status.state) ? status : null;
+      }, null, { timeout: 150000 });
+      const status = await update.jsonValue();
+      assert.equal(status.state, 'downloaded', JSON.stringify(status));
+      assert.equal(status.availableVersion, version);
+      console.log(`PASS Dino ${previousVersion} automatically downloaded ${version} from GitHub`);
+    }
     await browser.close();
     browser = null;
 
-    // The upgrade flag sent by electron-updater also supports older clients that omit /S.
-    await runInstaller(candidate, ['--updated', `/D=${installDir}`]);
+    if (automatic) {
+      await waitForInstalledVersion(installDir, uninstall);
+    } else {
+      // The upgrade flag sent by electron-updater also supports older clients that omit /S.
+      await runInstaller(candidate, ['--updated', `/D=${installDir}`]);
+    }
     browser = await launchBrowser({ installedExecutable, userDataDir, logName: 'installer-upgraded-version' });
     assert.equal(await browser.electronApp.evaluate(({ app }) => app.getVersion()), version);
     await browser.uiPage.waitForFunction((address) => document.querySelector('#address').value === address, url);
     const library = await browser.uiPage.evaluate(() => window.browser.getLibrary());
-    assert.equal(library.settings.startupBehavior, 'continue');
+    assert.equal(library.settings.startupBehavior, startupBehavior);
     assert.equal(library.bookmarks.some((bookmark) => bookmark.url === url), true);
     await browser.close();
     browser = null;
@@ -75,7 +114,7 @@ async function run() {
     await runInstaller(uninstall, ['/S']);
     await waitForUninstall(installedExecutable);
     await fs.access(path.join(userDataDir, 'browser-data.enc'));
-    console.log(`PASS fresh 2.0.1 install, silent upgrade to ${version}, profile and session retention, and uninstall`);
+    console.log(`PASS fresh ${previousVersion} install, ${automatic ? 'automatic' : 'silent'} upgrade to ${version}, profile and session retention, and uninstall`);
   } finally {
     await browser?.close();
     await fixture.close();

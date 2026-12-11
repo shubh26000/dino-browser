@@ -20,6 +20,7 @@ jobs:
     runs-on: windows-latest
     env:
       DINO_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3"]'), inputs.tag || github.ref_name) }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -44,7 +45,7 @@ jobs:
           }
 
       - name: Sign in to Azure for Artifact Signing
-        if: env.DINO_RELEASE_TAG != 'v2.0.2' && vars.DINO_SIGNING_PROVIDER == 'azure'
+        if: env.DINO_ALLOW_UNSIGNED != 'true' && vars.DINO_SIGNING_PROVIDER == 'azure'
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -52,7 +53,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Build signed Windows installer and verify its publisher
-        if: env.DINO_RELEASE_TAG != 'v2.0.2'
+        if: env.DINO_ALLOW_UNSIGNED != 'true'
         shell: pwsh
         env:
           DINO_SIGNING_PROVIDER: ${{ vars.DINO_SIGNING_PROVIDER }}
@@ -76,8 +77,8 @@ jobs:
           node -e "const config = require('js-yaml').load(require('node:fs').readFileSync('dist/win-unpacked/resources/app-update.yml', 'utf8')); require('node:assert/strict').deepEqual(config.publisherName, [process.env.DINO_SIGNING_PUBLISHER.trim()]);"
           if ($LASTEXITCODE -ne 0) { throw "Updater publisher configuration is missing or incorrect" }
 
-      - name: Build the approved unsigned 2.0.2 installer
-        if: env.DINO_RELEASE_TAG == 'v2.0.2'
+      - name: Build the approved unsigned installer
+        if: env.DINO_ALLOW_UNSIGNED == 'true'
         run: npm run build:win -- --publish never
 
       - name: Verify installer digest and updater metadata
@@ -104,8 +105,10 @@ jobs:
           # The legacy installer must run from a long Windows path without an 8.3 alias.
           $env:TEMP = (New-Item -ItemType Directory -Path (Join-Path $env:GITHUB_WORKSPACE 'dist/installer-lifecycle-temp') -Force).FullName
           $env:TMP = $env:TEMP
-          gh release download v2.0.1 --pattern 'Dino-Browser-Setup-2.0.1.exe' --dir $env:RUNNER_TEMP
-          node test/e2e/installer-lifecycle.js (Join-Path $env:RUNNER_TEMP 'Dino-Browser-Setup-2.0.1.exe')
+          $previousVersion = if ($env:DINO_RELEASE_TAG -eq 'v2.0.3') { '2.0.2' } else { '2.0.1' }
+          $previousInstaller = "Dino-Browser-Setup-$previousVersion.exe"
+          gh release download "v$previousVersion" --pattern $previousInstaller --dir $env:RUNNER_TEMP
+          node test/e2e/installer-lifecycle.js (Join-Path $env:RUNNER_TEMP $previousInstaller) $previousVersion
 
       - name: Create or update GitHub release assets
         shell: pwsh
@@ -126,6 +129,16 @@ jobs:
               "- Sound panel, browser navigation, and session restore fixes."
               ""
               "The Windows installer for this release is unsigned."
+            ) -join "`n"
+          } elseif ($tag -eq 'v2.0.3') {
+            $notes = @(
+              "Windows installer and in-app update for Dino Browser 2.0.3."
+              ""
+              "- Smoother motion for tabs, menus, wallpapers, Settings, and site colors, with Reduce motion support."
+              "- Fixed Settings → About navigation and Sound equalizer contrast."
+              "- Kept YouTube playback notices visible and stopped Shields from changing video playback speed or position."
+              ""
+              "The Windows installer is unsigned. Dino downloads the update when automatic updates are enabled and installs it on restart or exit."
             ) -join "`n"
           }
 
@@ -160,3 +173,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Could not publish release $tag"
           }
+
+      - name: Verify automatic update from the public GitHub release
+        if: env.DINO_RELEASE_TAG == 'v2.0.3'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:TEMP = (Get-Item -LiteralPath 'dist/installer-lifecycle-temp').FullName
+          $env:TMP = $env:TEMP
+          node test/e2e/installer-lifecycle.js (Join-Path $env:RUNNER_TEMP 'Dino-Browser-Setup-2.0.2.exe') 2.0.2 --automatic
