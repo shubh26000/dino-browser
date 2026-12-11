@@ -3,21 +3,41 @@
   <h1>Dino Browser</h1>
   <p>A browser for Windows and Android with a customizable start page, per-site privacy controls, and a built-in equalizer.</p>
   <p>
-    <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>Download for Windows</strong></a>
+    <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
     ·
-    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk"><strong>Download Android preview</strong></a>
+    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk"><strong>📱 Download Android preview</strong></a>
   </p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI status"></a>
     <a href="https://github.com/shubh26000/dino-browser/actions/workflows/android.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/android.yml/badge.svg?branch=main" alt="Android CI status"></a>
   </p>
   <p>
+    <a href="#screenshots">📸 Screenshots</a> ·
     <a href="#install">Install</a> ·
     <a href="#features">Features</a> ·
-    <a href="#build-and-test">Build and test</a> ·
-    <a href="#documentation">Documentation</a>
+    <a href="#build-and-test">🛠️ Build and test</a> ·
+    <a href="#documentation">Docs</a>
   </p>
 </div>
+
+## Screenshots
+
+<table>
+  <thead>
+    <tr>
+      <th>🖥️ Windows 2.0.2</th>
+      <th>📱 Android 0.5.0 preview</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" valign="top"><a href="docs/screenshots/windows-start-page.png"><img src="docs/screenshots/windows-start-page.png" width="660" alt="Dino Browser on Windows showing the Forest Falls start page, address bar, shortcuts, and privacy activity widget"></a></td>
+      <td align="center" valign="top"><a href="docs/screenshots/android-start-page.png"><img src="docs/screenshots/android-start-page.png" width="190" alt="Dino Browser on Android showing the Forest Falls start page, shortcuts, Shields activity, and bottom navigation"></a></td>
+    </tr>
+  </tbody>
+</table>
+
+Click either screenshot to view it at full size. Both show the Forest Falls wallpaper by Basile Morin. [Photo credit and license](assets/wallpapers/CREDITS.md).
 
 ## Install
 
@@ -39,12 +59,20 @@ Run [the Dino Browser 1.0.6 installer](https://github.com/shubh26000/dino-browse
 
 | Feature | Windows | Android |
 | --- | --- | --- |
-| **Start page** | Wallpapers, custom photos, shortcuts, notes, and adaptive toolbar colors | Wallpaper gallery, editable shortcuts, and recent-page and Shields widgets |
-| **Tabs and navigation** | Pinned tabs, collapsible groups, session restore, and two-finger touchpad gestures | Tab groups, drag ordering, a tablet-width tab strip, and swipe calibration |
-| **Sound** | Per-site 10-band EQ, speaker and headphone profiles, and hold-to-compare | 10-band EQ, JSON preset import and export, Android media controls, and fullscreen picture-in-picture |
-| **Privacy** | Private windows, configurable Shields, and a browser library encrypted with Windows DPAPI | Isolated private WebView profiles, configurable Shields, and a library encrypted with Android Keystore |
+| 🎨 **Start page** | Wallpapers, custom photos, shortcuts, notes, and adaptive toolbar colors | Wallpaper gallery, editable shortcuts, and recent-page and Shields widgets |
+| 🗂️ **Tabs and navigation** | Pinned tabs, collapsible groups, session restore, and two-finger touchpad gestures | Tab groups, drag ordering, a tablet-width tab strip, and swipe calibration |
+| 🎚️ **Sound** | Per-site 10-band EQ, speaker and headphone profiles, and hold-to-compare | 10-band EQ, JSON preset import and export, Android media controls, and fullscreen picture-in-picture |
+| 🛡️ **Privacy** | Private windows, configurable Shields, and a browser library encrypted with Windows DPAPI | Isolated private WebView profiles, configurable Shields, and a library encrypted with Android Keystore |
 
 Dino keeps bookmarks, history, and settings on the device in its encrypted browser library. Temporary site storage is the default on both editions. Supported media can use the equalizer, while protected streams and other unsupported playback keep their original audio. See the [Windows privacy notes](PRIVACY.md) and [Android privacy notes](android/PRIVACY.md) for platform-specific behavior.
+
+### Where to find the controls
+
+| | Windows | Android |
+| --- | --- | --- |
+| 🖼️ **Change the start page** | Open a new tab and choose **Wallpapers**. Use the **+** tile to add a shortcut. | Open a new tab and choose **Customize** to change the wallpaper, shortcuts, and widgets. |
+| 👆 **Set up gestures** | Open **Settings → Gestures → Set up gestures** and try two swipes in each direction. | Open **Settings → Gestures → Run gesture setup** and swipe three times to get a distance recommendation. |
+| 🎧 **Enable the equalizer** | Open **Sound** while a tab plays audio and choose **Use EQ on this site**. | Open **Menu → Sound** on a website and turn on the equalizer for that site. |
 
 <details>
 <summary>Windows keyboard shortcuts</summary>
@@ -74,7 +102,7 @@ node node_modules/electron/install.js
 npm start
 ```
 
-Run `npm run lint` and `npm test` to check changes. Build a local installer with `npm run build:win -- --publish never`. The installer is written to `dist/`. See the [Windows QA checklist](MANUAL_QA.md).
+Run `npm run lint`, `npm test`, and `npm run check:theme-contrast` to check changes. Build a local installer with `npm run build:win -- --publish never`. The installer is written to `dist/`. See the [Windows QA checklist](MANUAL_QA.md).
 
 ### Android
 
@@ -84,9 +112,10 @@ Open [`android/`](android/) in Android Studio. Use JDK 21, Android SDK 37.2, and
 cd android
 .\gradlew.bat :app:assembleGithubDebug
 .\gradlew.bat ktlintCheck testDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug
+.\gradlew.bat :data:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
 ```
 
-The GitHub debug APK is written to `android/app/build/outputs/apk/github/debug/` relative to the repository root. See the [Android build guide](android/README.md#build-and-run) and [emulator QA checklist](android/MANUAL_QA.md).
+Run the connected tests with an emulator or Android device attached. The GitHub debug APK is written to `android/app/build/outputs/apk/github/debug/` relative to the repository root. See the [Android build guide](android/README.md#build-and-run) and [emulator QA checklist](android/MANUAL_QA.md).
 
 ## Releases
 
