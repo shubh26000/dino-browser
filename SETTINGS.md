@@ -15,6 +15,7 @@ Each row below corresponds to the standalone Android app’s `SettingsRegistry`.
 | `start-page/seconds` | Off | BrowserStart clock ticker |
 | `start-page/search-box` | On | BrowserStart |
 | `start-page/shortcuts` | On | BrowserStart |
+| `start-page/customize` | Action | Wallpaper gallery, shortcut editor, and widget preferences |
 | `appearance/theme` | Dino | MainActivity.DinoTheme |
 | `appearance/address-position` | Action | BrowserScreen scaffold |
 | `appearance/toolbar` | Back, Forward, New tab, Tabs, Menu | PanelEditor and ControlToolbar |
@@ -37,23 +38,55 @@ Each row below corresponds to the standalone Android app’s `SettingsRegistry`.
 | `shields/third-party-cookies` | On | WebTabs.applySite |
 | `shields/keep-site-data` | Action | WebStartup.prepare and Exit |
 | `shields/persistent-cache` | Action | WebTabs.applySite |
-| `shields/filter-status` | Read-only | ShieldRules |
+| `shields/filter-status` | Action | Import or fetch a custom hosts list |
+| `shields/custom-hosts` | On | ShieldRules uses the list after import |
+| `shields/cosmetic` | Off | Hide common ad containers on pages |
+| `shields/safe-browsing` | Off | WebView settings for regular tabs |
 | `site-settings/desktop-default` | Off | WebTabs.applyAgent |
-| `site-settings/permissions` | Read-only | WebTabs.onPermissionRequest |
+| `site-settings/permissions` | Action | Android app permission settings |
+| `site-settings/ask-for-media` | Off | One-time prompt for the regular active HTTPS origin |
+| `site-settings/manage` | Action | Site settings panel for saved hosts |
+| `private/secure` | On | PrivateActivity screenshots and recents |
+| `private/close-on-leave` | Off | PrivateActivity.onStop |
+| `private/notification` | On | PrivateActivity, subject to Android permission |
+| `private/notification-permission` | Action | Android notification settings |
+| `sound/enabled` | On | EqualizerEngine master control, per-site processing starts off |
+| `sound/limiter` | On | Sound graph limiter |
+| `sound/preamp` | 0 dB | Sound graph input gain |
+| `sound/remember` | On | BrowserScreen per-site curve persistence |
+| `sound/compare` | Hold | SoundPanel dry comparison |
+| `sound/clear-curves` | Action | Clear saved curves after confirmation |
+| `sound/profiles` | Action | Output curves and custom preset JSON transfer |
+| `sound/background` | On | Pause HTML media when Dino leaves the foreground if turned off |
+| `sound/media-controls` | Off | Android media session for regular tabs |
+| `sound/pip` | On | Android fullscreen picture-in-picture |
 | `gestures/swipe-panel` | On | ControlToolbar pointer handling |
 | `gestures/swipe-tabs` | On | ControlToolbar pointer handling |
 | `gestures/keyboard` | On | BrowserScreen hardware key handling |
+| `gestures/page-navigation` | On | Two-finger history navigation |
+| `gestures/invert` | Off | Reverse page swipe and horizontal wheel history |
+| `gestures/distance` | 72 dp | Gesture distance threshold |
+| `gestures/setup` | Action | Recommend a threshold from three practice swipes |
+| `gestures/mouse-buttons` | On | Mouse back and forward buttons |
+| `gestures/horizontal-wheel` | Off | Horizontal wheel history on pages that cannot scroll sideways |
+| `gestures/pull-refresh` | Off | Pull down from the top of the page |
 | `downloads/ask-downloads` | Off | BrowserScreen onDownload |
 | `downloads/notifications` | On | PageActions.startDownload |
 | `downloads/open` | Action | LibraryScreens download list |
 | `accessibility/pinch-zoom` | On | WebTabs.applySite |
 | `storage/clear-history` | Action | LibraryScreens history confirmation |
+| `storage/manage` | Action | StoragePanel cleanup, bookmark transfer, encrypted backup and reset |
 | `storage/reset-settings` | Action | BrowserScreen confirmation and SettingsRegistry reset |
+| `updates/check` | Action | GitHub flavor `DinoUpdater` status and installation screen |
+| `updates/download-automatically` | On | GitHub flavor foreground update checks in release builds |
+| `updates/wifi` | On | GitHub flavor automatic download network policy |
 | `about/version` | Action | LibraryScreens version details |
+| `about/diagnostics` | Action | Diagnostic viewer and local text export |
+| `about/record-console` | Off | In-memory page console for regular tabs |
 
 ## Verification scope
 
 - Unit checks exercise default values, keys, reset behavior, known deep links, search matching, toolbar layout validation, URL cleanup, and host allow rules.
 - Android 16.1 emulator tests passed for back and forward navigation, bookmarking, tracking URL cleanup, shared Settings and tile state, and the command-search keyboard leaving the WebView viewport unchanged.
 - The Android preview applies a bundled set of ad and tracker host rules, explicit per-host exceptions, tracking parameter cleanup, HTTPS upgrades, and WebView’s third-party cookie policy. The WebView cookie API exposes policy state. Dino displays that state in the Shields sheet.
-- This revision includes phone bottom and landscape side panels and an end-aligned wide-screen panel. The latter is aligned below the toolbar. Per-device golden screenshots, private-mode runtime coverage, and the performance budget measurements remain open.
+- This revision includes phone bottom and landscape side panels and an end-aligned wide-screen panel below the toolbar. Per-device golden screenshots and performance measurements remain open.

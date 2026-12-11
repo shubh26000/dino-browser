@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.shubh26000.dinobrowser.data.LibraryState
 import com.shubh26000.dinobrowser.data.PanelTile
+import com.shubh26000.dinobrowser.data.StartWallpaper
 import java.net.InetAddress
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
@@ -103,6 +105,40 @@ class BrowserNavigationTest {
             compose.waitUntil(10_000) { !(library.state.value as LibraryState.Ready).data.preferences.keepSiteData }
         } finally {
             runBlocking { library.changePreferences { it.copy(keepSiteData = original.keepSiteData, tiles = original.tiles) } }
+        }
+    }
+
+    @Test
+    fun startWallpaperAndTabGroupCanBeChangedInTheBrowser() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        val library = compose.activity.library
+        val original = (library.state.value as LibraryState.Ready).data.preferences
+        try {
+            runBlocking { library.changePreferences { it.copy(restoreTabs = true) } }
+            compose.onNodeWithContentDescription("New tab").performClick()
+            compose.onNodeWithText("Customize").performClick()
+            compose.onNodeWithText("Alpine Lake").assertIsDisplayed().performClick()
+            compose.waitUntil(8_000) {
+                (library.state.value as LibraryState.Ready).data.preferences.wallpaper == StartWallpaper.AlpineLake
+            }
+            compose.onNodeWithText("Done").performClick()
+            compose.onNode(
+                SemanticsMatcher("tab count") { node ->
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)
+                        ?.any { it.matches(Regex("[0-9]+ tabs?")) } == true
+                }
+            ).performClick()
+            compose.onAllNodesWithText("Group")[0].performClick()
+            compose.onNode(hasSetTextAction()).performTextReplacement("Dino QA Research")
+            compose.onNodeWithText("Save group").performClick()
+            compose.onNodeWithText("Dino QA Research").assertIsDisplayed()
+            compose.waitUntil(8_000) {
+                (library.state.value as LibraryState.Ready).data.session?.tabs?.any { it.group == "Dino QA Research" } == true
+            }
+        } finally {
+            runBlocking { library.changePreferences { it.copy(wallpaper = original.wallpaper, restoreTabs = original.restoreTabs) } }
         }
     }
 

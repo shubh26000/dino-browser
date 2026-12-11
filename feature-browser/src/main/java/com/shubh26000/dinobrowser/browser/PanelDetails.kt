@@ -41,7 +41,7 @@ import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import kotlin.math.roundToInt
 
-internal enum class BrowserOverlay { Panel, Shields, Sound, Toolbar, Tiles, NewTab, Tabs }
+internal enum class BrowserOverlay { Panel, Shields, Sound, Toolbar, Tiles, NewTab, Tabs, Updates, Storage, Sites, SoundReset, Start, GestureSetup, Filters, Diagnostics, Presets }
 
 @Composable
 internal fun PanelEditor(toolbar: Boolean, p: Preferences, change: ((Preferences) -> Preferences) -> Unit, close: () -> Unit) {

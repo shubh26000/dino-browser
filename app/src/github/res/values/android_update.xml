@@ -1,0 +1,16 @@
+<resources>
+    <string name="update_idle">Check GitHub for a newer Android release.</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_current">Dino is up to date.</string>
+    <string name="update_none">No Android release is published on the configured GitHub repository.</string>
+    <string name="update_installing">Waiting for Android to install the update…</string>
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_downloaded">Downloading · %1$d%%</string>
+    <string name="update_staged">Verified update %1$s is ready to install.</string>
+    <string name="update_restart">Restart to update</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_download">Download update</string>
+    <string name="update_import">Choose a signed APK</string>
+    <string name="update_retry">Retry verified update</string>
+    <string name="update_explain">Dino checks the version, package and signing certificate before handing an APK to Android. Android may ask for permission or confirmation.</string>
+</resources>

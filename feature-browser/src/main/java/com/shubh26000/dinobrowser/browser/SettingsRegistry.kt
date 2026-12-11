@@ -8,7 +8,7 @@ import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 
-internal enum class SettingCommand { Toolbar, Tiles, Downloads, History, Reset, About, Session, Filters, Permissions }
+internal enum class SettingCommand { Toolbar, Tiles, Downloads, History, Reset, About, Session, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
 
 internal sealed interface SettingControl {
     data class Toggle(val get: (Preferences) -> Boolean, val set: (Preferences, Boolean) -> Preferences) : SettingControl
@@ -62,10 +62,165 @@ internal object SettingsRegistry {
         "downloads" to R.string.prefs_section_downloads,
         "accessibility" to R.string.prefs_section_accessibility,
         "storage" to R.string.prefs_section_storage,
+        "sound" to R.string.extra_section_sound,
+        "private" to R.string.extra_section_private,
+        "updates" to R.string.extra_section_updates,
         "about" to R.string.prefs_section_about
     )
 
     val entries = listOf(
+        toggle("sound", "media-controls", R.string.rev_media_controls, R.string.rev_media_controls_summary, R.string.rev_media_controls, "mediaNotification", Preferences::mediaNotification, { p, v -> p.copy(mediaNotification = v) }),
+        toggle("shields", "cosmetic", R.string.rev_cosmetic, R.string.rev_cosmetic_summary, R.string.rev_cosmetic, "cosmeticFiltering", Preferences::cosmeticFiltering, { p, v -> p.copy(cosmeticFiltering = v) }),
+        toggle("about", "record-console", R.string.rev_console, R.string.rev_console_summary, R.string.rev_console, "recordConsole", Preferences::recordConsole, { p, v -> p.copy(recordConsole = v) }),
+        command("start-page", "customize", R.string.rev_start_customize, R.string.rev_start_customize_summary, R.string.rev_start_customize, SettingCommand.Start),
+        toggle("gestures", "page-navigation", R.string.rev_page_gestures, R.string.rev_page_gestures_summary, R.string.rev_page_gestures, "pageGestures", Preferences::pageGestures, { p, v -> p.copy(pageGestures = v) }),
+        toggle("gestures", "invert", R.string.rev_invert_gestures, R.string.rev_invert_gestures_summary, R.string.rev_invert_gestures, "invertGestures", Preferences::invertGestures, { p, v -> p.copy(invertGestures = v) }),
+        range("gestures", "distance", R.string.rev_gesture_distance, R.string.rev_gesture_distance_summary, R.string.rev_gesture_distance, "gestureDistance", 36..144, Preferences::gestureDistance, { p, v -> p.copy(gestureDistance = v) }),
+        command("gestures", "setup", R.string.rev_gesture_setup, R.string.rev_gesture_setup_summary, R.string.rev_gesture_setup, SettingCommand.GestureSetup),
+        toggle("gestures", "mouse-buttons", R.string.rev_mouse_history, R.string.rev_mouse_history_summary, R.string.rev_mouse_history, "mouseHistory", Preferences::mouseHistory, { p, v -> p.copy(mouseHistory = v) }),
+        toggle("gestures", "horizontal-wheel", R.string.rev_horizontal_wheel, R.string.rev_horizontal_wheel_summary, R.string.rev_horizontal_wheel, "horizontalWheel", Preferences::horizontalWheel, { p, v -> p.copy(horizontalWheel = v) }),
+        toggle("gestures", "pull-refresh", R.string.rev_pull_refresh, R.string.rev_pull_refresh_summary, R.string.rev_pull_refresh, "pullRefresh", Preferences::pullRefresh, { p, v -> p.copy(pullRefresh = v) }),
+        toggle("site-settings", "ask-for-media", R.string.rev_ask_media, R.string.rev_ask_media_summary, R.string.rev_ask_media, "askForMedia", Preferences::askForMedia, { p, v -> p.copy(askForMedia = v) }),
+        toggle("shields", "safe-browsing", R.string.rev_safe_browsing, R.string.rev_safe_browsing_summary, R.string.rev_safe_browsing, "safeBrowsing", Preferences::safeBrowsing, { p, v -> p.copy(safeBrowsing = v) }),
+        toggle("shields", "custom-hosts", R.string.rev_custom_hosts, R.string.rev_custom_hosts_summary, R.string.rev_custom_hosts, "customHostsEnabled", Preferences::customHostsEnabled, { p, v -> p.copy(customHostsEnabled = v) }),
+        command("sound", "profiles", R.string.rev_sound_profiles, R.string.rev_sound_profiles_summary, R.string.rev_sound_profiles, SettingCommand.Presets),
+        toggle("sound", "background", R.string.rev_sound_background, R.string.rev_sound_background_summary, R.string.rev_sound_background, "soundBackground", Preferences::soundBackground, { p, v -> p.copy(soundBackground = v) }),
+        toggle("sound", "pip", R.string.rev_sound_pip, R.string.rev_sound_pip_summary, R.string.rev_sound_pip, "pictureInPicture", Preferences::pictureInPicture, { p, v -> p.copy(pictureInPicture = v) }),
+        command("about", "diagnostics", R.string.rev_diagnostics, R.string.rev_diagnostics_summary, R.string.rev_diagnostics, SettingCommand.Diagnostics),
+        toggle(
+            "private",
+            "notification",
+            R.string.extra_private_notification_title,
+            R.string.extra_private_notification_summary,
+            R.string.extra_private_notification_keywords,
+            "privateNotification",
+            Preferences::privateNotification,
+            { p, value -> p.copy(privateNotification = value) }
+        ),
+        command(
+            "private",
+            "notification-permission",
+            R.string.extra_private_permission_title,
+            R.string.extra_private_permission_summary,
+            R.string.extra_private_permission_keywords,
+            SettingCommand.AndroidNotifications
+        ),
+        toggle(
+            "sound",
+            "enabled",
+            R.string.extra_sound_enabled_title,
+            R.string.extra_sound_enabled_summary,
+            R.string.extra_sound_enabled_keywords,
+            "soundEnabled",
+            Preferences::soundEnabled,
+            { p, v -> p.copy(soundEnabled = v) }
+        ),
+        toggle(
+            "sound",
+            "limiter",
+            R.string.extra_sound_limiter_title,
+            R.string.extra_sound_limiter_summary,
+            R.string.extra_sound_limiter_keywords,
+            "soundLimiter",
+            Preferences::soundLimiter,
+            { p, v -> p.copy(soundLimiter = v) }
+        ),
+        range(
+            "sound", "preamp", R.string.extra_sound_preamp_title, R.string.extra_sound_preamp_summary, R.string.extra_sound_preamp_keywords,
+            "soundPreamp", -12..6, Preferences::soundPreamp, { p, v -> p.copy(soundPreamp = v) }
+        ),
+        toggle(
+            "sound",
+            "remember",
+            R.string.extra_sound_remember_title,
+            R.string.extra_sound_remember_summary,
+            R.string.extra_sound_remember_keywords,
+            "rememberEqualizer",
+            Preferences::rememberEqualizer,
+            { p, v -> p.copy(rememberEqualizer = v) }
+        ),
+        toggle(
+            "sound",
+            "compare",
+            R.string.extra_sound_compare_title,
+            R.string.extra_sound_compare_summary,
+            R.string.extra_sound_compare_keywords,
+            "soundCompareToggle",
+            Preferences::soundCompareToggle,
+            { p, v -> p.copy(soundCompareToggle = v) }
+        ),
+        command(
+            "sound",
+            "clear-curves",
+            R.string.extra_sound_clear_curves_title,
+            R.string.extra_sound_clear_curves_summary,
+            R.string.extra_sound_clear_curves_keywords,
+            SettingCommand.ClearCurves
+        ),
+        toggle(
+            "private",
+            "secure",
+            R.string.extra_private_secure_title,
+            R.string.extra_private_secure_summary,
+            R.string.extra_private_secure_keywords,
+            "securePrivate",
+            Preferences::securePrivate,
+            { p, v -> p.copy(securePrivate = v) }
+        ),
+        toggle(
+            "private",
+            "close-on-leave",
+            R.string.extra_private_close_on_leave_title,
+            R.string.extra_private_close_on_leave_summary,
+            R.string.extra_private_close_on_leave_keywords,
+            "closePrivateOnLeave",
+            Preferences::closePrivateOnLeave,
+            { p, v -> p.copy(closePrivateOnLeave = v) }
+        ),
+        command(
+            "site-settings",
+            "manage",
+            R.string.extra_site_settings_manage_title,
+            R.string.extra_site_settings_manage_summary,
+            R.string.extra_site_settings_manage_keywords,
+            SettingCommand.Sites
+        ),
+        command(
+            "storage",
+            "manage",
+            R.string.extra_storage_manage_title,
+            R.string.extra_storage_manage_summary,
+            R.string.extra_storage_manage_keywords,
+            SettingCommand.Storage
+        ),
+        command(
+            "updates",
+            "check",
+            R.string.extra_updates_check_title,
+            R.string.extra_updates_check_summary,
+            R.string.extra_updates_check_keywords,
+            SettingCommand.Updates
+        ),
+        toggle(
+            "updates",
+            "download-automatically",
+            R.string.extra_updates_download_automatically_title,
+            R.string.extra_updates_download_automatically_summary,
+            R.string.extra_updates_download_automatically_keywords,
+            "autoUpdate",
+            Preferences::autoUpdate,
+            { p, v -> p.copy(autoUpdate = v) }
+        ),
+        toggle(
+            "updates",
+            "wifi",
+            R.string.extra_updates_wifi_title,
+            R.string.extra_updates_wifi_summary,
+            R.string.extra_updates_wifi_keywords,
+            "updatesWiFi",
+            Preferences::updatesWiFi,
+            { p, v -> p.copy(updatesWiFi = v) }
+        ),
         toggle(
             "appearance",
             "hide-toolbar",
@@ -124,6 +279,15 @@ internal object SettingsRegistry {
     )
 
     fun find(path: String): Setting? = entries.firstOrNull { it.path == path }
+
+    fun visible(entry: Setting, updates: Boolean, privateMode: Boolean): Boolean = (updates || entry.section != "updates") &&
+        (
+            !privateMode ||
+                (
+                    entry.section !in setOf("updates", "storage", "downloads", "private") &&
+                        entry.path !in setOf("start-page/customize", "site-settings/ask-for-media", "shields/safe-browsing", "about/diagnostics", "about/record-console", "sound/media-controls", "shields/filter-status")
+                    )
+            )
 
     fun search(query: String, resolve: (Int) -> String): List<Setting> = entries.mapNotNull { setting ->
         val title = resolve(setting.title)

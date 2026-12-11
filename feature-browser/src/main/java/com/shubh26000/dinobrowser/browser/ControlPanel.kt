@@ -431,7 +431,10 @@ internal fun BrowserControlPanel(
     offerDefault: (() -> Unit)?,
     dismiss: () -> Unit,
     anchor: Rect? = null,
-    secure: Boolean = false
+    secure: Boolean = false,
+    privateMode: Boolean = false,
+    hasUpdates: Boolean = false,
+    offerUpdate: (() -> Unit)? = null
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var hidden by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
@@ -441,13 +444,14 @@ internal fun BrowserControlPanel(
     val wide = LocalConfiguration.current.screenWidthDp >= 600 || LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val keyHints = LocalConfiguration.current.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS
     val activeDownloads = downloads.filter { it.status in setOf(DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED) }
-    val selected = SettingsRegistry.search(query, context::getString)
+    val selected = SettingsRegistry.search(query, context::getString).filter { SettingsRegistry.visible(it, hasUpdates, privateMode) }
     val matchingActions = groups.flatMap { it.actions }.distinctBy(ControlAction::title).filter {
         SettingsRegistry.relevance(query, context.getString(it.title), listOf(context.getString(it.title))) > 0
     }
     val scroll = rememberLazyListState()
     LaunchedEffect(query) { scroll.scrollToItem(0) }
     OverlaySurface(stringResource(R.string.panel), p, detent, setDetent, dismiss, anchor = anchor) {
+        if (privateMode) SettingsHeading(stringResource(R.string.private_banner))
         if (query.isBlank()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter), verticalAlignment = Alignment.CenterVertically) {
                 favicon?.let { Image(it.asImageBitmap(), null, Modifier.padding(end = 8.dp).size(20.dp)) }
@@ -497,7 +501,15 @@ internal fun BrowserControlPanel(
                 }
                 if (matchingActions.isEmpty() && selected.isEmpty()) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
             } else {
-                if (activeDownloads.isNotEmpty() && !hideBanner) {
+                if (offerUpdate != null && !hideBanner) {
+                    item {
+                        ListItem(
+                            modifier = Modifier.clickable(onClick = offerUpdate),
+                            leadingContent = { DinoGlyph(Glyph.Download, MaterialTheme.colorScheme.primary) },
+                            trailingContent = { TextButton(onClick = { hideBanner = true }) { Text(stringResource(R.string.panel_hide)) } }
+                        ) { Text(stringResource(R.string.browser_update_ready)) }
+                    }
+                } else if (activeDownloads.isNotEmpty() && !hideBanner) {
                     item {
                         val download = activeDownloads.first()
                         ListItem(

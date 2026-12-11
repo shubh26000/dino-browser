@@ -1,4 +1,6 @@
 <resources>
+    <string name="private_window_notification">Dino private window is open</string>
+    <string name="private_notification_close">Close all private tabs</string>
     <string name="app_name">Dino Browser</string>
     <style name="DinoWindow" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#111A19</item>

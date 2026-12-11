@@ -11,6 +11,30 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class BrowserDataCodecTest {
+    @org.junit.Test
+    fun revisionPreferencesAndTabOrderRoundTrip() {
+        val preferences = Preferences(
+            wallpaper = StartWallpaper.Waterfall,
+            soundOutput = SoundOutput.Headphones,
+            soundUseRoute = true,
+            gestureDistance = 94,
+            customHosts = setOf("ads.fixture.test"),
+            customPresets = mapOf("Focus" to List(10) { 2 }),
+            askForMedia = true
+        )
+        val data = BrowserData(
+            preferences = preferences,
+            session = SavedSession(
+                "second",
+                listOf(
+                    SavedTab("first", "https://example.com", "First", false, 1, "Research"),
+                    SavedTab("second", null, "Start page", true, 2, "Research")
+                )
+            )
+        )
+        org.junit.Assert.assertEquals(data, BrowserDataCodec.decode(BrowserDataCodec.encode(data)))
+    }
+
     @get:Rule val folder = TemporaryFolder()
 
     @Test
@@ -31,7 +55,7 @@ class BrowserDataCodecTest {
     @Test
     fun refusesAFileFromANewerSchema() {
         assertThrows(NewerBrowserDataException::class.java) {
-            BrowserDataCodec.decode("""{"schema":3}""".toByteArray())
+            BrowserDataCodec.decode("""{"schema":4}""".toByteArray())
         }
     }
 

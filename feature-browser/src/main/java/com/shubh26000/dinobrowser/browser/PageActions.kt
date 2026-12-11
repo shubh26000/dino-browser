@@ -14,8 +14,8 @@ import android.os.Environment
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.webkit.CookieManager
-import android.webkit.URLUtil
 import android.webkit.WebView
+import androidx.webkit.URLUtilCompat
 import com.shubh26000.dinobrowser.data.isWebAddress
 import java.io.File
 import java.io.IOException
@@ -25,17 +25,53 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 internal data class Download(val id: Long, val title: String, val status: Int, val bytes: Long, val total: Long)
+internal data class BrowserDownload(val url: String, val disposition: String?, val mime: String?, val privateHeaders: DownloadHeaders?) {
+    val name get() = URLUtilCompat.guessFileName(url, disposition, mime).map { if (it == '/' || it == '\\' || it.isISOControl()) '_' else it }.joinToString("").trim().trim('.').take(110).ifBlank { "download" }
+}
+internal data class DownloadHeaders(val cookie: String, val agent: String?)
+
+internal fun sameDownloadOrigin(from: String?, to: String): Boolean {
+    val page = from?.toHttpUrlOrNull() ?: return false
+    val download = to.toHttpUrlOrNull() ?: return false
+    return page.scheme == download.scheme && page.host == download.host && page.port == download.port
+}
 
 internal class PageActions(private val context: Context) {
     private val downloads = context.getSystemService(DownloadManager::class.java)
+    private val authenticatedDownloads = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).build()
+
+    suspend fun saveAuthenticated(download: BrowserDownload, target: Uri) = withContext(Dispatchers.IO) {
+        val headers = requireNotNull(download.privateHeaders)
+        val parsed = download.url.toHttpUrlOrNull() ?: error("Invalid download address.")
+        var next = parsed
+        repeat(5) {
+            require(sameDownloadOrigin(download.url, next.toString())) { "The signed-in download redirected to a different origin." }
+            val request = Request.Builder().url(next).header("Cookie", if (it == 0) headers.cookie else CookieManager.getInstance().getCookie(next.toString()).orEmpty())
+            headers.agent?.let { agent -> request.header("User-Agent", agent) }
+            authenticatedDownloads.newCall(request.build()).execute().use { response ->
+                if (response.isRedirect) {
+                    next = next.resolve(response.header("Location").orEmpty()) ?: error("Invalid download redirect.")
+                } else {
+                    require(response.isSuccessful) { "Download returned HTTP ${response.code}." }
+                    val body = requireNotNull(response.body) { "The download response was empty." }
+                    context.contentResolver.openOutputStream(target, "wt")?.use { output -> body.byteStream().copyTo(output) }
+                        ?: error("Could not open the selected download file.")
+                    return@withContext
+                }
+            }
+        }
+        error("The download redirected too many times.")
+    }
 
     fun startDownload(url: String, disposition: String?, mime: String?, notifyComplete: Boolean = true) {
         require(isWebAddress(url)) { "Only web-address downloads are supported by this build." }
-        val title = URLUtil.guessFileName(url, disposition, mime).replace(Regex("[/\\\\\\p{Cntrl}]"), "_").take(110)
+        val title = BrowserDownload(url, disposition, mime, null).name
         val name = System.currentTimeMillis().toString() + "-" + title
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle(title)

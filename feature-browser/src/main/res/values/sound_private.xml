@@ -1,0 +1,32 @@
+<resources>
+    <string name="private_new">New private tab</string>
+    <string name="private_title">Private browsing</string>
+    <string name="private_summary">Private tabs use a separate website profile. Dino clears that profile after the private window closes and leaves these visits out of your history.</string>
+    <string name="private_search">Search privately</string>
+    <string name="private_close_all">Close all private tabs</string>
+    <string name="private_downloads">Downloads are unavailable in private tabs.</string>
+    <string name="private_banner">Private window</string>
+    <string name="eq_enabled">Equalizer for this site</string>
+    <string name="eq_off">Equalizer is off</string>
+    <string name="eq_active">Processing webpage audio</string>
+    <string name="eq_compare_active">Original audio</string>
+    <string name="eq_compare">Compare audio</string>
+    <string name="eq_hold">Hold to compare</string>
+    <string name="eq_presets">Presets</string>
+    <string name="eq_globally_off">Enable Sound in Settings to use the equalizer.</string>
+    <string name="eq_unavailable">This WebView provider does not support the audio bridge.</string>
+    <string name="eq_gesture">Tap the page’s player to start audio processing.</string>
+    <string name="eq_checking">Checking the captured audio signal</string>
+    <string name="eq_direct">Playing the original audio. This media source could not be processed.</string>
+    <string name="eq_play">Start audio in the page to hear the equalizer.</string>
+    <string name="eq_band">%1$d Hz · %2$+d dB</string>
+    <string name="eq_meter">Output level</string>
+    <string name="eq_flat">Flat</string>
+    <string name="eq_bass">Bass boost</string>
+    <string name="eq_treble">Treble boost</string>
+    <string name="eq_voice">Voice</string>
+    <string name="eq_rock">Rock</string>
+    <string name="eq_pop">Pop</string>
+    <string name="eq_classical">Classical</string>
+    <string name="eq_scope">Dino processes supported media in the active page. Protected, unsupported, and cross-origin sources keep original playback.</string>
+</resources>

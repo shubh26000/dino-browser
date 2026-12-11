@@ -6,6 +6,10 @@ Websites can store cookies and local data in Android System WebView. By default 
 
 Shields evaluates its bundled ad and tracker host rules on-device and counts matching requests for the current page. It also removes common tracking keys from incoming URLs and applies the configured HTTPS upgrade policy.
 
+Private windows use one isolated WebView profile per window. Private history, tabs and Sound changes stay outside Dino’s saved library. Dino clears the private profile on close and removes any remaining private profile registrations on a later process start. Android can block private-window screenshots and recent-app previews. Sites and network operators can still see the requests they receive.
+
+Portable backups use a passphrase-derived encryption key and are written to a document you choose. Keep the passphrase to restore the file. The GitHub flavor contacts GitHub for Android update metadata and APKs. Its installer verifies the update against Dino’s existing signing certificate.
+
 The browser sends submitted URLs and searches to the sites or search engine you choose. Web pages can load their own network resources. Page-source viewing requests the page from its site using that URL’s current cookies. Ordinary downloads use Android Download Manager, and exports go to the document location or app you choose.
 
-Dino adds no analytics or remote crash reporting. The preview starts with Google Safe Browsing disabled and denies camera and microphone requests. The privacy and isolation work planned for future builds is listed in [the README](README.md#known-gaps).
+Dino adds no analytics or remote crash reporting. Google Safe Browsing and one-time camera and microphone prompts are off by default. When prompts are enabled, a regular tab can grant access only after site confirmation and applicable Android permission checks. A requested filter list is fetched from the supplied HTTPS URL. Local diagnostic exports omit page addresses, cookies, Console messages and history. See [the README](README.md#known-gaps) for known gaps.

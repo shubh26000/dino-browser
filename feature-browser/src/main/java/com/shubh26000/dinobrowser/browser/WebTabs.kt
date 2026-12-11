@@ -37,6 +37,7 @@ import com.shubh26000.dinobrowser.data.isWebAddress
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,7 +49,10 @@ internal object WebStartup {
     fun providerVersion(context: Context): Int = WebViewCompat.getCurrentWebViewPackage(context)?.versionName?.substringBefore('.')?.toIntOrNull() ?: 0
 
     suspend fun prepare(preferences: Preferences) = mutex.withLock {
-        if (!prepared && !preferences.keepSiteData) clearSiteData()
+        if (!prepared) {
+            PrivateProfiles.purgePreviousSessions()
+            if (!preferences.keepSiteData) clearSiteData()
+        }
         prepared = true
     }
 
@@ -74,6 +78,9 @@ internal class WebTab(val id: String = UUID.randomUUID().toString()) {
     var canGoBack by mutableStateOf(false)
     var canGoForward by mutableStateOf(false)
     var pinned by mutableStateOf(false)
+    var group by mutableStateOf<String?>(null)
+    var thumbnail by mutableStateOf<Bitmap?>(null)
+    val console = mutableStateListOf<String>()
     var desktop by mutableStateOf(false)
     var textZoom by mutableIntStateOf(100)
     var web by mutableStateOf<WebView?>(null)
@@ -99,9 +106,11 @@ internal class WebTabs(
     private val getPreferences: () -> Preferences,
     private val onVisit: (String, String) -> Unit,
     private val onDownload: (WebTab, String, String?, String?) -> Unit,
-    private val onPopupBlocked: () -> Unit
+    private val onPopupBlocked: () -> Unit,
+    private val privateProfile: String? = null
 ) {
     val tabs = mutableStateListOf<WebTab>()
+    val blockedRequests = MutableStateFlow(0)
     private val closed = ArrayDeque<SavedTab>()
     var canReopen by mutableStateOf(false)
         private set
@@ -111,6 +120,8 @@ internal class WebTabs(
     var findMatches by mutableStateOf<Pair<Int, Int>?>(null)
         private set
     var fullscreen by mutableStateOf<View?>(null)
+        private set
+    var mediaRequest by mutableStateOf<SiteMediaRequest?>(null)
         private set
     private var hideFullscreen: WebChromeClient.CustomViewCallback? = null
     private val liveLimit: Int = context.getSystemService(ActivityManager::class.java).let {
@@ -130,10 +141,30 @@ internal class WebTabs(
     }
 
     fun select(tab: WebTab) {
+        if (active != tab) denyMedia()
+        if (active != tab && privateProfile == null) captureThumbnail(active)
         clearFind()
         active = tab
         tab.lastUsed = System.currentTimeMillis()
         if (!tab.atHome && tab.error == null) ensureWeb(tab)
+    }
+
+    fun move(tab: WebTab, target: WebTab) {
+        if (tab == target || tab.group != target.group || tab.pinned != target.pinned) return
+        val index = tabs.indexOf(target)
+        if (index < 0 || !tabs.remove(tab)) return
+        tabs.add(index, tab)
+    }
+
+    private fun captureThumbnail(tab: WebTab) {
+        val web = tab.web ?: return
+        if (tab.atHome || tab.error != null || web.width < 1 || web.height < 1) return
+        val bitmap = Bitmap.createBitmap(220, 124, Bitmap.Config.RGB_565)
+        val canvas = android.graphics.Canvas(bitmap)
+        val scale = 220f / web.width
+        canvas.scale(scale, scale)
+        web.draw(canvas)
+        tab.thumbnail = bitmap
     }
 
     fun newTab(url: String? = null): WebTab? {
@@ -275,11 +306,35 @@ internal class WebTabs(
         hideFullscreen = null
     }
 
-    fun session(): SavedSession = SavedSession(
-        active.id,
-        tabs.sortedWith(compareByDescending<WebTab> { it == active }.thenByDescending { it.pinned }.thenByDescending { it.lastUsed })
-            .take(MAX_SAVED_TABS).map { toSaved(it) }
-    )
+    fun denyMedia() {
+        val request = mediaRequest ?: return
+        mediaRequest = null
+        request.request.deny()
+    }
+
+    fun answerMedia(candidate: SiteMediaRequest, permissions: (String) -> Boolean) {
+        if (mediaRequest != candidate) return
+        if (active != candidate.tab ||
+            !getPreferences().askForMedia ||
+            !matchesSecureOrigin(candidate.request.origin.toString(), active.web?.url)
+        ) {
+            denyMedia()
+            return
+        }
+        val granted = candidate.permissions.filterValues(permissions).keys.toTypedArray()
+        if (granted.isEmpty()) {
+            denyMedia()
+        } else {
+            mediaRequest = null
+            candidate.request.grant(granted)
+        }
+    }
+
+    fun session(): SavedSession {
+        val included = tabs.sortedWith(compareByDescending<WebTab> { it == active }.thenByDescending { it.pinned }.thenByDescending { it.lastUsed })
+            .take(MAX_SAVED_TABS).toSet()
+        return SavedSession(active.id, tabs.filter { it in included }.map(::toSaved))
+    }
 
     fun ensureWeb(tab: WebTab) {
         if (tab.web != null || tab.atHome) return
@@ -291,12 +346,31 @@ internal class WebTabs(
     }
 
     fun dispose() {
+        denyMedia()
         exitFullscreen()
         tabs.forEach(::destroy)
     }
 
+    fun clearCache() {
+        val existing = tabs.firstNotNullOfOrNull { it.web }
+        if (existing != null) {
+            existing.clearCache(true)
+        } else {
+            val temporary = WebView(context)
+            try {
+                temporary.clearCache(true)
+            } finally {
+                temporary.destroy()
+            }
+        }
+    }
+
     fun refreshPreferences(p: Preferences) {
-        tabs.forEach { tab -> updateSite(tab, tab.url, p) }
+        tabs.forEach { tab ->
+            updateSite(tab, tab.url, p)
+            if (!p.recordConsole) tab.console.clear()
+            tab.web?.let { updateCosmetics(tab, it, p) }
+        }
     }
 
     private fun updateSite(tab: WebTab, url: String?, p: Preferences) {
@@ -309,8 +383,10 @@ internal class WebTabs(
     }
 
     private fun beginNavigation(tab: WebTab, url: String): String {
+        if (tab == active) denyMedia()
         updateSite(tab, url, getPreferences())
         tab.siteColor = null
+        tab.console.clear()
         tab.chromeHidden = false
         tab.toolbarScrollDelta = 0
         val next = ShieldRules.navigate(url, tab.policy)
@@ -325,18 +401,33 @@ internal class WebTabs(
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, !tab.policy.enabled || !tab.policy.thirdParty)
         web.settings.textZoom = tab.textZoom
         web.settings.setSupportZoom(p.zoomEnabled)
+        web.settings.safeBrowsingEnabled = p.safeBrowsing && privateProfile == null
         web.settings.cacheMode = if (p.persistCache) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_NO_CACHE
         if (canMute) WebViewCompat.setAudioMuted(web, tab.muted)
         applyAgent(tab, web)
     }
 
-    private fun toSaved(tab: WebTab): SavedTab = SavedTab(tab.id, tab.url.takeUnless { tab.atHome }, tab.title, tab.pinned, tab.lastUsed)
+    private fun updateCosmetics(tab: WebTab, view: WebView, p: Preferences) {
+        view.evaluateJavascript(
+            "(function(){let s=document.getElementById('dino-cosmetic-filters');" +
+                if (p.cosmeticFiltering && tab.policy.enabled && tab.policy.trackers) {
+                    "if(!s&&document.head){s=document.createElement('style');s.id='dino-cosmetic-filters';" +
+                        "s.textContent='ins.adsbygoogle,[id^=google_ads_iframe_],[data-ad-client][data-ad-slot]{display:none!important}';document.head.append(s);}})()"
+                } else {
+                    "s?.remove();})()"
+                },
+            null
+        )
+    }
+
+    private fun toSaved(tab: WebTab): SavedTab = SavedTab(tab.id, tab.url.takeUnless { tab.atHome }, tab.title, tab.pinned, tab.lastUsed, tab.group)
 
     private fun fromSaved(tab: SavedTab): WebTab = WebTab(tab.id).apply {
         url = tab.url
         title = tab.title
         atHome = tab.url == null
         pinned = tab.pinned
+        group = tab.group
         lastUsed = tab.lastUsed
     }
 
@@ -351,6 +442,7 @@ internal class WebTabs(
             destroy(oldest)
         }
         val web = WebView(context)
+        privateProfile?.let { WebViewCompat.setProfile(web, it) }
         tab.web = web
         with(web.settings) {
             javaScriptEnabled = true
@@ -372,6 +464,8 @@ internal class WebTabs(
         applySite(tab, web, getPreferences())
         web.webViewClient = createClient(tab)
         web.webChromeClient = createChrome(tab)
+        EqualizerEngine.install(context, web)
+        installPageGestures(web, getPreferences, { tab == active && tab.web == web && fullscreen == null }, ::back, ::forward, ::reload)
         val threshold = (context.resources.displayMetrics.density * 40).toInt().coerceAtLeast(1)
         web.setOnScrollChangeListener { _, _, y, _, previous ->
             val delta = y - previous
@@ -414,6 +508,7 @@ internal class WebTabs(
             val host = request.url.host?.lowercase() ?: return null
             if (request.isForMainFrame || !ShieldRules.block(host, tab.policy)) return null
             ShieldRules.blocked(host, tab.shieldStats)
+            blockedRequests.update { it + 1 }
             return android.webkit.WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(byteArrayOf()))
         }
 
@@ -435,6 +530,7 @@ internal class WebTabs(
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (tab.web == view) updateCosmetics(tab, view, getPreferences())
             if (tab.web != view || tab.url != url) return
             tab.progress = 100
             refreshHistory(tab, view)
@@ -476,6 +572,13 @@ internal class WebTabs(
     }
 
     private fun createChrome(tab: WebTab) = object : WebChromeClient() {
+        override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+            if (privateProfile == null && getPreferences().recordConsole) {
+                if (tab.console.size == 30) tab.console.removeAt(0)
+                tab.console.add(message.messageLevel().name + " · " + message.message().take(400))
+            }
+            return true
+        }
         override fun onProgressChanged(view: WebView, progress: Int) {
             if (tab.web == view && tab.error == null) tab.progress = progress
         }
@@ -488,7 +591,24 @@ internal class WebTabs(
             if (tab.web == view) tab.favicon = icon
         }
 
-        override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val allowed = mediaPermissions(request.resources)
+            if (tab != active ||
+                privateProfile != null ||
+                !getPreferences().askForMedia ||
+                allowed.isEmpty() ||
+                !matchesSecureOrigin(request.origin.toString(), tab.web?.url) ||
+                mediaRequest != null
+            ) {
+                request.deny()
+                return
+            }
+            mediaRequest = SiteMediaRequest(tab, request, allowed)
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (mediaRequest?.request == request) mediaRequest = null
+        }
 
         override fun onCreateWindow(view: WebView, dialog: Boolean, userGesture: Boolean, message: Message): Boolean {
             if (tab.web != view || tab != active || (!userGesture && getPreferences().blockPopups)) {
@@ -543,6 +663,7 @@ internal class WebTabs(
     }
 
     private fun destroy(tab: WebTab) {
+        if (mediaRequest?.tab == tab) denyMedia()
         val web = tab.web ?: return
         tab.web = null
         (web.parent as? ViewGroup)?.removeView(web)

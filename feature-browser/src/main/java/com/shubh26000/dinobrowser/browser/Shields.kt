@@ -8,7 +8,15 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal data class ShieldStats(val blocked: Int = 0, val removed: Int = 0, val upgraded: Int = 0, val domains: Map<String, Int> = emptyMap())
 
-internal data class ShieldPolicy(val enabled: Boolean, val trackers: Boolean, val tracking: Boolean, val https: Boolean, val thirdParty: Boolean, val allowed: Set<String>) {
+internal data class ShieldPolicy(
+    val enabled: Boolean,
+    val trackers: Boolean,
+    val tracking: Boolean,
+    val https: Boolean,
+    val thirdParty: Boolean,
+    val allowed: Set<String>,
+    val custom: Set<String>
+) {
     companion object {
         fun resolve(p: Preferences, site: SitePreferences = SitePreferences()) = ShieldPolicy(
             site.shields ?: p.shieldsEnabled,
@@ -16,7 +24,8 @@ internal data class ShieldPolicy(val enabled: Boolean, val trackers: Boolean, va
             site.trackingParameters ?: p.stripTracking,
             site.https ?: p.httpsFirst,
             site.thirdPartyCookies ?: p.blockThirdParty,
-            site.allowedDomains
+            site.allowedDomains,
+            p.customHosts.takeIf { p.customHostsEnabled }.orEmpty()
         )
     }
 }
@@ -39,7 +48,7 @@ internal object ShieldRules {
     fun block(host: String, policy: ShieldPolicy) = policy.enabled &&
         policy.trackers &&
         host !in policy.allowed &&
-        denied.any { host == it || host.endsWith(".$it") }
+        generateSequence(host) { it.substringAfter('.', "").ifBlank { null } }.any { it in denied || it in policy.custom }
 
     fun navigate(address: String, policy: ShieldPolicy): ShieldNavigation {
         val url = address.toHttpUrlOrNull() ?: return ShieldNavigation(address)

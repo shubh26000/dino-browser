@@ -58,7 +58,9 @@ internal fun SettingsScreen(
     onTarget: (String?) -> Unit,
     change: ((Preferences) -> Preferences) -> Unit,
     command: (SettingCommand) -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    showUpdates: Boolean = false,
+    privateMode: Boolean = false
 ) {
     val context = LocalContext.current
     val wide = LocalConfiguration.current.screenWidthDp >= 600
@@ -72,7 +74,12 @@ internal fun SettingsScreen(
     var choice by remember { mutableStateOf<Setting?>(null) }
     var reset by remember { mutableStateOf<(() -> Unit)?>(null) }
     val state = rememberLazyListState()
-    val all = remember(query) { SettingsRegistry.search(query, lookup) }
+    val all = remember(query, showUpdates, privateMode) {
+        SettingsRegistry.search(query, lookup).filter { SettingsRegistry.visible(it, showUpdates, privateMode) }
+    }
+    val sections = SettingsRegistry.sections.filterKeys { section ->
+        SettingsRegistry.entries.any { it.section == section && SettingsRegistry.visible(it, showUpdates, privateMode) }
+    }
     val rows = all.filter { (section == null || query.isNotBlank() || it.section == section) && (!modified || it.modified(preferences)) }
     val sectionList = !wide && section == null && query.isBlank() && !modified
 
@@ -127,7 +134,7 @@ internal fun SettingsScreen(
         Row(Modifier.weight(1f)) {
             if (wide && query.isBlank() && !modified) {
                 LazyColumn(Modifier.widthIn(max = 240.dp).weight(.34f)) {
-                    items(SettingsRegistry.sections.keys.toList()) { id ->
+                    items(sections.keys.toList()) { id ->
                         TextButton(onClick = { select(id) }, modifier = Modifier.fillMaxWidth()) {
                             Text(lookup(SettingsRegistry.sections.getValue(id)))
                         }
@@ -141,7 +148,7 @@ internal fun SettingsScreen(
                         item { SettingsHeading(stringResource(R.string.panel_recent_searches)) }
                         items(recent) { item -> TextButton(onClick = { query = item }) { Text(item) } }
                     }
-                    items(SettingsRegistry.sections.entries.toList()) { (id, label) ->
+                    items(sections.entries.toList()) { (id, label) ->
                         val changed = SettingsRegistry.entries.count { it.section == id && it.modified(preferences) }
                         ListItem(
                             modifier = Modifier.combinedClickable(onClick = { select(id) }, onLongClick = {
@@ -197,8 +204,8 @@ internal fun SettingsScreen(
                                         enabled = enabled
                                     )
                                     is SettingControl.Choice -> Text(c.options.first { it.selected(preferences) }.label)
-                                    is SettingControl.Command -> if (c.value !in setOf(SettingCommand.Session, SettingCommand.Filters, SettingCommand.Permissions)) Text("›")
-                                    is SettingControl.Range -> Text(c.get(preferences).toString() + "%")
+                                    is SettingControl.Command -> if (c.value != SettingCommand.Session) Text("›")
+                                    is SettingControl.Range -> Text(c.get(preferences).toString() + if (entry.path == "gestures/distance") " dp" else "%")
                                 }
                             }
                         ) { Text(emphasize(lookup(entry.accessibilityLabel), query, MaterialTheme.colorScheme.primary)) }
