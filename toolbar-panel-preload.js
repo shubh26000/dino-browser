@@ -8,7 +8,10 @@ contextBridge.exposeInMainWorld('toolbarPanel', {
     if (typeof callback !== 'function') return;
     ipcRenderer.on('toolbar-panel:data', (_event, payload) => callback(payload));
   },
-  resizeHeight: (height) => ipcRenderer.send('toolbar-panel:resize-height', height),
+  layoutReady: (openId, height) => ipcRenderer.send('toolbar-panel:layout', openId, height),
+  onShown: (callback) => {
+    if (typeof callback === 'function') ipcRenderer.on('toolbar-panel:shown', (_event, openId) => callback(openId));
+  },
   close: () => ipcRenderer.send('toolbar-panel:close'),
   saveBookmark: (payload) => ipcRenderer.invoke('toolbar-panel:save-bookmark', payload),
   removeBookmark: (id) => ipcRenderer.invoke('toolbar-panel:remove-bookmark', id),

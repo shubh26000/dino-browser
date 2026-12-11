@@ -201,10 +201,10 @@ function openToolbarMenu(button, width, openMenu) {
   if (suppressReopen) {
     button.setAttribute('aria-expanded', 'false');
   }
-  const rect = button.getBoundingClientRect();
+  const origin = button.offsetParent.getBoundingClientRect();
   const position = {
-    x: Math.max(0, Math.floor(rect.right - width)),
-    y: Math.ceil(rect.bottom),
+    x: Math.max(0, Math.floor(origin.left + button.offsetLeft + button.offsetWidth - width)),
+    y: Math.ceil(origin.top + button.offsetTop + button.offsetHeight),
     suppressReopen,
   };
   run(openMenu(position).then((result) => {

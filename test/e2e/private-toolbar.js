@@ -33,12 +33,38 @@ async function checkOwner(app, panel, owner) {
   }
 }
 
+async function checkInitialBounds(app, panel, owner, button) {
+  const nativePanel = await app.browserWindow(panel);
+  const nativeOwner = await app.browserWindow(owner);
+  try {
+    const anchor = await owner.locator(button).evaluate((element) => (
+      Math.ceil(element.offsetParent.getBoundingClientRect().top + element.offsetTop + element.offsetHeight)
+    ));
+    const ownerTop = await nativeOwner.evaluate((win) => win.getContentBounds().y);
+    const panelId = await nativePanel.evaluate((win) => win.id);
+    const initialBounds = await app.evaluate((_electron, id) => globalThis.toolbarShowBounds.get(id), panelId);
+    assert.ok(initialBounds, 'The native panel should be shown after receiving its layout');
+    assert.equal(initialBounds.y, ownerTop + anchor, 'The panel should open directly below its toolbar button');
+    assert.deepEqual(await nativePanel.evaluate((win) => win.getBounds()), initialBounds,
+      'The native panel should use its final bounds as soon as it is shown');
+  } finally {
+    await nativePanel.dispose();
+    await nativeOwner.dispose();
+  }
+}
+
 async function run() {
   const server = await startFixtureServers();
   let browser;
   try {
     browser = await launchBrowser({ packaged: process.argv.includes('--packaged'), logName: 'private-toolbar' });
     const { electronApp, uiPage } = browser;
+    await electronApp.evaluate(({ app }) => {
+      globalThis.toolbarShowBounds = new Map();
+      app.on('browser-window-created', (_event, win) => {
+        if (win.getParentWindow()) win.once('show', () => globalThis.toolbarShowBounds.set(win.id, win.getBounds()));
+      });
+    });
     uiPage.setDefaultTimeout(6000);
     const regularUrl = new URL('/page2', server.httpUrl);
     regularUrl.hostname = 'localhost';
@@ -48,11 +74,21 @@ async function run() {
     const privatePage = await opened;
     privatePage.setDefaultTimeout(6000);
     await privatePage.locator('#private-badge').waitFor();
+    const privateWindow = await electronApp.browserWindow(privatePage);
+    await privateWindow.evaluate((win) => {
+      if (win.isMaximized()) win.unmaximize();
+      win.setSize(840, 540);
+    });
+    await privateWindow.dispose();
     await navigate(privatePage, `${server.httpUrl}/normal`);
 
     const menu = await openPanel(electronApp, privatePage, '#browser-menu-button', 'toolbar-panel.html');
     await menu.locator('[data-tp-test="menu-new-tab"]').waitFor();
     await checkOwner(electronApp, menu, privatePage);
+    await checkInitialBounds(electronApp, menu, privatePage, '#browser-menu-button');
+    await menu.evaluate(() => window.toolbarPanel.close());
+    await privatePage.waitForFunction(() => document.querySelector('#browser-menu-button').getAttribute('aria-expanded') === 'false');
+    await openPanel(electronApp, privatePage, '#browser-menu-button', 'toolbar-panel.html');
     await menu.locator('[data-tp-test="menu-new-tab"]').click();
     await privatePage.waitForFunction(() => document.querySelectorAll('.tab').length === 2);
     assert.equal(await uiPage.locator('.tab').count(), 1);

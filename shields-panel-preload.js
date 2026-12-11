@@ -8,6 +8,10 @@ contextBridge.exposeInMainWorld('shieldsPanel', {
     if (typeof callback !== 'function') return;
     ipcRenderer.on('shields-panel:data', (_event, payload) => callback(payload));
   },
+  layoutReady: (openId, height) => ipcRenderer.send('shields-panel:layout', openId, height),
+  onShown: (callback) => {
+    if (typeof callback === 'function') ipcRenderer.on('shields-panel:shown', (_event, openId) => callback(openId));
+  },
   setSiteShields: (enabled) => ipcRenderer.invoke('shields-panel:set-site-shields', enabled),
   setSiteOverride: (host, patch, reload = true) => ipcRenderer.invoke('shields-panel:set-site-override', { host, patch, reload }),
   updateGlobalSettings: (patch, reload = true) => ipcRenderer.invoke('shields-panel:update-global', { patch, reload }),

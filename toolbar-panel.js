@@ -3,6 +3,7 @@
 
 const root = document.querySelector('#toolbar-panel-root');
 let currentPayload = null;
+let entrance;
 
 const ICONS = {
   close: '<path d="m7 7 10 10M17 7 7 17"/>',
@@ -60,13 +61,6 @@ function makeSwitch(checked, label, onToggle, testId = '') {
     onToggle(next);
   });
   return btn;
-}
-
-function syncPanelHeight() {
-  requestAnimationFrame(() => {
-    const height = root.offsetHeight;
-    if (height > 0) window.toolbarPanel.resizeHeight(height);
-  });
 }
 
 function applyThemeTone(theme) {
@@ -434,9 +428,9 @@ function render(data) {
   if (data.mode === 'bookmark') renderBookmarkPanel(data);
   else if (data.mode === 'extensions') renderExtensionsPanel(data);
   else if (data.mode === 'browser') renderBrowserMenuPanel(data);
-  syncPanelHeight();
   document.body.classList.toggle('reduce-motion', Boolean(data.reduceMotion));
-  if (opening || data.reduceMotion) window.animateDinoPopover(root, data.reduceMotion);
+  if (opening || data.reduceMotion) entrance = window.animateDinoPopover(root, data.reduceMotion, true);
+  window.toolbarPanel.layoutReady(data.openId, root.scrollHeight + root.offsetHeight - root.clientHeight);
 }
 
 window.addEventListener('keydown', (event) => {
@@ -449,5 +443,7 @@ window.addEventListener('keydown', (event) => {
 window.toolbarPanel.onUpdate((payload) => {
   render(payload);
 });
+window.toolbarPanel.onShown((openId) => {
+  if (openId === currentPayload?.openId) entrance?.play();
+});
 window.toolbarPanel.ready();
-if (currentPayload) syncPanelHeight();

@@ -5,6 +5,7 @@ const root = document.querySelector('#shields-panel-root');
 let advancedOpen = true;
 let domainsOpen = false;
 let currentData = null;
+let entrance;
 
 function createSvgIcon(paths) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -94,7 +95,6 @@ function renderPanel(data) {
   const opening = currentData?.openId !== data?.openId;
   currentData = data;
   document.body.classList.toggle('reduce-motion', Boolean(data?.reduceMotion));
-  if (opening || data?.reduceMotion) window.animateDinoPopover(root, data?.reduceMotion);
   root.replaceChildren();
 
   const { site, settings } = data || {};
@@ -348,6 +348,8 @@ function renderPanel(data) {
 
   footer.append(listsBtn, settingsBtn);
   root.append(footer);
+  if (opening || data?.reduceMotion) entrance = window.animateDinoPopover(root, data?.reduceMotion, true);
+  window.shieldsPanel.layoutReady(data?.openId, root.scrollHeight + root.offsetHeight - root.clientHeight);
 }
 
 window.addEventListener('keydown', (event) => {
@@ -357,4 +359,7 @@ window.addEventListener('keydown', (event) => {
 });
 
 window.shieldsPanel.onUpdate(renderPanel);
+window.shieldsPanel.onShown((openId) => {
+  if (openId === currentData?.openId) entrance?.play();
+});
 window.shieldsPanel.ready();

@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       verify_only:
-        description: Check the published 2.0.3 automatic update without rebuilding or publishing
+        description: Check the published automatic update without rebuilding or publishing
         type: boolean
         default: false
 
@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     env:
       DINO_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3"]'), inputs.tag || github.ref_name) }}
+      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3", "v2.0.4"]'), inputs.tag || github.ref_name) }}
       DINO_VERIFY_ONLY: ${{ inputs.verify_only || false }}
     steps:
       - name: Check out source
@@ -48,9 +48,15 @@ jobs:
           if ($env:DINO_RELEASE_TAG -cne "v$appVersion") {
             throw "Release tag $env:DINO_RELEASE_TAG does not match package.json version $appVersion"
           }
-          if ($env:DINO_VERIFY_ONLY -eq 'true' -and $env:DINO_RELEASE_TAG -cne 'v2.0.3') {
-            throw 'Verification-only currently supports the published Windows 2.0.3 release.'
+          if ($env:DINO_VERIFY_ONLY -eq 'true' -and $env:DINO_RELEASE_TAG -cnotin @('v2.0.3', 'v2.0.4')) {
+            throw 'Verification-only requires a release with a configured predecessor.'
           }
+          $previousVersion = switch -CaseSensitive ($env:DINO_RELEASE_TAG) {
+            'v2.0.3' { '2.0.2' }
+            'v2.0.4' { '2.0.3' }
+            default { '2.0.1' }
+          }
+          "DINO_PREVIOUS_VERSION=$previousVersion" >> $env:GITHUB_ENV
 
       - name: Sign in to Azure for Artifact Signing
         if: env.DINO_VERIFY_ONLY != 'true' && env.DINO_ALLOW_UNSIGNED != 'true' && vars.DINO_SIGNING_PROVIDER == 'azure'
@@ -101,6 +107,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           node test/e2e/settings.js --packaged
           node test/e2e/tab-organization.js --packaged
+          node test/e2e/private-toolbar.js --packaged
           node test/e2e/media-permissions.js --packaged
           node test/e2e/updater-restart.js
           node test/gestures/navigation-e2e.js --packaged
@@ -116,7 +123,7 @@ jobs:
           # The legacy installer must run from a long Windows path without an 8.3 alias.
           $env:TEMP = (New-Item -ItemType Directory -Path (Join-Path $env:GITHUB_WORKSPACE 'dist/installer-lifecycle-temp') -Force).FullName
           $env:TMP = $env:TEMP
-          $previousVersion = if ($env:DINO_RELEASE_TAG -eq 'v2.0.3') { '2.0.2' } else { '2.0.1' }
+          $previousVersion = $env:DINO_PREVIOUS_VERSION
           $previousInstaller = "Dino-Browser-Setup-$previousVersion.exe"
           gh release download "v$previousVersion" --pattern $previousInstaller --dir $env:RUNNER_TEMP
           node test/e2e/installer-lifecycle.js (Join-Path $env:RUNNER_TEMP $previousInstaller) $previousVersion
@@ -152,6 +159,18 @@ jobs:
               ""
               "The Windows installer is unsigned. Dino downloads the update when automatic updates are enabled and installs it on restart or exit."
             ) -join "`n"
+          } elseif ($tag -eq 'v2.0.4') {
+            $notes = @(
+              "Windows installer and in-app update for Dino Browser 2.0.4."
+              ""
+              "- Shields, Extensions, the browser menu, and bookmark panels open at their final size and stay anchored under their toolbar buttons."
+              "- Shortened the delay when reopening a panel."
+              ""
+              "Dino downloads the update when automatic updates are enabled and installs it on restart or exit."
+            ) -join "`n"
+            if ($env:DINO_ALLOW_UNSIGNED -eq 'true') {
+              $notes += "`n`nThe Windows installer is unsigned."
+            }
           }
 
           $draft = gh release view $tag --repo $repository --json isDraft --jq '.isDraft' 2>$null
@@ -188,16 +207,17 @@ jobs:
 
       - name: Verify automatic update from the public GitHub release
         shell: pwsh
-        if: env.DINO_RELEASE_TAG == 'v2.0.3'
+        if: env.DINO_RELEASE_TAG == 'v2.0.3' || env.DINO_RELEASE_TAG == 'v2.0.4'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $env:TEMP = (New-Item -ItemType Directory -Path (Join-Path $env:GITHUB_WORKSPACE 'dist/installer-lifecycle-temp') -Force).FullName
           $env:TMP = $env:TEMP
-          $previousInstaller = 'Dino-Browser-Setup-2.0.2.exe'
+          $previousVersion = $env:DINO_PREVIOUS_VERSION
+          $previousInstaller = "Dino-Browser-Setup-$previousVersion.exe"
           $previousPath = Join-Path $env:RUNNER_TEMP $previousInstaller
           if (-not (Test-Path -LiteralPath $previousPath)) {
-            gh release download v2.0.2 --pattern $previousInstaller --dir $env:RUNNER_TEMP
+            gh release download "v$previousVersion" --pattern $previousInstaller --dir $env:RUNNER_TEMP
           }
-          node test/e2e/installer-lifecycle.js $previousPath 2.0.2 --automatic
+          node test/e2e/installer-lifecycle.js $previousPath $previousVersion --automatic

@@ -107,15 +107,18 @@ let shieldsStatsSaveTimer;
 let librarySaveTimer;
 let activeToolbarMenu = null;
 let lastClosedToolbarMenu = { kind: null, at: 0 };
+const ANCHORED_PANEL_BLUR_GUARD_MS = 100;
 let browserWindow;
 let toastWindow;
 let shieldsPanelWindow;
 let shieldsPanelReady = false;
 let shieldsPanelOpenId = 0;
+let shieldsPanelOpening = false;
 let shieldsPanelLastPosition = null;
 let toolbarPanelWindow;
 let toolbarPanelReady = false;
 let toolbarPanelOpenId = 0;
+let toolbarPanelOpening = false;
 let toolbarPanelMode = null;
 let toolbarPanelLastPosition = null;
 let toolbarPanelBookmarkState = null;
@@ -1082,8 +1085,8 @@ function panelIsVisible(panel, owner) {
 }
 
 function dismissOwnedPanels(owner) {
-  if (panelIsVisible(shieldsPanelWindow, owner)) hideShieldsPanel();
-  if (panelIsVisible(toolbarPanelWindow, owner)) hideToolbarPanel();
+  if (getPanelOwner(shieldsPanelWindow) === owner) hideShieldsPanel();
+  if (getPanelOwner(toolbarPanelWindow) === owner) hideToolbarPanel();
 }
 
 function getShieldsPanelPayload() {
@@ -1124,25 +1127,36 @@ function syncShieldsPanelData() {
   }
 }
 
-function positionShieldsPanel(position) {
-  const owner = getPanelOwner(shieldsPanelWindow);
+function positionAnchoredPanel(panel, position, preferredWidth, preferredHeight) {
+  const owner = getPanelOwner(panel);
   if (!owner) return;
-  const contentBounds = owner.getContentBounds();
-  const panelWidth = 372;
-  const panelHeight = 510;
-  const pos = position || shieldsPanelLastPosition;
-  const relX = pos && Number.isFinite(pos.x) ? pos.x : (contentBounds.width - panelWidth - 16);
-  const relY = pos && Number.isFinite(pos.y) ? pos.y : (getPrivateController(owner)?.getToolbarHeight() ?? getToolbarHeight());
-  const x = Math.round(contentBounds.x + Math.max(8, Math.min(contentBounds.width - panelWidth - 8, relX)));
-  const y = Math.round(contentBounds.y + Math.max(36, Math.min(contentBounds.height - panelHeight - 8, relY)));
-  shieldsPanelWindow.setBounds({ x, y, width: panelWidth, height: panelHeight });
+  const bounds = owner.getContentBounds();
+  const width = Math.max(1, Math.min(preferredWidth, bounds.width - 16));
+  const anchorX = Number.isFinite(position?.x) ? position.x : bounds.width - width - 16;
+  const anchorY = Number.isFinite(position?.y) ? position.y : (getPrivateController(owner)?.getToolbarHeight() ?? getToolbarHeight());
+  const top = Math.round(Math.max(36, Math.min(bounds.height - 128, anchorY)));
+  const next = {
+    x: Math.round(bounds.x + Math.max(8, Math.min(bounds.width - width - 8, anchorX))),
+    y: bounds.y + top,
+    width,
+    height: Math.max(1, Math.min(bounds.height - top - 8, Math.ceil(preferredHeight))),
+  };
+  const previous = panel.getBounds();
+  if (next.x !== previous.x || next.y !== previous.y || next.width !== previous.width || next.height !== previous.height) {
+    panel.setBounds(next);
+  }
 }
 
-function hideShieldsPanel() {
+function positionShieldsPanel(height = 540) {
+  positionAnchoredPanel(shieldsPanelWindow, shieldsPanelLastPosition, 372, height);
+}
+
+function hideShieldsPanel(fromBlur = false) {
   const owner = getPanelOwner(shieldsPanelWindow);
-  if (!panelIsVisible(shieldsPanelWindow, owner)) return;
+  if (!owner || (!shieldsPanelOpening && !shieldsPanelWindow.isVisible())) return;
+  shieldsPanelOpening = false;
   shieldsPanelWindow.hide();
-  lastClosedToolbarMenu = { kind: 'shields', ownerId: owner.id, at: Date.now() };
+  if (fromBlur) lastClosedToolbarMenu = { kind: 'shields', ownerId: owner.id, at: Date.now() };
   owner.webContents.send('browser:toolbar-menu-closed', 'shields');
 }
 
@@ -1171,14 +1185,20 @@ function createShieldsPanelWindow(owner) {
   shieldsPanelWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   shieldsPanelWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   shieldsPanelWindow.on('blur', () => {
-    if (shieldsPanelWindow === panel) hideShieldsPanel();
+    if (shieldsPanelWindow === panel) hideShieldsPanel(true);
   });
+  const cancelOpening = () => {
+    if (shieldsPanelWindow === panel && shieldsPanelOpening) hideShieldsPanel();
+  };
+  owner.on('blur', cancelOpening);
   shieldsPanelWindow.on('closed', () => {
+    owner.removeListener('blur', cancelOpening);
     if (shieldsPanelWindow !== panel) return;
+    if (shieldsPanelOpening && !owner.isDestroyed()) owner.webContents.send('browser:toolbar-menu-closed', 'shields');
     shieldsPanelWindow = undefined;
     shieldsPanelReady = false;
+    shieldsPanelOpening = false;
   });
-  positionShieldsPanel(shieldsPanelLastPosition);
   void shieldsPanelWindow.loadFile(path.join(__dirname, 'shields-panel.html')).catch((error) => {
     console.error('Could not load Shields panel:', error);
     if (!panel.isDestroyed()) panel.destroy();
@@ -1197,6 +1217,18 @@ ipcMain.on('shields-panel:ready', (event) => {
   if (!shieldsPanelWindow || event.sender !== shieldsPanelWindow.webContents) return;
   shieldsPanelReady = true;
   syncShieldsPanelData();
+});
+ipcMain.on('shields-panel:layout', (event, openId, height) => {
+  if (openId !== shieldsPanelOpenId || !Number.isFinite(height) || height <= 0) return;
+  const panel = shieldsPanelWindow;
+  if (!getPanelOwner(panel) || event.sender !== panel.webContents || event.senderFrame !== event.sender.mainFrame) return;
+  if (!shieldsPanelOpening && !panel.isVisible()) return;
+  positionShieldsPanel(height);
+  if (shieldsPanelOpening) {
+    shieldsPanelOpening = false;
+    panel.show();
+    panel.webContents.send('shields-panel:shown', openId);
+  }
 });
 ipcMain.on('shields-panel:close', (event) => {
   assertTrustedShieldsPanelSender(event);
@@ -2187,13 +2219,14 @@ function setSiteOverrideForHost(host, patch, reload = true) {
   return merged;
 }
 
-function hideToolbarPanel() {
+function hideToolbarPanel(fromBlur = false) {
   const owner = getPanelOwner(toolbarPanelWindow);
-  if (!panelIsVisible(toolbarPanelWindow, owner)) return;
+  if (!owner || (!toolbarPanelOpening && !toolbarPanelWindow.isVisible())) return;
   const closingMode = toolbarPanelMode;
+  toolbarPanelOpening = false;
   toolbarPanelWindow.hide();
   if (closingMode) {
-    lastClosedToolbarMenu = { kind: closingMode, ownerId: owner.id, at: Date.now() };
+    if (fromBlur) lastClosedToolbarMenu = { kind: closingMode, ownerId: owner.id, at: Date.now() };
     owner.webContents.send('browser:toolbar-menu-closed', closingMode);
   }
 }
@@ -2204,20 +2237,9 @@ function getToolbarPanelBounds(mode) {
   return { width: 306, height: 500 };
 }
 
-function positionToolbarPanel(position, requestedHeight = null) {
-  const owner = getPanelOwner(toolbarPanelWindow);
-  if (!owner) return;
-  const contentBounds = owner.getContentBounds();
+function positionToolbarPanel(requestedHeight) {
   const base = getToolbarPanelBounds(toolbarPanelMode);
-  const panelWidth = base.width;
-  const maxHeight = Math.max(180, contentBounds.height - 64);
-  const panelHeight = Math.min(maxHeight, Math.max(160, requestedHeight || toolbarPanelWindow.getBounds().height || base.height));
-  const pos = position || toolbarPanelLastPosition;
-  const relX = pos && Number.isFinite(pos.x) ? pos.x : (contentBounds.width - panelWidth - 16);
-  const relY = pos && Number.isFinite(pos.y) ? pos.y : (getPrivateController(owner)?.getToolbarHeight() ?? getToolbarHeight());
-  const x = Math.round(contentBounds.x + Math.max(8, Math.min(contentBounds.width - panelWidth - 8, relX)));
-  const y = Math.round(contentBounds.y + Math.max(36, Math.min(contentBounds.height - panelHeight - 8, relY)));
-  toolbarPanelWindow.setBounds({ x, y, width: panelWidth, height: panelHeight });
+  positionAnchoredPanel(toolbarPanelWindow, toolbarPanelLastPosition, base.width, requestedHeight ?? base.height);
 }
 
 function getToolbarPanelPayload() {
@@ -2300,14 +2322,20 @@ function createToolbarPanelWindow(owner) {
   toolbarPanelWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   toolbarPanelWindow.webContents.on('will-navigate', (event) => event.preventDefault());
   toolbarPanelWindow.on('blur', () => {
-    if (toolbarPanelWindow === panel) hideToolbarPanel();
+    if (toolbarPanelWindow === panel) hideToolbarPanel(true);
   });
+  const cancelOpening = () => {
+    if (toolbarPanelWindow === panel && toolbarPanelOpening) hideToolbarPanel();
+  };
+  owner.on('blur', cancelOpening);
   toolbarPanelWindow.on('closed', () => {
+    owner.removeListener('blur', cancelOpening);
     if (toolbarPanelWindow !== panel) return;
+    if (toolbarPanelOpening && !owner.isDestroyed()) owner.webContents.send('browser:toolbar-menu-closed', toolbarPanelMode);
     toolbarPanelWindow = undefined;
     toolbarPanelReady = false;
+    toolbarPanelOpening = false;
   });
-  positionToolbarPanel(toolbarPanelLastPosition, base.height);
   void toolbarPanelWindow.loadFile(path.join(__dirname, 'toolbar-panel.html')).catch((error) => {
     console.error('Could not load toolbar panel:', error);
     if (!panel.isDestroyed()) panel.destroy();
@@ -2366,9 +2394,17 @@ ipcMain.on('toolbar-panel:close', (event) => {
   assertTrustedToolbarPanelSender(event);
   hideToolbarPanel();
 });
-ipcMain.on('toolbar-panel:resize-height', (event, height) => {
-  assertTrustedToolbarPanelSender(event);
-  if (Number.isFinite(height)) positionToolbarPanel(toolbarPanelLastPosition, Math.round(height));
+ipcMain.on('toolbar-panel:layout', (event, openId, height) => {
+  if (openId !== toolbarPanelOpenId || !Number.isFinite(height) || height <= 0) return;
+  const panel = toolbarPanelWindow;
+  if (!getPanelOwner(panel) || event.sender !== panel.webContents || event.senderFrame !== event.sender.mainFrame) return;
+  if (!toolbarPanelOpening && !panel.isVisible()) return;
+  positionToolbarPanel(height);
+  if (toolbarPanelOpening) {
+    toolbarPanelOpening = false;
+    panel.show();
+    panel.webContents.send('toolbar-panel:shown', openId);
+  }
 });
 ipcMain.handle('toolbar-panel:save-bookmark', async (event, payload) => {
   assertTrustedToolbarPanelSender(event);
@@ -2520,9 +2556,7 @@ function openCustomToolbarPanel(mode, position, owner = browserWindow) {
       browserWindow.webContents.send('browser:toolbar-menu-closed', prev.kind);
     }
   }
-  if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
-    hideShieldsPanel();
-  }
+  hideShieldsPanel();
   if (getPanelOwner(toolbarPanelWindow) && getPanelOwner(toolbarPanelWindow) !== owner) {
     hideToolbarPanel();
     toolbarPanelWindow.destroy();
@@ -2530,29 +2564,28 @@ function openCustomToolbarPanel(mode, position, owner = browserWindow) {
   }
   const now = Date.now();
   const suppressReopen = position?.suppressReopen === true;
-  if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible() && toolbarPanelMode === mode) {
+  const panelOpen = toolbarPanelOpening || panelIsVisible(toolbarPanelWindow, owner);
+  if (panelOpen && toolbarPanelMode === mode) {
     hideToolbarPanel();
     lastClosedToolbarMenu = { kind: null, at: 0 };
     return { open: false };
   }
-  if (suppressReopen || (lastClosedToolbarMenu.ownerId === owner.id && lastClosedToolbarMenu.kind === mode && (now - lastClosedToolbarMenu.at) < 600)) {
+  if (suppressReopen || (lastClosedToolbarMenu.ownerId === owner.id && lastClosedToolbarMenu.kind === mode
+    && now - lastClosedToolbarMenu.at < ANCHORED_PANEL_BLUR_GUARD_MS)) {
     lastClosedToolbarMenu = { kind: null, at: 0 };
     owner.webContents.send('browser:toolbar-menu-closed', mode);
     return { open: false };
   }
-  if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible() && toolbarPanelMode && toolbarPanelMode !== mode) {
-    owner.webContents.send('browser:toolbar-menu-closed', toolbarPanelMode);
-  }
+  if (panelOpen) hideToolbarPanel();
   toolbarPanelMode = mode;
   toolbarPanelLastPosition = position || toolbarPanelLastPosition;
   if (!toolbarPanelWindow || toolbarPanelWindow.isDestroyed()) {
     createToolbarPanelWindow(owner);
   }
-  positionToolbarPanel(toolbarPanelLastPosition, getToolbarPanelBounds(mode).height);
+  positionToolbarPanel();
   toolbarPanelOpenId += 1;
+  toolbarPanelOpening = true;
   syncToolbarPanelData();
-  toolbarPanelWindow.show();
-  toolbarPanelWindow.focus();
   return { open: true };
 }
 
@@ -2570,9 +2603,7 @@ function showShieldsToolbarMenu(position, owner = browserWindow) {
       browserWindow.webContents.send('browser:toolbar-menu-closed', prev.kind);
     }
   }
-  if (toolbarPanelWindow && !toolbarPanelWindow.isDestroyed() && toolbarPanelWindow.isVisible()) {
-    hideToolbarPanel();
-  }
+  hideToolbarPanel();
   if (getPanelOwner(shieldsPanelWindow) && getPanelOwner(shieldsPanelWindow) !== owner) {
     hideShieldsPanel();
     shieldsPanelWindow.destroy();
@@ -2580,12 +2611,13 @@ function showShieldsToolbarMenu(position, owner = browserWindow) {
   }
   const now = Date.now();
   const suppressReopen = position?.suppressReopen === true;
-  if (shieldsPanelWindow && !shieldsPanelWindow.isDestroyed() && shieldsPanelWindow.isVisible()) {
+  if (shieldsPanelOpening || panelIsVisible(shieldsPanelWindow, owner)) {
     hideShieldsPanel();
     lastClosedToolbarMenu = { kind: null, at: 0 };
     return { open: false };
   }
-  if (suppressReopen || (lastClosedToolbarMenu.ownerId === owner.id && lastClosedToolbarMenu.kind === 'shields' && (now - lastClosedToolbarMenu.at) < 600)) {
+  if (suppressReopen || (lastClosedToolbarMenu.ownerId === owner.id && lastClosedToolbarMenu.kind === 'shields'
+    && now - lastClosedToolbarMenu.at < ANCHORED_PANEL_BLUR_GUARD_MS)) {
     lastClosedToolbarMenu = { kind: null, at: 0 };
     owner.webContents.send('browser:toolbar-menu-closed', 'shields');
     return { open: false };
@@ -2594,11 +2626,10 @@ function showShieldsToolbarMenu(position, owner = browserWindow) {
   if (!shieldsPanelWindow || shieldsPanelWindow.isDestroyed()) {
     createShieldsPanelWindow(owner);
   }
-  positionShieldsPanel(shieldsPanelLastPosition);
+  positionShieldsPanel();
   shieldsPanelOpenId += 1;
+  shieldsPanelOpening = true;
   syncShieldsPanelData();
-  shieldsPanelWindow.show();
-  shieldsPanelWindow.focus();
   return { open: true };
 }
 
@@ -2612,7 +2643,8 @@ async function showBookmarkToolbarMenu(position, priv) {
   if (tab?.kind !== 'web' || tab.error) {
     throw new Error('Only web pages can be bookmarked.');
   }
-  const wasOpen = panelIsVisible(toolbarPanelWindow, owner) && toolbarPanelMode === 'bookmark';
+  const wasOpen = getPanelOwner(toolbarPanelWindow) === owner && toolbarPanelMode === 'bookmark'
+    && (toolbarPanelOpening || toolbarPanelWindow.isVisible());
   if (wasOpen || position?.suppressReopen) {
     return openCustomToolbarPanel('bookmark', position, owner);
   }
