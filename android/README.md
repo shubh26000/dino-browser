@@ -1,23 +1,24 @@
 # Dino Browser for Android
 
-Dino is a native Android browser built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. This standalone repository continues the [Windows Dino Browser](https://github.com/shubh26000/dino-browser) project with a mobile interface and Dino’s own artwork.
+Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
 ## Download the Android preview
 
-[**Download Dino for Android 0.5.0**](https://github.com/shubh26000/dino-browser-android/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk) · [Release notes](https://github.com/shubh26000/dino-browser-android/releases/tag/android-preview-v0.5.0) · [SHA-256](https://github.com/shubh26000/dino-browser-android/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk.sha256)
+[**Download Dino for Android 0.5.0**](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk.sha256)
 
 This preview is a debug APK for Android 8.0 and newer. It installs as `com.shubh26000.dinobrowser.android.debug` and uses the Android debug signing certificate. Install it manually from the release. A future production APK will use its own package identity and signing key, so back up any preview data you want to move.
 
 For 0.5.0, 15 unit tests, six connected tests on Android 16.1 with WebView 158, and Android lint for both variants passed. See [manual QA](MANUAL_QA.md) for the tested flows and outstanding physical-device checks.
 
-## Run on Windows
+## Build and run
 
-1. Open this repository in Android Studio.
+1. Open the `android/` folder in Android Studio.
 2. Use JDK 21 and install Android SDK 37.2 and Build Tools 37.0.0 in SDK Manager.
 3. Select the `githubDebug` or `playDebug` build variant in the **Build Variants** panel.
 4. Run `app` on an Android 8.0 or newer device with WebView 110 or newer. The debug package ends in `.debug` so it can coexist with the earlier Dino preview.
 
 ```powershell
+cd android
 .\gradlew.bat :app:assembleGithubDebug :app:assemblePlayDebug
 .\gradlew.bat ktlintCheck testDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug
 .\gradlew.bat :data:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
@@ -75,7 +76,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 Preview tags use `android-preview-v<version>`. They ship the debug APK and its checksum for manual installation. Production updates use the separate signed release feed.
 
-The tagged release workflow uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The updater repository is set in `app/build.gradle`. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
+The [Android release workflow](../.github/workflows/android-release.yml) uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The Android updater selects signed Android release tags from the shared repository. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
 
 Before the first production APK, use Android Studio’s **Build > Generate Signed Bundle / APK** and **Create new** to generate a release keystore outside this repository. Choose a validity of at least 25 years, keep an encrypted backup offline, and store the passwords separately in a password manager. Record the signing certificate fingerprint and verify the public APK with `apksigner verify --print-certs`. Updates to an existing GitHub installation need its signing identity. For the Play flavor, use Play App Signing and protect the upload key. [Android signing guide](https://developer.android.com/studio/publish/app-signing)
 

@@ -24,7 +24,7 @@ android {
     productFlavors {
         github {
             dimension = 'distribution'
-            buildConfigField 'String', 'DINO_UPDATE_REPOSITORY', '"shubh26000/dino-browser-android"'
+            buildConfigField 'String', 'DINO_UPDATE_REPOSITORY', '"shubh26000/dino-browser"'
         }
         play { dimension = 'distribution' }
     }

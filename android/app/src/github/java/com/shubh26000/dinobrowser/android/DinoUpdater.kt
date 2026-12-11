@@ -79,16 +79,11 @@ internal class DinoUpdater(private val context: Context) {
     suspend fun check(downloadAutomatically: Boolean = false) = exclusive {
         if (_state.value is UpdateState.Ready || _state.value == UpdateState.Installing) return@exclusive
         _state.value = UpdateState.Checking
-        val releasesUrl = URL("https://api.github.com/repos/" + BuildConfig.DINO_UPDATE_REPOSITORY + "/releases?per_page=25")
-        val releases = try {
-            JSONArray(https(releasesUrl, metadata = true) { input, _ -> readBounded(input, 1_500_000) })
+        val publish = try {
+            findAndroidRelease()
         } catch (_: MissingRelease) {
-            _state.value = UpdateState.NoRelease
-            return@exclusive
+            null
         }
-        val publish = (0 until releases.length()).asSequence().mapNotNull(releases::optJSONObject)
-            .filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") && it.optString("tag_name").startsWith("android-v") }
-            .firstOrNull { it.assets().any { a -> a.optString("name") == "latest.json" } }
         if (publish == null) {
             _state.value = UpdateState.NoRelease
             return@exclusive
@@ -109,6 +104,20 @@ internal class DinoUpdater(private val context: Context) {
         val available = UpdateState.Available(release, URL(asset.getString("browser_download_url")))
         _state.value = available
         if (downloadAutomatically) fetch(available)
+    }
+
+    private fun findAndroidRelease(): JSONObject? {
+        val endpoint = "https://api.github.com/repos/" + BuildConfig.DINO_UPDATE_REPOSITORY + "/releases"
+        for (page in 1..8) {
+            val url = URL("$endpoint?per_page=25&page=$page")
+            val releases = JSONArray(https(url, metadata = true) { input, _ -> readBounded(input, 1_500_000) })
+            val release = (0 until releases.length()).asSequence().mapNotNull(releases::optJSONObject)
+                .filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") && ANDROID_TAG.matches(it.optString("tag_name")) }
+                .firstOrNull { it.assets().any { asset -> asset.optString("name") == "latest.json" } }
+            if (release != null) return release
+            if (releases.length() < 25) break
+        }
+        return null
     }
 
     suspend fun download() = exclusive {
@@ -289,6 +298,7 @@ internal class DinoUpdater(private val context: Context) {
 
     companion object {
         const val UPDATE_RESULT = "com.shubh26000.dinobrowser.android.UPDATE_RESULT"
+        private val ANDROID_TAG = Regex("android-v[0-9]+\\.[0-9]+\\.[0-9]+")
     }
 }
 

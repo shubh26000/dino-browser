@@ -1,13 +1,13 @@
 <div align="center">
   <img src="assets/browser-icon.png" alt="Dino Browser icon" width="112" />
   <h1>Dino Browser</h1>
-  <p><strong>A lightweight Windows desktop browser built with Electron and Chromium.</strong></p>
+  <p><strong>A lightweight browser for Windows and Android.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white" alt="Platform: Windows" />
-    <a href="https://github.com/shubh26000/dino-browser/releases/latest"><img src="https://img.shields.io/github/v/release/shubh26000/dino-browser?label=version&amp;color=5B6CFF" alt="Latest Dino Browser release" /></a>
+    <img src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white" alt="Platform: Android" />
     <img src="https://img.shields.io/badge/engine-Electron%20%2B%20Chromium-47848F?logo=electron&logoColor=white" alt="Electron and Chromium" />
   </p>
-  <p><a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>Download Dino Browser for Windows</strong></a> · <a href="#patch-202--settings-tabs-and-site-permissions">What's new in the 2.0.2 source</a></p>
+  <p><a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>Download for Windows</strong></a> · <a href="https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0"><strong>Download Android preview</strong></a></p>
   <p>
     <a href="#features">Features</a> ·
     <a href="#patch-history">Patch history</a> ·
@@ -17,9 +17,18 @@
   </p>
 </div>
 
-Dino Browser combines a customizable start page, adaptive browser colors, touchpad navigation, and per-site sound controls with built-in privacy settings and a DPAPI-encrypted browser library.
+Dino Browser shares a customizable start page, per-site sound controls, and privacy features across its Windows and Android editions. Each app uses its platform’s browser engine, controls, and encrypted storage.
 
-## At a glance
+## Platforms
+
+| Edition | Source and build | Download |
+| --- | --- | --- |
+| Windows | Repository root · Electron and Chromium · [Build from source](#build-the-installer-from-source-developers) | [Windows 2.0.2 installer](https://github.com/shubh26000/dino-browser/releases/latest) |
+| Android | [`android/`](android/) · Kotlin, Jetpack Compose, and Android WebView · [Build and run](android/README.md#build-and-run) | [Android 0.5.0 preview APK](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) |
+
+Both editions ship through this repository’s Releases page. Windows tags use `v<version>`. Android preview tags use `android-preview-v<version>`, and signed Android release tags use `android-v<version>`.
+
+## Windows at a glance
 
 | | |
 |---|---|

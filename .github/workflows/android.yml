@@ -2,10 +2,19 @@ name: Android
 
 on:
   push:
+    branches: [main, 'feature/**']
+    paths: ['android/**', '.github/workflows/android.yml']
   pull_request:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: android
 
 jobs:
   build:
@@ -50,4 +59,5 @@ jobs:
           api-level: 36
           arch: x86_64
           target: google_apis
+          working-directory: ./android
           script: ./gradlew :data:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
