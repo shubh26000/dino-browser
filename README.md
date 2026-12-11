@@ -14,7 +14,8 @@
   <p>
     <a href="#screenshots">📸 Screenshots</a> ·
     <a href="#install">Install</a> ·
-    <a href="#features">Features</a> ·
+    <a href="#windows">🖥️ Windows</a> ·
+    <a href="#android">📱 Android</a> ·
     <a href="#build-and-test">🛠️ Build and test</a> ·
     <a href="#documentation">Docs</a>
   </p>
@@ -30,14 +31,25 @@
     </tr>
   </thead>
   <tbody>
+    <tr><th colspan="2" align="left">🎨 Start page</th></tr>
     <tr>
       <td align="center" valign="top"><a href="docs/screenshots/windows-start-page.png"><img src="docs/screenshots/windows-start-page.png" width="660" alt="Dino Browser on Windows showing the Forest Falls start page, address bar, shortcuts, and privacy activity widget"></a></td>
       <td align="center" valign="top"><a href="docs/screenshots/android-start-page.png"><img src="docs/screenshots/android-start-page.png" width="190" alt="Dino Browser on Android showing the Forest Falls start page, shortcuts, Shields activity, and bottom navigation"></a></td>
     </tr>
+    <tr><th colspan="2" align="left">⚙️ Settings</th></tr>
+    <tr>
+      <td align="center" valign="top"><a href="docs/screenshots/windows-settings.png"><img src="docs/screenshots/windows-settings.png" width="660" alt="Windows Settings showing searchable navigation, appearance themes, toolbar density, and accent colors"></a></td>
+      <td align="center" valign="top"><a href="docs/screenshots/android-settings.png"><img src="docs/screenshots/android-settings.png" width="190" alt="Android Settings showing the search field and sections for the start page, appearance, tabs, privacy, gestures, and storage"></a></td>
+    </tr>
+    <tr><th colspan="2" align="left">🎚️ Equalizer</th></tr>
+    <tr>
+      <td align="center" valign="top"><a href="docs/screenshots/windows-equalizer.png"><img src="docs/screenshots/windows-equalizer.png" width="660" alt="Windows Sound settings showing the ten-band equalizer, Rock preset, and frequency curve"></a></td>
+      <td align="center" valign="top"><a href="docs/screenshots/android-equalizer.png"><img src="docs/screenshots/android-equalizer.png" width="190" alt="Android Sound panel processing a local audio sample, with the output meter, compare control, and frequency sliders"></a></td>
+    </tr>
   </tbody>
 </table>
 
-Click either screenshot to view it at full size. Both show the Forest Falls wallpaper by Basile Morin. [Photo credit and license](assets/wallpapers/CREDITS.md).
+Click a screenshot to view it at full size. The start pages use the Forest Falls wallpaper by Basile Morin. [Photo credit and license](assets/wallpapers/CREDITS.md).
 
 ## Install
 
@@ -55,24 +67,15 @@ Run [the Dino Browser 1.0.6 installer](https://github.com/shubh26000/dino-browse
 
 </details>
 
-## Features
+## Windows
 
-| Feature | Windows | Android |
-| --- | --- | --- |
-| 🎨 **Start page** | Wallpapers, custom photos, shortcuts, notes, and adaptive toolbar colors | Wallpaper gallery, editable shortcuts, and recent-page and Shields widgets |
-| 🗂️ **Tabs and navigation** | Pinned tabs, collapsible groups, session restore, and two-finger touchpad gestures | Tab groups, drag ordering, a tablet-width tab strip, and swipe calibration |
-| 🎚️ **Sound** | Per-site 10-band EQ, speaker and headphone profiles, and hold-to-compare | 10-band EQ, JSON preset import and export, Android media controls, and fullscreen picture-in-picture |
-| 🛡️ **Privacy** | Private windows, configurable Shields, and a browser library encrypted with Windows DPAPI | Isolated private WebView profiles, configurable Shields, and a library encrypted with Android Keystore |
+Dino for Windows uses Electron and Chromium. Settings puts search and a section sidebar within reach while you scroll.
 
-Dino keeps bookmarks, history, and settings on the device in its encrypted browser library. Temporary site storage is the default on both editions. Supported media can use the equalizer, while protected streams and other unsupported playback keep their original audio. See the [Windows privacy notes](PRIVACY.md) and [Android privacy notes](android/PRIVACY.md) for platform-specific behavior.
-
-### Where to find the controls
-
-| | Windows | Android |
-| --- | --- | --- |
-| 🖼️ **Change the start page** | Open a new tab and choose **Wallpapers**. Use the **+** tile to add a shortcut. | Open a new tab and choose **Customize** to change the wallpaper, shortcuts, and widgets. |
-| 👆 **Set up gestures** | Open **Settings → Gestures → Set up gestures** and try two swipes in each direction. | Open **Settings → Gestures → Run gesture setup** and swipe three times to get a distance recommendation. |
-| 🎧 **Enable the equalizer** | Open **Sound** while a tab plays audio and choose **Use EQ on this site**. | Open **Menu → Sound** on a website and turn on the equalizer for that site. |
+- 🎨 **Start page and appearance.** Choose a gallery wallpaper, gradient, or your own photo from **Wallpapers**. Add shortcuts with the **+** tile, pin useful widgets, and choose themes, accent colors, or adaptive toolbar colors.
+- 🗂️ **Tabs and navigation.** Pin tabs, organize them into collapsible groups, and pick up where you left off. **Settings → Gestures → Set up gestures** calibrates two-finger Back and Forward swipes. Mouse side buttons, optional horizontal-wheel navigation, and keyboard shortcuts use the same history.
+- 🎧 **Sound.** Open **Sound** during playback and choose **Use EQ on this site**. Adjust the ten bands, pick a preset or output profile, and hold to compare with the original signal. The desktop editor also provides volume boost, night mode, headphone crossfeed, and output controls for supported media.
+- 🛡️ **Privacy and permissions.** Use isolated private windows, configurable Shields, site exceptions, and one-time camera and microphone prompts for secure sites. Bookmarks, history, and settings are stored locally using Windows DPAPI encryption.
+- 📚 **Browsing tools.** Manage bookmarks, history, and downloads, find text on a page, zoom, save and print pages, view source, or open developer tools. Experimental extension support accepts local unpacked folders. The packaged app can install published updates on restart or exit.
 
 <details>
 <summary>Windows keyboard shortcuts</summary>
@@ -90,9 +93,40 @@ Dino keeps bookmarks, history, and settings on the device in its encrypted brows
 
 </details>
 
+### Windows patch history
+
+| Patch | Highlights |
+| --- | --- |
+| [2.0.2](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.2) | Searchable Settings, tab grouping and restoration, one-time site permissions, and improved Sound panel and navigation behavior. |
+| [2.0.1](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.1) | Silent updates on restart or exit and session handoff during upgrades. |
+| [2.0.0](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.0) | Compact shortcut tiles, improved start-page privacy layout, and a redrawn reload button. |
+| [1.0.9](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.9) | Patches 8–10 combined gesture calibration, per-site Sound controls, and the wallpaper-focused start page with smoother site colors. |
+| 1.0.1–1.0.8 | The desktop browser foundation, Dino rebrand, Windows installer and updater, Shields expansion, and precision touchpad navigation. |
+
+## Android
+
+Dino for Android uses Kotlin, Jetpack Compose, and Android WebView. Open the bottom **Menu** for the Control Panel or long-press it to go directly to Settings.
+
+- 🎨 **Start page and appearance.** Open **Customize** to choose a bundled wallpaper, edit shortcuts, or toggle the Shields and recent-page widgets. Settings also includes themes, address-bar placement, and editable toolbar and Control Panel controls.
+- 🗂️ **Tabs and navigation.** Pin and group tabs, drag to reorder them, reopen closed tabs, and restore a saved session. Wide layouts include a tab strip. **Settings → Gestures → Run gesture setup** recommends a swipe distance after three practice swipes.
+- 🎧 **Sound.** Open **Menu → Sound** on a website to enable the per-site ten-band equalizer. Use presets, speaker and headphone profiles, a live output meter, and hold-to-compare. Custom presets support JSON transfer. Supported media can use Android playback controls and fullscreen picture-in-picture.
+- 🛡️ **Privacy and permissions.** Private tabs use isolated WebView profiles on supported devices. Shields supports host lists and tracking-parameter cleanup, and regular secure sites can request camera or microphone access when prompts are enabled. The local browser library uses an Android Keystore-backed key.
+- 📚 **Browsing and data tools.** Manage history, bookmarks, and downloads, find text on a page, switch to the desktop site, and print, share, or archive pages. Settings includes per-site overrides, HTML bookmark transfer, encrypted backups, diagnostics, and same-origin signed-in downloads.
+
+Temporary site storage is the default on both editions. Protected media and streams that WebView cannot capture keep their original playback. [Windows privacy notes](PRIVACY.md) · [Android privacy notes](android/PRIVACY.md).
+
+### Android patch history
+
+| Build | Highlights |
+| --- | --- |
+| [0.5.0 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) | Public debug preview with wallpaper selection, tab groups, gesture calibration, Sound profiles, picture-in-picture, filter lists, and diagnostics. |
+| 0.4.0 development build | Isolated private profiles, per-site equalizer, APK updater flow, site overrides, HTML bookmark transfer, and encrypted backups. |
+| 0.3.0 development build | Bottom Control Panel, searchable Settings and command actions, customizable controls, and site-level Shields. |
+| 0.2.0 development build | Native browser, Android WebView navigation, tab grid, downloads, bookmarks, and an encrypted local library. |
+
 ## Build and test
 
-### Windows
+### Build for Windows
 
 The Windows app lives at the repository root. From PowerShell with Node.js 22 and npm:
 
@@ -104,7 +138,7 @@ npm start
 
 Run `npm run lint`, `npm test`, and `npm run check:theme-contrast` to check changes. Build a local installer with `npm run build:win -- --publish never`. The installer is written to `dist/`. See the [Windows QA checklist](MANUAL_QA.md).
 
-### Android
+### Build for Android
 
 Open [`android/`](android/) in Android Studio. Use JDK 21, Android SDK 37.2, and Build Tools 37.0.0. Select the `githubDebug` variant to run the preview on a device or emulator.
 
@@ -127,7 +161,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 
 The Windows 2.0.2 installer is unsigned. See the [Windows release workflow](.github/workflows/release-windows.yml) for publisher verification on signed builds.
 
-Windows 2.0.2 added tab groups, searchable Settings, and one-time site permissions. Windows 2.0.1 introduced silent updates. Patches 8–10 shipped together in Windows 1.0.9 with gesture, Sound, and start-page updates. The [release archive](https://github.com/shubh26000/dino-browser/releases) has the full history.
+Browse all published builds in the [release archive](https://github.com/shubh26000/dino-browser/releases).
 
 ## Documentation
 
