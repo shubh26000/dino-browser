@@ -111,9 +111,11 @@ let browserWindow;
 let toastWindow;
 let shieldsPanelWindow;
 let shieldsPanelReady = false;
+let shieldsPanelOpenId = 0;
 let shieldsPanelLastPosition = null;
 let toolbarPanelWindow;
 let toolbarPanelReady = false;
+let toolbarPanelOpenId = 0;
 let toolbarPanelMode = null;
 let toolbarPanelLastPosition = null;
 let toolbarPanelBookmarkState = null;
@@ -1114,7 +1116,11 @@ function syncShieldsPanelData() {
   if (!shieldsPanelWindow || shieldsPanelWindow.isDestroyed() || !shieldsPanelReady) return;
   const payload = getShieldsPanelPayload();
   if (payload) {
-    shieldsPanelWindow.webContents.send('shields-panel:data', payload);
+    shieldsPanelWindow.webContents.send('shields-panel:data', {
+      ...payload,
+      openId: shieldsPanelOpenId,
+      reduceMotion: Boolean(store.state.settings.reduceMotion),
+    });
   }
 }
 
@@ -2260,7 +2266,11 @@ function syncToolbarPanelData() {
   if (!toolbarPanelWindow || toolbarPanelWindow.isDestroyed() || !toolbarPanelReady) return;
   const payload = getToolbarPanelPayload();
   if (payload) {
-    toolbarPanelWindow.webContents.send('toolbar-panel:data', payload);
+    toolbarPanelWindow.webContents.send('toolbar-panel:data', {
+      ...payload,
+      openId: toolbarPanelOpenId,
+      reduceMotion: Boolean(store.state.settings.reduceMotion),
+    });
   }
 }
 
@@ -2539,6 +2549,7 @@ function openCustomToolbarPanel(mode, position, owner = browserWindow) {
     createToolbarPanelWindow(owner);
   }
   positionToolbarPanel(toolbarPanelLastPosition, getToolbarPanelBounds(mode).height);
+  toolbarPanelOpenId += 1;
   syncToolbarPanelData();
   toolbarPanelWindow.show();
   toolbarPanelWindow.focus();
@@ -2584,6 +2595,7 @@ function showShieldsToolbarMenu(position, owner = browserWindow) {
     createShieldsPanelWindow(owner);
   }
   positionShieldsPanel(shieldsPanelLastPosition);
+  shieldsPanelOpenId += 1;
   syncShieldsPanelData();
   shieldsPanelWindow.show();
   shieldsPanelWindow.focus();

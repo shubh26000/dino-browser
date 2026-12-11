@@ -14,6 +14,7 @@ const findCount = document.querySelector('#find-count');
 const findMatchCase = document.querySelector('#find-match-case');
 const menuButton = document.querySelector('#browser-menu-button');
 const internalPage = document.querySelector('#internal-page');
+let internalPageMotion;
 const bookmarksBar = document.querySelector('#bookmarks-bar');
 const toast = document.querySelector('#toast');
 const wallpaperCatalog = window.DinoWallpapers;
@@ -70,6 +71,8 @@ function makeIcon(name) {
 }
 
 function setIcon(button, name) {
+  if (button.dataset.icon === name) return;
+  button.dataset.icon = name;
   button.replaceChildren(makeIcon(name));
 }
 
@@ -87,6 +90,8 @@ let browserState = { tabs: [], recentlyClosedTabs: [], activeTabId: null, intern
 let isPrivateWindow = false;
 let renderedTabIds = new Set();
 let renderedTabsSignature = '';
+let renderedActiveTabId;
+let newTabMotion;
 const loadingTimers = new Map();
 const visibleLoadingTabs = new Set();
 let library = {
@@ -328,9 +333,19 @@ function renderTabs() {
     tabHoverCard.setAttribute('aria-hidden', 'true');
     document.querySelector('.tab-title[aria-describedby="tab-hover-card"]')?.removeAttribute('aria-describedby');
   }
-  const oldTabElements = new Map([...tabsElement.querySelectorAll('.tab[data-tab-id]')]
-    .map((element) => [element.dataset.tabId, { element, bounds: element.getBoundingClientRect() }]));
-  const previousBounds = newTabButton.isConnected ? newTabButton.getBoundingClientRect() : null;
+  const animate = !document.body.classList.contains('reduce-motion');
+  const previousTabs = animate ? new Map([...tabsElement.querySelectorAll('.tab[data-tab-id], .tab-group-button')]
+    .map((element) => {
+      const entering = element.classList.contains('tab-entering')
+        && element.getAnimations().find((motion) => motion.animationName === 'tab-enter' && motion.playState === 'running');
+      return [element.dataset.tabId || `group:${element.dataset.groupId}`, {
+        left: element.getBoundingClientRect().left,
+        entranceTime: entering ? entering.currentTime : null,
+      }];
+    })) : null;
+  const previousNewTab = animate && newTabButton.isConnected ? newTabButton.getBoundingClientRect() : null;
+  newTabMotion?.cancel();
+  newTabMotion = null;
   const focusedGroupId = document.activeElement?.dataset.groupId;
   tabsElement.replaceChildren();
   const currentTabIds = new Set();
@@ -371,9 +386,8 @@ function renderTabs() {
     element.classList.toggle('grouped-tab', Boolean(tab.group));
     element.dataset.tabId = tab.id;
     element.draggable = true;
-    if (!wasRendered) {
-      element.classList.add('tab-entering');
-    }
+    element.classList.toggle('tab-entering', !wasRendered || previousTabs?.get(tab.id)?.entranceTime != null);
+    element.classList.toggle('tab-activated', wasRendered && tab.id === browserState.activeTabId && tab.id !== renderedActiveTabId);
 
     const title = document.createElement('button');
     title.className = 'tab-title';
@@ -482,36 +496,26 @@ function renderTabs() {
   }
   tabsElement.append(newTabButton);
   if (focusedGroupId) tabsElement.querySelector(`[data-group-id="${CSS.escape(focusedGroupId)}"]`)?.focus({ preventScroll: true });
-  const reducedMotion = document.body.classList.contains('reduce-motion');
-  if (!reducedMotion) {
-    for (const [id, old] of oldTabElements) {
-      const next = tabsElement.querySelector(`.tab[data-tab-id="${CSS.escape(id)}"]`);
-      if (!next) continue;
-      const bounds = next.getBoundingClientRect();
-      const offsetX = old.bounds.left - bounds.left;
-      const offsetY = old.bounds.top - bounds.top;
-      if (offsetX || offsetY) {
-        next.animate(
-          [{ transform: `translate(${offsetX}px, ${offsetY}px)` }, { transform: 'translate(0, 0)' }],
-          { duration: 180, easing: 'cubic-bezier(.2, .75, .25, 1)' },
-        );
-      }
-    }
-  }
   renderedTabIds = currentTabIds;
+  renderedActiveTabId = browserState.activeTabId;
 
-  if (previousBounds && !reducedMotion) {
-    const nextBounds = newTabButton.getBoundingClientRect();
-    const offsetX = previousBounds.left - nextBounds.left;
-    const offsetY = previousBounds.top - nextBounds.top;
-    if (offsetX || offsetY) {
-      newTabButton.animate(
-        [
-          { transform: `translate(${offsetX}px, ${offsetY}px)` },
-          { transform: 'translate(0, 0)' },
-        ],
-        { duration: 180, easing: 'cubic-bezier(.2, .75, .25, 1)' },
-      );
+  if (previousTabs) {
+    const style = window.getComputedStyle(tabsElement);
+    const timing = { duration: Number.parseFloat(style.getPropertyValue('--motion-tab')), easing: style.getPropertyValue('--ease-enter').trim() };
+    const moves = [...tabsElement.children].flatMap((element) => {
+      const before = element === newTabButton ? previousNewTab : previousTabs.get(element.dataset.tabId || `group:${element.dataset.groupId}`);
+      if (!before) return [];
+      if (before.entranceTime != null) {
+        const entrance = element.getAnimations().find((motion) => motion.animationName === 'tab-enter');
+        if (entrance) entrance.currentTime = before.entranceTime;
+      }
+      const offset = before.left - element.getBoundingClientRect().left;
+      return Math.abs(offset) >= 1 ? [{ element, offset }] : [];
+    });
+    for (const { element, offset } of moves) {
+      const motion = element.animate([{ translate: `${offset}px` }, { translate: '0px' }], timing);
+      motion.id = 'tab-slide';
+      if (element === newTabButton) newTabMotion = motion;
     }
   }
 }
@@ -1154,16 +1158,14 @@ function renderStartPageContent(focusSearch = false) {
     && !document.body.classList.contains('reduce-motion')
     && !document.body.classList.contains('reduce-effects');
   root.dataset.entrancePlayed = 'true';
-  bindStartPageParallax(root);
   const settings = startPageValues();
   const photo = wallpaperCatalog.photos.find(({ id }) => id === settings.wallpaper);
   const wallpaperSource = photo?.image || (settings.wallpaper === 'custom' ? settings.wallpaperUrl : null);
   root.dataset.wallpaper = settings.wallpaper;
   root.dataset.layout = settings.layout;
-  updateTimeWallpaper(root);
   window.clearInterval(wallpaperTimer);
   if (settings.wallpaper === 'time') {
-    wallpaperTimer = window.setInterval(() => updateTimeWallpaper(root), 60000);
+    wallpaperTimer = window.setInterval(() => updateStartWallpaper(root, null), 60000);
   }
   applyStartPageVisualSettings(settings);
   let contentHost = root.querySelector('#start-content-layer');
@@ -1183,18 +1185,8 @@ function renderStartPageContent(focusSearch = false) {
     backdrop.setAttribute('aria-hidden', 'true');
     root.prepend(backdrop);
   }
-  if ((backdrop.firstElementChild?.getAttribute('src') || null) !== wallpaperSource) {
-    backdrop.replaceChildren();
-    if (wallpaperSource) {
-      const wallpaper = document.createElement('img');
-      wallpaper.className = 'start-wallpaper';
-      wallpaper.alt = '';
-      wallpaper.addEventListener('load', () => wallpaper.classList.add('is-loaded'), { once: true });
-      wallpaper.addEventListener('error', () => wallpaper.remove(), { once: true });
-      wallpaper.src = wallpaperSource;
-      backdrop.append(wallpaper);
-    }
-  }
+  bindStartPageParallax(root, backdrop);
+  updateStartWallpaper(root, wallpaperSource);
   const content = document.createElement('div');
   content.className = 'start-content';
   const center = document.createElement('section');
@@ -1328,7 +1320,7 @@ function renderStartPageContent(focusSearch = false) {
     ];
     entranceItems.forEach((item, index) => {
       item.classList.add('start-entrance-item');
-      item.style.setProperty('--entrance-delay', `${Math.min(index * 38, 190)}ms`);
+      item.style.setProperty('--entrance-delay', `${Math.min(index * 24, 100)}ms`);
     });
     window.setTimeout(() => entranceItems.forEach((item) => item.classList.remove('start-entrance-item')), 500);
   }
@@ -1363,27 +1355,83 @@ function renderStartPageContent(focusSearch = false) {
   }
 }
 
-function bindStartPageParallax(root) {
+function bindStartPageParallax(root, backdrop) {
   if (root.dataset.parallaxBound) return;
   root.dataset.parallaxBound = 'true';
+  let frame;
+  let pointer;
   root.addEventListener('pointermove', (event) => {
-    if (document.body.classList.contains('reduce-motion') || document.body.classList.contains('reduce-effects')) return;
-    const bounds = root.getBoundingClientRect();
-    const x = ((event.clientX - bounds.left) / Math.max(1, bounds.width) - 0.5) * -16;
-    const y = ((event.clientY - bounds.top) / Math.max(1, bounds.height) - 0.5) * -16;
-    root.style.setProperty('--parallax-x', `${x.toFixed(1)}px`);
-    root.style.setProperty('--parallax-y', `${y.toFixed(1)}px`);
+    if (document.body.matches('.reduce-motion, .reduce-effects')) return;
+    pointer = { x: event.clientX, y: event.clientY };
+    if (frame !== undefined) return;
+    frame = window.requestAnimationFrame(() => {
+      frame = undefined;
+      if (!root.isConnected) return;
+      const bounds = root.getBoundingClientRect();
+      const x = ((pointer.x - bounds.left) / Math.max(1, bounds.width) - 0.5) * -12;
+      const y = ((pointer.y - bounds.top) / Math.max(1, bounds.height) - 0.5) * -12;
+      backdrop.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+    });
   });
   root.addEventListener('pointerleave', () => {
-    root.style.setProperty('--parallax-x', '0px');
-    root.style.setProperty('--parallax-y', '0px');
+    window.cancelAnimationFrame(frame);
+    frame = undefined;
+    backdrop.style.translate = '';
   });
 }
 
-function updateTimeWallpaper(root) {
-  if (root.dataset.wallpaper !== 'time') return;
+function updateStartWallpaper(root, source) {
+  const backdrop = root.querySelector('.start-backdrop');
+  const wallpaper = root.dataset.wallpaper;
   const hour = new Date().getHours();
-  root.dataset.timeOfDay = hour < 11 ? 'morning' : hour < 17 ? 'day' : hour < 21 ? 'evening' : 'night';
+  const time = wallpaper === 'time' ? (hour < 11 ? 'morning' : hour < 17 ? 'day' : hour < 21 ? 'evening' : 'night') : '';
+  const key = JSON.stringify([wallpaper, time, source]);
+  if (backdrop.dataset.wallpaperKey === key) return;
+  backdrop.dataset.wallpaperKey = key;
+  if (backdrop.lastElementChild?.hidden) backdrop.lastElementChild.remove();
+
+  const layer = document.createElement('div');
+  layer.className = 'start-wallpaper-layer';
+  layer.dataset.wallpaper = wallpaper;
+  layer.dataset.timeOfDay = time;
+  layer.hidden = Boolean(source);
+  backdrop.append(layer);
+
+  const reveal = () => {
+    if (!layer.isConnected || layer !== backdrop.lastElementChild) return;
+    const outgoing = [...backdrop.children].slice(0, -1);
+    const retire = () => outgoing.forEach((item) => item.remove());
+    layer.hidden = false;
+    if (document.body.matches('.reduce-motion, .reduce-effects') || (!outgoing.length && !source)) {
+      retire();
+      return;
+    }
+    // Keep the current wallpaper underneath until the new layer is opaque.
+    const style = window.getComputedStyle(layer);
+    const motion = layer.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: Number.parseFloat(style.getPropertyValue('--motion-wallpaper')),
+      easing: style.getPropertyValue('--ease-out').trim(),
+    });
+    motion.id = 'wallpaper-crossfade';
+    void motion.finished.then(retire, retire);
+  };
+
+  if (!source) {
+    reveal();
+    return;
+  }
+  const image = document.createElement('img');
+  image.className = 'start-wallpaper';
+  image.alt = '';
+  image.src = source;
+  layer.append(image);
+  void image.decode().then(() => {
+    image.classList.add('is-loaded');
+    reveal();
+  }, () => {
+    if (layer === backdrop.lastElementChild) delete backdrop.dataset.wallpaperKey;
+    layer.remove();
+  });
 }
 
 function applyStartPageVisualSettings(settings) {
@@ -1635,20 +1683,24 @@ function openCustomizeDrawer() {
   const drawer = document.querySelector('#customize-drawer');
   const backdrop = document.querySelector('.customize-backdrop');
   if (!drawer || !backdrop) return;
+  drawer.inert = false;
+  backdrop.inert = false;
   drawer.hidden = false;
   backdrop.hidden = false;
   document.querySelector('.start-customize-button')?.setAttribute('aria-expanded', 'true');
-  drawer.querySelector('.customize-close')?.focus();
+  drawer.querySelector('.customize-close')?.focus({ preventScroll: true });
 }
 
 function closeCustomizeDrawer() {
   const drawer = document.querySelector('#customize-drawer');
   const backdrop = document.querySelector('.customize-backdrop');
   if (!drawer || !backdrop) return;
+  drawer.inert = true;
+  backdrop.inert = true;
   drawer.hidden = true;
   backdrop.hidden = true;
   document.querySelector('.start-customize-button')?.setAttribute('aria-expanded', 'false');
-  document.querySelector('.start-customize-button')?.focus();
+  document.querySelector('.start-customize-button')?.focus({ preventScroll: true });
 }
 
 function updatePrivacyStats() {
@@ -2073,9 +2125,8 @@ function createSettingsSection(nav, content, id, title, description) {
   navButton.setAttribute('aria-current', 'false');
   navButton.tabIndex = nav.querySelector('.settings-nav-link') ? -1 : 0;
   navButton.addEventListener('click', () => {
-    nav.dataset.scrollLockUntil = String(Date.now() + 550);
     setSettingsNavActive(nav, navButton);
-    section.scrollIntoView({ behavior: document.body.classList.contains('reduce-motion') ? 'instant' : 'smooth', block: 'start' });
+    section.scrollIntoView({ behavior: 'instant', block: 'start', container: 'nearest' });
   });
   navButton.addEventListener('keydown', (event) => {
     const buttons = [...nav.querySelectorAll('.settings-nav-link:not([hidden])')];
@@ -2087,7 +2138,7 @@ function createSettingsSection(nav, content, id, title, description) {
     else if (event.key === 'End') nextIndex = buttons.length - 1;
     else return;
     event.preventDefault();
-    buttons[nextIndex]?.focus();
+    buttons[nextIndex]?.focus({ preventScroll: true });
     buttons[nextIndex]?.click();
   });
   nav.append(navButton);
@@ -2100,6 +2151,7 @@ function setSettingsNavActive(nav, activeButton) {
     button.setAttribute('aria-current', String(active));
     button.tabIndex = active ? 0 : -1;
   });
+  activeButton?.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'nearest', container: 'nearest' });
 }
 
 function setHighlightedText(element, source, terms) {
@@ -2628,27 +2680,18 @@ function openSiteDataDialog() {
 
   const syncActiveSectionFromScroll = () => {
     if (!nav.isConnected) return;
-    if (Date.now() < Number(nav.dataset.scrollLockUntil || 0)) return;
     const visibleSections = [...content.querySelectorAll('.settings-section:not([hidden])')];
     if (!visibleSections.length) return;
-    const atBottom = internalPage.scrollTop > 0
-      && (internalPage.scrollTop + internalPage.clientHeight) >= (internalPage.scrollHeight - 24);
-    let activeSection = atBottom ? visibleSections[visibleSections.length - 1] : visibleSections[0];
-    if (!atBottom) {
-      const threshold = internalPage.getBoundingClientRect().top
-        + Number.parseFloat(window.getComputedStyle(internalPage).scrollPaddingTop) + 24;
-      for (const candidate of visibleSections) {
-        if (candidate.getBoundingClientRect().top <= threshold) {
-          activeSection = candidate;
-        } else {
-          break;
-        }
-      }
+    const threshold = internalPage.getBoundingClientRect().top
+      + Number.parseFloat(window.getComputedStyle(internalPage).scrollPaddingTop) + 24;
+    let activeSection = visibleSections[0];
+    for (const candidate of visibleSections) {
+      if (candidate.getBoundingClientRect().top > threshold) break;
+      activeSection = candidate;
     }
     const targetButton = nav.querySelector(`[aria-controls="${activeSection.id}"]`);
     if (targetButton && targetButton.getAttribute('aria-current') !== 'true') {
       setSettingsNavActive(nav, targetButton);
-      targetButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   };
 
@@ -2662,7 +2705,6 @@ function openSiteDataDialog() {
     });
   };
   const scrollOptions = { passive: true, signal: settingsPageEvents.signal };
-  internalPage.addEventListener('wheel', () => { nav.dataset.scrollLockUntil = '0'; }, scrollOptions);
   internalPage.addEventListener('scroll', onSettingsScroll, scrollOptions);
 
   let searching = false;
@@ -2678,7 +2720,6 @@ function openSiteDataDialog() {
     searchStatus.hidden = !searching || matches === 0;
     searchStatus.textContent = matches === 1 ? '1 result' : `${matches} results`;
     noResults.hidden = matches > 0;
-    nav.dataset.scrollLockUntil = '0';
     if (searching || wasSearching) internalPage.scrollTop = searching ? 0 : scrollBeforeSearch;
     syncActiveSectionFromScroll();
   };
@@ -3599,7 +3640,11 @@ function renderState(state) {
   secureMark.setAttribute('role', 'img');
   secureMark.setAttribute('aria-label', security.label);
   secureMark.removeAttribute('aria-hidden');
-  secureMark.replaceChildren(makeIcon(security.icon));
+  setIcon(secureMark, security.icon);
+  if (state.internalPage !== previousInternalPage) {
+    internalPageMotion?.cancel();
+    internalPageMotion = null;
+  }
   internalPage.hidden = !state.internalPage;
   if (!state.internalPage && settingsPageEvents) {
     settingsPageEvents.abort();
@@ -3613,6 +3658,14 @@ function renderState(state) {
     || tabSearchChanged
   )) {
     renderInternalPage(state.internalPage);
+    if (state.internalPage !== previousInternalPage && state.internalPage !== 'home'
+      && !document.body.classList.contains('reduce-motion')) {
+      const style = window.getComputedStyle(internalPage);
+      internalPageMotion = internalPage.animate([{ opacity: .62 }, { opacity: 1 }], {
+        duration: Number.parseFloat(style.getPropertyValue('--motion-popover')),
+        easing: style.getPropertyValue('--ease-out').trim(),
+      });
+    }
   }
   renderWindowControls();
 }
@@ -3623,6 +3676,8 @@ function getTabSearchSignature() {
     recentlyClosedTabs: browserState.recentlyClosedTabs || [],
   });
 }
+
+let themeTransitionTimer;
 
 function applyAppearance(animate = false) {
   const settings = library.settings;
@@ -3641,6 +3696,7 @@ function applyAppearance(animate = false) {
   document.body.classList.toggle('ambient-off', !settings.ambient);
   document.body.classList.toggle('density-compact', settings.density === 'compact');
   document.body.classList.toggle('reduce-motion', Boolean(settings.reduceMotion) || window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (document.body.classList.contains('reduce-motion')) internalPageMotion?.cancel();
   document.body.classList.toggle('reduce-effects', Boolean(settings.reduceEffects));
   document.body.classList.toggle('roundness-sharp', settings.roundness === 'sharp');
   document.body.classList.toggle('roundness-round', settings.roundness === 'round');
@@ -3658,7 +3714,8 @@ function applyAppearance(animate = false) {
   }
   if (animate && !document.body.classList.contains('reduce-motion')) {
     document.body.classList.add('theme-transition');
-    window.setTimeout(() => document.body.classList.remove('theme-transition'), 240);
+    window.clearTimeout(themeTransitionTimer);
+    themeTransitionTimer = window.setTimeout(() => document.body.classList.remove('theme-transition'), 240);
   }
 }
 

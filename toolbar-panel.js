@@ -64,7 +64,7 @@ function makeSwitch(checked, label, onToggle, testId = '') {
 
 function syncPanelHeight() {
   requestAnimationFrame(() => {
-    const height = Math.ceil(root.getBoundingClientRect().height);
+    const height = root.offsetHeight;
     if (height > 0) window.toolbarPanel.resizeHeight(height);
   });
 }
@@ -426,6 +426,7 @@ function renderBrowserMenuPanel(data) {
 }
 
 function render(data) {
+  const opening = currentPayload?.openId !== data?.openId;
   currentPayload = data;
   applyThemeTone(data?.theme);
   root.replaceChildren();
@@ -434,6 +435,8 @@ function render(data) {
   else if (data.mode === 'extensions') renderExtensionsPanel(data);
   else if (data.mode === 'browser') renderBrowserMenuPanel(data);
   syncPanelHeight();
+  document.body.classList.toggle('reduce-motion', Boolean(data.reduceMotion));
+  if (opening || data.reduceMotion) window.animateDinoPopover(root, data.reduceMotion);
 }
 
 window.addEventListener('keydown', (event) => {

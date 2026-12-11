@@ -63,6 +63,15 @@ body.tp-light {
   background: var(--tp-bg);
   box-shadow: 0 18px 42px rgb(0 0 0 / 42%);
   color: var(--tp-fg);
+  transform-origin: top right;
+}
+
+.reduce-motion .tp-card * {
+  transition-duration: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-card * { transition-duration: 0ms !important; }
 }
 
 .tp-header {

@@ -146,6 +146,48 @@ async function main() {
     assert.deepEqual(displayed.page, before.page, 'Opening Sound must preserve the website viewport');
     assert.ok(displayed.panel.y < displayed.parent.y + displayed.page.y + displayed.page.height
       && displayed.panel.y + displayed.panel.height > displayed.parent.y + displayed.page.y, 'Sound must overlap the webpage');
+    step = 'check Sound contrast in dark and light themes';
+    const { theme: originalTheme } = await ui.evaluate(async () => (await window.browser.getLibrary()).settings);
+    for (const theme of ['night', 'daylight']) {
+      await ui.evaluate((value) => window.browser.updateSettings({ theme: value }), theme);
+      await panel.locator(`body.palette-${theme}`).waitFor();
+      const ratios = await dock.evaluate((root) => {
+        const card = root.querySelector('.sound-card');
+        const base = document.createElement('span');
+        base.style.backgroundColor = 'var(--surface-1)';
+        card.append(base);
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        context.globalCompositeOperation = 'copy';
+        const luminance = (color) => {
+          context.fillStyle = color;
+          context.fillRect(0, 0, 1, 1);
+          const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+          const linear = (value) => {
+            const channel = value / 255;
+            return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+        };
+        const contrast = (foreground, background) => {
+          const first = luminance(foreground) + 0.05;
+          const second = luminance(background) + 0.05;
+          return Math.max(first, second) / Math.min(first, second);
+        };
+        const controls = [...card.querySelectorAll('.sound-heading select, .sound-actions select')];
+        const ratios = controls.map((control) => {
+          const { color, backgroundColor } = window.getComputedStyle(control);
+          return contrast(color, backgroundColor);
+        });
+        const caption = card.querySelector('.sound-label');
+        ratios.push(contrast(window.getComputedStyle(caption).color, window.getComputedStyle(base).backgroundColor));
+        base.remove();
+        return ratios;
+      });
+      assert.equal(ratios.length, 3, 'Profile, preset and caption contrast must all be measured');
+      assert.ok(ratios.every((ratio) => ratio >= 4.5), `${theme} Sound contrast: ${ratios.join(', ')}`);
+    }
+    await ui.evaluate((theme) => window.browser.updateSettings({ theme }), originalTheme);
     await dock.getByRole('button', { name: 'Use EQ on this site' }).click();
     await dock.getByText('Equalizer is processing this tab.', { exact: true }).waitFor({ timeout: 9000 });
     step = 'route EQ and compare output peak';

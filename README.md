@@ -97,6 +97,7 @@ Dino for Windows uses Electron and Chromium. Settings puts search and a section 
 
 | Patch | Highlights |
 | --- | --- |
+| 2.0.3 source | Smoother tab and menu motion, wallpaper crossfades, and improved site-color transitions with Reduce motion support. Fixes Settings → About navigation, equalizer contrast, and YouTube Shields hiding playback notices. A signed Windows release is pending. |
 | [2.0.2](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.2) | Searchable Settings, tab grouping and restoration, one-time site permissions, and improved Sound panel and navigation behavior. |
 | [2.0.1](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.1) | Silent updates on restart or exit and session handoff during upgrades. |
 | [2.0.0](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.0) | Compact shortcut tiles, improved start-page privacy layout, and a redrawn reload button. |

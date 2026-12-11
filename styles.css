@@ -88,8 +88,8 @@ button {
   --chrome-paint: var(--site-bg, var(--bg-toolbar));
   --chrome-strip-paint: var(--site-strip-bg, color-mix(in srgb, var(--bg-window) 82%, transparent));
   --chrome-address-paint: var(--site-address-bg, var(--chrome-address-base, var(--bg-input)));
-  --chrome-color-duration: 380ms;
-  --chrome-color-ease: cubic-bezier(.35, 0, .25, 1);
+  --chrome-color-duration: 320ms;
+  --chrome-color-ease: var(--ease-out);
   --chrome-ink-step: step-end;
   --chrome-ink-weight: calc(100% * var(--chrome-adaptive-ink));
   --chrome-ink: color-mix(in srgb, contrast-color(var(--chrome-paint)) var(--chrome-ink-weight), var(--text));
@@ -340,7 +340,7 @@ body.high-contrast {
   border: 0;
   border-radius: 9px;
   background: transparent;
-  transition: background-color var(--motion-fast) ease, height var(--motion-fast) ease;
+  transition: background-color var(--motion-fast) var(--ease-out);
 }
 
 .tab.dragging {
@@ -387,6 +387,7 @@ body.high-contrast {
   width: 12px;
   height: 12px;
   flex: none;
+  transition: transform var(--motion-tab) var(--ease-enter);
 }
 
 .tab-group-button[aria-expanded="true"] .ui-icon {
@@ -433,17 +434,17 @@ body.high-contrast {
 }
 
 .tab-entering {
-  animation: tab-enter 220ms cubic-bezier(.2, .8, .2, 1) both;
+  animation: tab-enter var(--motion-tab) var(--ease-enter) both;
 }
 
 @keyframes tab-enter {
   from {
-    opacity: 0;
-    transform: translateX(-6px) scale(.97);
+    opacity: .45;
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: none;
   }
 }
 
@@ -454,7 +455,26 @@ body.high-contrast {
   border-radius: 10px 10px 0 0;
   background: var(--chrome-paint);
   box-shadow: none;
-  transition-property: height;
+  transition-property: none;
+}
+
+.tab.active::after {
+  position: absolute;
+  inset: 0 12px auto;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--chrome-ink) 42%, transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.tab-activated::after {
+  animation: tab-activate var(--motion-tab) var(--ease-enter);
+}
+
+@keyframes tab-activate {
+  from { opacity: 0; transform: scaleX(.65); }
+  to { opacity: 1; transform: scaleX(1); }
 }
 
 body.high-contrast .tab-strip {
@@ -644,7 +664,7 @@ body.high-contrast .tab.active {
   color: var(--chrome-strip-ink);
   font-size: 21px;
   line-height: 1;
-  transition: background-color 180ms ease, transform 180ms cubic-bezier(.2, .8, .2, 1);
+  transition: background-color var(--motion-fast) var(--ease-out), transform var(--motion-tab) var(--ease-enter);
   -webkit-app-region: no-drag;
 }
 
@@ -723,6 +743,16 @@ body.high-contrast .tab.active {
 #reload .ui-icon {
   width: 19px;
   height: 19px;
+}
+
+#reload[data-icon] .ui-icon,
+.secure-mark[data-icon] .ui-icon {
+  animation: chrome-icon-enter var(--motion-popover) var(--ease-enter);
+}
+
+@keyframes chrome-icon-enter {
+  from { opacity: .55; transform: scale(.84); }
+  to { opacity: 1; transform: none; }
 }
 
 .icon-button:hover:not(:disabled) {
@@ -908,6 +938,11 @@ body.high-contrast .tab.active {
   background:
     radial-gradient(ellipse at 50% 0%, rgb(112 148 248 / 7%), transparent 42%),
     var(--surface-soft);
+}
+
+@keyframes internal-page-enter {
+  from { opacity: .62; }
+  to { opacity: 1; }
 }
 
 .internal-page.home-page {
@@ -1561,15 +1596,15 @@ body.high-contrast .tab.active {
   display: none;
 }
 
-.reduce-effects .customize-drawer {
-  backdrop-filter: none;
-  animation: none;
+.reduce-effects .customize-drawer,
+.reduce-effects .customize-backdrop {
+  transition: none;
 }
 
-.reduce-effects .start-backdrop::before,
-.reduce-effects .start-wallpaper {
+.reduce-effects .start-backdrop,
+.reduce-effects .start-wallpaper-layer {
   filter: none !important;
-  transform: none !important;
+  translate: none !important;
   transition: none !important;
 }
 
@@ -1585,18 +1620,10 @@ body.high-contrast .tab.active {
   transition: none;
 }
 
-.theme-transition,
-.theme-transition :not(:where(.browser-chrome, .browser-chrome *)) {
-  transition-property: background-color, border-color, color, box-shadow;
+.theme-transition :is(.internal-page:not(.home-page), .settings-header, .settings-sidebar, .setting-row, .setting-select) {
+  transition-property: background-color, border-color, color;
   transition-duration: var(--dur-med);
   transition-timing-function: var(--ease-out);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .theme-transition,
-  .theme-transition :not(:where(.browser-chrome, .browser-chrome *)) {
-    transition-duration: 0ms;
-  }
 }
 
 .theme-private {
@@ -1750,43 +1777,43 @@ body.high-contrast.density-compact .tab.active {
   --start-accent: color-mix(in srgb, var(--accent) 37%, #d9e7fc);
 }
 
-.start-page[data-wallpaper="aurora"] {
+.start-wallpaper-layer[data-wallpaper="aurora"] {
   background: radial-gradient(ellipse at 18% 24%, #306766 0, transparent 44%), radial-gradient(ellipse at 78% 14%, #4b3a83 0, transparent 42%), linear-gradient(135deg, #111b2e, #17203a 55%, #10152b);
 }
 
-.start-page[data-wallpaper="sunset"] {
+.start-wallpaper-layer[data-wallpaper="sunset"] {
   background: radial-gradient(ellipse at 80% 15%, #bc665e 0, transparent 45%), radial-gradient(ellipse at 15% 70%, #71436f 0, transparent 48%), linear-gradient(145deg, #321f3f, #5a344c 55%, #192c47);
 }
 
-.start-page[data-wallpaper="forest"] {
+.start-wallpaper-layer[data-wallpaper="forest"] {
   background: radial-gradient(ellipse at 20% 20%, #4d7054 0, transparent 42%), radial-gradient(ellipse at 83% 78%, #315761 0, transparent 46%), linear-gradient(140deg, #122d2c, #183b3a 60%, #13252c);
 }
 
-.start-page[data-wallpaper="ocean"] {
+.start-wallpaper-layer[data-wallpaper="ocean"] {
   background: radial-gradient(ellipse at 25% 22%, #317c91 0, transparent 42%), radial-gradient(ellipse at 82% 70%, #495f9c 0, transparent 44%), linear-gradient(145deg, #102c48, #183c5d 55%, #142541);
 }
 
-.start-page[data-wallpaper="dune"] {
+.start-wallpaper-layer[data-wallpaper="dune"] {
   background: radial-gradient(ellipse at 75% 18%, #a47758 0, transparent 42%), radial-gradient(ellipse at 15% 72%, #6c5262 0, transparent 48%), linear-gradient(145deg, #393342, #594854 55%, #283247);
 }
 
-.start-page[data-wallpaper="time"] {
+.start-wallpaper-layer[data-wallpaper="time"] {
   background: linear-gradient(145deg, #202d49, #32304d 55%, #171c2e);
 }
 
-.start-page[data-wallpaper="time"][data-time-of-day="morning"] {
+.start-wallpaper-layer[data-wallpaper="time"][data-time-of-day="morning"] {
   background: radial-gradient(ellipse at 22% 12%, #a77b65 0, transparent 45%), linear-gradient(145deg, #536782, #534b67 58%, #1d2638);
 }
 
-.start-page[data-wallpaper="time"][data-time-of-day="day"] {
+.start-wallpaper-layer[data-wallpaper="time"][data-time-of-day="day"] {
   background: radial-gradient(ellipse at 78% 16%, #467f91 0, transparent 42%), linear-gradient(145deg, #365c76, #3d4668 58%, #1b2940);
 }
 
-.start-page[data-wallpaper="time"][data-time-of-day="evening"] {
+.start-wallpaper-layer[data-wallpaper="time"][data-time-of-day="evening"] {
   background: radial-gradient(ellipse at 76% 17%, #b56562 0, transparent 45%), linear-gradient(145deg, #744b65, #423657 58%, #1a2237);
 }
 
-.start-page[data-wallpaper="time"][data-time-of-day="night"] {
+.start-wallpaper-layer[data-wallpaper="time"][data-time-of-day="night"] {
   background: radial-gradient(ellipse at 20% 20%, #30515d 0, transparent 42%), linear-gradient(145deg, #18283d, #24223b 58%, #111827);
 }
 
@@ -1808,48 +1835,32 @@ body.high-contrast.density-compact .tab.active {
 .start-backdrop {
   position: absolute;
   z-index: 0;
-  inset: 0;
+  inset: -14px;
   overflow: hidden;
-  background: inherit;
   pointer-events: none;
+  transition: translate var(--motion-panel) var(--ease-out);
 }
 
-.start-backdrop::before {
+.start-wallpaper-layer {
   position: absolute;
-  z-index: 0;
-  inset: -14px;
-  background: inherit;
-  content: "";
-  pointer-events: none;
-  transform: translate3d(var(--parallax-x, 0px), var(--parallax-y, 0px), 0) scale(1.02);
-  transition: transform var(--dur-slow) var(--ease-out);
+  inset: 0;
+  background-color: #10152b;
   filter: blur(var(--wallpaper-blur, 0px));
 }
 
 .start-wallpaper {
-  position: absolute;
-  z-index: 0;
-  inset: -14px;
-  width: calc(100% + 28px);
-  height: calc(100% + 28px);
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  opacity: 0;
-  transform: translate3d(var(--parallax-x, 0px), var(--parallax-y, 0px), 0) scale(1.02);
-  transition: opacity var(--dur-slow) var(--ease-out);
-  transition-property: opacity, transform;
-  filter: blur(var(--wallpaper-blur, 0px));
-}
-
-.start-wallpaper.is-loaded {
-  opacity: 1;
 }
 
 .start-entrance-item {
-  animation: start-page-rise 300ms var(--ease-out) var(--entrance-delay, 0ms) both;
+  animation: start-page-rise 245ms var(--ease-enter) var(--entrance-delay, 0ms) both;
 }
 
 @keyframes start-page-rise {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: .3; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -2591,11 +2602,7 @@ body.high-contrast.density-compact .tab.active {
   height: 100%;
   border: 0;
   background: rgb(6 9 15 / 25%);
-}
-
-.customize-backdrop[hidden],
-.customize-drawer[hidden] {
-  display: none;
+  transition: opacity var(--motion-small) var(--ease-out), visibility 0ms;
 }
 
 .customize-drawer {
@@ -2611,7 +2618,24 @@ body.high-contrast.density-compact .tab.active {
   background: var(--surface-1);
   box-shadow: var(--shadow-3);
   color: var(--text-primary);
-  animation: drawer-enter var(--motion-panel) ease-out;
+  transition: translate var(--motion-small) var(--ease-enter), opacity var(--motion-small) var(--ease-out), visibility 0ms;
+}
+
+.customize-backdrop[hidden],
+.customize-drawer[hidden] {
+  display: block !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.customize-backdrop[hidden] {
+  transition-delay: 0ms, var(--motion-small);
+}
+
+.customize-drawer[hidden] {
+  translate: 22px 0;
+  transition-delay: 0ms, 0ms, var(--motion-small);
 }
 
 .customize-drawer h2 {
@@ -2820,6 +2844,14 @@ body.high-contrast.density-compact .tab.active {
   backdrop-filter: blur(var(--blur-subtle));
 }
 
+.shortcut-dialog[open] {
+  animation: chrome-icon-enter var(--motion-popover) var(--ease-enter);
+}
+
+.shortcut-dialog[open]::backdrop {
+  animation: internal-page-enter var(--motion-popover) var(--ease-out);
+}
+
 .shortcut-dialog form {
   display: grid;
   gap: 12px;
@@ -2852,9 +2884,11 @@ body.high-contrast.density-compact .tab.active {
 }
 
 .internal-page.settings-page {
+  --settings-viewport-height: calc(100vh - var(--chrome-height));
+  --settings-bottom-padding: 40px;
   --settings-toolbar-height: 68px;
   --settings-scroll-offset: calc(var(--settings-toolbar-height) + 14px);
-  padding: 0 clamp(16px, 4vw, 48px) 40px;
+  padding: 0 clamp(16px, 4vw, 48px) var(--settings-bottom-padding);
   scroll-padding-top: var(--settings-scroll-offset);
   scrollbar-gutter: stable;
   background: var(--bg-window);
@@ -3036,6 +3070,10 @@ body.high-contrast.density-compact .tab.active {
 .settings-section {
   margin: 0 0 30px;
   scroll-margin-top: 0;
+}
+
+.settings-section:nth-last-child(1 of .settings-section:not([hidden])) {
+  min-block-size: calc(var(--settings-viewport-height) - var(--settings-scroll-offset) - var(--settings-bottom-padding));
 }
 
 .settings-section-header {
@@ -3359,20 +3397,23 @@ body.high-contrast.density-compact .tab.active {
   transition-duration: .01ms !important;
 }
 
-.reduce-motion .start-backdrop::before {
-  transform: none !important;
+.reduce-motion .start-backdrop,
+.reduce-motion .tabs > * {
+  translate: none !important;
   transition: none !important;
 }
 
-.reduce-motion .start-wallpaper { transform: none !important; transition: opacity 0ms !important; }
+.reduce-motion .start-wallpaper-layer,
+.reduce-effects .start-wallpaper-layer {
+  opacity: 1 !important;
+}
+
+.reduce-motion :is(.customize-drawer, .customize-backdrop)[hidden] {
+  transition-delay: 0ms !important;
+}
 
 .reduce-motion .start-entrance-item {
   animation: none !important;
-}
-
-@keyframes drawer-enter {
-  from { opacity: .7; transform: translateX(14px); }
-  to { opacity: 1; transform: translateX(0); }
 }
 
 @media (max-width: 800px) {
@@ -3435,12 +3476,17 @@ body.high-contrast.density-compact .tab.active {
     scroll-behavior: auto !important;
   }
 
-  .start-backdrop::before {
-    transform: none !important;
+  .start-backdrop,
+  .tabs > * {
+    translate: none !important;
     transition: none !important;
   }
 
-  .start-wallpaper { transform: none !important; transition: opacity 0ms !important; }
+  .start-wallpaper-layer { opacity: 1 !important; }
+
+  :is(.customize-drawer, .customize-backdrop)[hidden] {
+    transition-delay: 0ms !important;
+  }
 
   .start-entrance-item {
     animation: none !important;

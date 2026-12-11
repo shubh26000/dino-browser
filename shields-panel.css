@@ -26,6 +26,15 @@ body {
   background: #20232b;
   box-shadow: 0 18px 42px rgb(0 0 0 / 55%);
   color: #edf1f8;
+  transform-origin: top right;
+}
+
+.reduce-motion .shields-panel-card * {
+  transition-duration: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shields-panel-card * { transition-duration: 0ms !important; }
 }
 
 .sp-header {

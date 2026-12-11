@@ -91,7 +91,10 @@ function makeToggleRow(iconKey, labelText, checked, onChange, { testId = '', dis
 }
 
 function renderPanel(data) {
+  const opening = currentData?.openId !== data?.openId;
   currentData = data;
+  document.body.classList.toggle('reduce-motion', Boolean(data?.reduceMotion));
+  if (opening || data?.reduceMotion) window.animateDinoPopover(root, data?.reduceMotion);
   root.replaceChildren();
 
   const { site, settings } = data || {};
