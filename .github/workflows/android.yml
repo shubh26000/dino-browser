@@ -18,7 +18,9 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
       - name: Install the Android SDK
-        run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.2 build-tools;37.0.0'
       - name: Style, lint, tests and packages
         run: |
           ./gradlew ktlintCheck testDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug \
@@ -34,7 +36,9 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
       - name: Install the Android SDK
-        run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools emulator platforms;android-37.2 build-tools;37.0.0'
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
