@@ -60,4 +60,16 @@ jobs:
           arch: x86_64
           target: google_apis
           working-directory: ./android
-          script: ./gradlew :data:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
+          script: |
+            adb shell dumpsys webviewupdate
+            ./gradlew :data:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
+      - name: Upload Android emulator reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator-reports
+          path: |
+            android/app/build/outputs/androidTest-results/connected/**/TEST-*.xml
+            android/data/build/outputs/androidTest-results/connected/**/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 7
