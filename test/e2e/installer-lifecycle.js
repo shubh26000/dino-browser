@@ -54,6 +54,17 @@ async function waitForInstalledVersion(installDir, uninstall) {
   throw new Error(`The automatic installer did not upgrade Dino to ${version}.`);
 }
 
+async function waitForAutomaticDownload(uiPage) {
+  const deadline = Date.now() + 150000;
+  let status;
+  do {
+    status = await uiPage.evaluate(() => window.browser.getUpdateStatus());
+    if (['downloaded', 'error', 'not-available'].includes(status.state)) return status;
+    await sleep(750);
+  } while (Date.now() < deadline);
+  throw new Error(`The automatic download did not finish: ${JSON.stringify(status)}`);
+}
+
 async function run() {
   assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Use an isolated GitHub Actions runner for the real installer test.');
   assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted', 'The runner must be disposable.');
@@ -64,7 +75,7 @@ async function run() {
   const startupBehavior = automatic ? 'home' : 'continue';
   const candidate = path.resolve('dist', `Dino-Browser-Setup-${version}.exe`);
   await fs.access(previous);
-  await fs.access(candidate);
+  if (!automatic) await fs.access(candidate);
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-installed-'));
   const installDir = path.join(root, 'installation');
   const installedExecutable = path.join(installDir, 'Dino Browser.exe');
@@ -84,11 +95,7 @@ async function run() {
     await browser.uiPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
     await browser.uiPage.evaluate(() => window.browser.toggleBookmark());
     if (automatic) {
-      const update = await browser.uiPage.waitForFunction(async () => {
-        const status = await window.browser.getUpdateStatus();
-        return ['downloaded', 'error', 'not-available'].includes(status.state) ? status : null;
-      }, null, { timeout: 150000 });
-      const status = await update.jsonValue();
+      const status = await waitForAutomaticDownload(browser.uiPage);
       assert.equal(status.state, 'downloaded', JSON.stringify(status));
       assert.equal(status.availableVersion, version);
       console.log(`PASS Dino ${previousVersion} automatically downloaded ${version} from GitHub`);

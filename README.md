@@ -55,10 +55,10 @@ Click a screenshot to view it at full size. The start pages use the Forest Falls
 
 | Edition | Current download | Setup |
 | --- | --- | --- |
-| **Windows** · Electron and Chromium | [2.0.2 release](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.2) | Run the `.exe` installer. In-app updates install when you restart or close Dino. |
+| **Windows** · Electron and Chromium | [2.0.3 release](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.3) | Run the `.exe` installer. In-app updates install when you restart or close Dino. |
 | **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.5.0 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk.sha256) | Install the debug APK manually on Android 8.0 or newer with an up-to-date Android System WebView. |
 
-**Windows updates.** Open **Settings → About → Check for updates**. **Restart to update** saves your open tabs, installs the update, and reopens Dino. The first launch after a 2.0.2 update restores that session once.
+**Windows updates.** Dino checks for updates in the background when **Check for updates automatically** is enabled in **Settings → Privacy and security**. You can also check immediately under **Settings → About**. When an update is ready, close Dino or choose **Restart to update**. Dino saves your open tabs and restores them on the first launch after the update.
 
 <details>
 <summary>Upgrading from Chromium Browser 1.0.1–1.0.5</summary>
@@ -97,7 +97,7 @@ Dino for Windows uses Electron and Chromium. Settings puts search and a section 
 
 | Patch | Highlights |
 | --- | --- |
-| 2.0.3 source | Smoother tab and menu motion, wallpaper crossfades, and improved site-color transitions with Reduce motion support. Fixes Settings → About navigation, equalizer contrast, and YouTube Shields hiding playback notices. A signed Windows release is pending. |
+| [2.0.3](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.3) | Smoother tab and menu motion, wallpaper crossfades, and improved site-color transitions with Reduce motion support. Fixes Settings → About navigation, equalizer contrast, and YouTube Shields hiding playback notices. |
 | [2.0.2](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.2) | Searchable Settings, tab grouping and restoration, one-time site permissions, and improved Sound panel and navigation behavior. |
 | [2.0.1](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.1) | Silent updates on restart or exit and session handoff during upgrades. |
 | [2.0.0](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.0) | Compact shortcut tiles, improved start-page privacy layout, and a redrawn reload button. |
@@ -160,7 +160,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Android preview | `android-preview-v<version>` | Debug APK and checksum for manual installation. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
-The Windows 2.0.2 installer is unsigned. See the [Windows release workflow](.github/workflows/release-windows.yml) for publisher verification on signed builds.
+The Windows 2.0.3 installer is unsigned. See the [Windows release workflow](.github/workflows/release-windows.yml) for publisher verification on signed builds.
 
 Browse all published builds in the [release archive](https://github.com/shubh26000/dino-browser/releases).
 
