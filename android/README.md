@@ -4,8 +4,8 @@ Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and An
 
 ## Dino Glass development build
 
-- **Browser controls.** Choose Classic, Bottom, or Compact under **Settings → Appearance**. Long-press the address capsule to move it. The toolbar compacts after page scrolling settles.
-- **Dino Menu.** Search actions and Settings in one place, edit the quick controls, and show, hide, or pin menu actions. Smart order is optional and uses encrypted local counts.
+- **Browser controls.** Classic uses a bottom dock with Home, Bookmarks, New tab, Tabs, and Menu. Choose Classic, Bottom, or Compact under **Settings → Appearance**. Long-press the address capsule to move it.
+- **Dino Menu.** New tab, history, downloads, bookmarks, tabs, and Settings appear as an action list. Back, Forward, Share, and Reload stay within reach at the bottom. Expand **Quick controls** to see the customizable tiles.
 - **Tabs and start page.** Pages animate to and from their tab cards, and new tabs expand from the add button. Search, group, bookmark, or close multiple tabs and switch to the isolated Private profile from the tray. Add a pinned shortcut directly on the start page.
 - **Shields.** Choose Standard, Aggressive, or Off, block scripts on a specific site, or use **Forget this site** on supported WebView versions to clear site storage, cache, cookies and history.
 - **Settings.** Browse four clusters, use the search field, or customize the quick settings. Set **Glass intensity** or **Reduce glass** in Appearance or Dino Menu.
@@ -20,18 +20,20 @@ The compact dock samples the page after scrolling settles. Dino Menu, Shields, a
     <th>Tab tray</th>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/dino-glass-start.png"><img src="docs/screenshots/dino-glass-start.png" width="185" alt="Dino Glass start page with Forest Falls wallpaper"></a></td>
-    <td><a href="docs/screenshots/dino-glass-menu.png"><img src="docs/screenshots/dino-glass-menu.png" width="185" alt="Dino Menu with search, action shortcuts and glass controls"></a></td>
-    <td><a href="docs/screenshots/dino-glass-settings.png"><img src="docs/screenshots/dino-glass-settings.png" width="185" alt="Dino Settings with Setup and checkup, quick settings and search"></a></td>
+    <td><a href="docs/screenshots/dino-glass-start.png"><img src="docs/screenshots/dino-glass-start.png" width="185" alt="Dino Glass start page with Alpine Lake wallpaper and the new bottom dock"></a></td>
+    <td><a href="docs/screenshots/dino-glass-menu.png"><img src="docs/screenshots/dino-glass-menu.png" width="185" alt="Dino Menu showing the action list and fixed page controls"></a></td>
+    <td><a href="docs/screenshots/dino-glass-settings.png"><img src="docs/screenshots/dino-glass-settings.png" width="185" alt="Dino Settings showing search and grouped settings with icons"></a></td>
     <td><a href="docs/screenshots/dino-glass-tabs.png"><img src="docs/screenshots/dino-glass-tabs.png" width="185" alt="Dino tab tray showing Regular and Private, tab search and tab actions"></a></td>
   </tr>
 </table>
 
 [Sound panel screenshot](docs/screenshots/dino-glass-sound.png) · [Phase-by-phase status and open checks](docs/DINO_GLASS.md) · [Material Symbols Rounded license](core-ui/src/main/assets/licenses/material-symbols.txt)
 
-## Download the Android preview
+## Download the public Android preview
 
 [**Download Dino for Android 0.5.0**](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk.sha256)
+
+The Dino Glass build is available from source. The local debug APK appears in the Android launcher as **Dino Preview**.
 
 This preview is a debug APK for Android 8.0 and newer. It installs as `com.shubh26000.dinobrowser.android.debug` and uses the Android debug signing certificate. Install it manually from the release. A future production APK will use its own package identity and signing key, so back up any preview data you want to move.
 

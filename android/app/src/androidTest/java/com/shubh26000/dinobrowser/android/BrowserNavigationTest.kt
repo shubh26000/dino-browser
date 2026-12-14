@@ -33,6 +33,7 @@ import com.shubh26000.dinobrowser.data.LibraryState
 import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.PanelTile
 import com.shubh26000.dinobrowser.data.StartWallpaper
+import com.shubh26000.dinobrowser.data.ToolbarSlot
 import java.net.InetAddress
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
@@ -89,8 +90,10 @@ class BrowserNavigationTest {
             }
             open(base + "/second")
             awaitPage(secondPage)
+            compose.onNodeWithContentDescription("Browser menu").performClick()
             compose.onNodeWithContentDescription("Back").performClick()
             awaitPage(firstPage)
+            compose.onNodeWithContentDescription("Browser menu").performClick()
             compose.onNodeWithContentDescription("Forward").performClick()
             awaitPage(secondPage)
             panelAction("Bookmarks")
@@ -152,6 +155,30 @@ class BrowserNavigationTest {
             compose.waitUntil(10_000) { !(library.state.value as LibraryState.Ready).data.preferences.keepSiteData }
         } finally {
             runBlocking { library.changePreferences { it.copy(keepSiteData = original.keepSiteData, tiles = original.tiles) } }
+        }
+    }
+
+    @Test
+    fun classicDockAndMenuExposePrimaryActionsOnTheFirstScreen() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        val library = compose.activity.library
+        val original = (library.state.value as LibraryState.Ready).data.preferences
+        try {
+            runBlocking {
+                library.changePreferences { it.withLayout(BrowserLayout.Classic).copy(toolbar = ToolbarSlot.default, tiles = PanelTile.default) }
+            }
+            compose.onNodeWithContentDescription("Bookmarks").assertIsDisplayed()
+            compose.onNodeWithContentDescription("New tab").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Browser menu").performClick()
+            compose.onNodeWithText("New tab").assertIsDisplayed()
+            compose.onNodeWithText("History").assertIsDisplayed()
+            compose.onNodeWithText("Downloads").assertIsDisplayed()
+            compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Search settings").assertIsDisplayed()
+        } finally {
+            runBlocking { library.changePreferences { it.withLayout(original.layout).copy(toolbar = original.toolbar, tiles = original.tiles) } }
         }
     }
 

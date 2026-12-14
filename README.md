@@ -5,7 +5,7 @@
   <p>
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
     ·
-    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk"><strong>📱 Download Android preview</strong></a>
+    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk"><strong>📱 Download Android 0.5.0 public preview</strong></a>
   </p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI status"></a>
@@ -34,12 +34,12 @@
     <tr><th colspan="2" align="left">🎨 Start page</th></tr>
     <tr>
       <td align="center" valign="top"><a href="docs/screenshots/windows-start-page.png"><img src="docs/screenshots/windows-start-page.png" width="660" alt="Dino Browser on Windows showing the Forest Falls start page, address bar, shortcuts, and privacy activity widget"></a></td>
-      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-start.png"><img src="android/docs/screenshots/dino-glass-start.png" width="190" alt="Dino Glass on Android showing Forest Falls, shortcuts, Shields activity, and the floating toolbar"></a></td>
+      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-start.png"><img src="android/docs/screenshots/dino-glass-start.png" width="190" alt="Dino Glass on Android showing Alpine Lake, shortcut tiles, and the five-button bottom dock"></a></td>
     </tr>
     <tr><th colspan="2" align="left">⚙️ Settings</th></tr>
     <tr>
       <td align="center" valign="top"><a href="docs/screenshots/windows-settings.png"><img src="docs/screenshots/windows-settings.png" width="660" alt="Windows Settings showing searchable navigation, appearance themes, toolbar density, and accent colors"></a></td>
-      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-settings.png"><img src="android/docs/screenshots/dino-glass-settings.png" width="190" alt="Dino Glass Settings showing setup checkup, quick settings, and privacy groups"></a></td>
+      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-settings.png"><img src="android/docs/screenshots/dino-glass-settings.png" width="190" alt="Dino Glass Settings showing the search field and grouped settings with icons"></a></td>
     </tr>
     <tr><th colspan="2" align="left">🎚️ Equalizer</th></tr>
     <tr>
@@ -121,6 +121,7 @@ Temporary site storage is the default on both editions. Protected media and stre
 
 | Build | Highlights |
 | --- | --- |
+| 0.6.3 development build | Full-width bottom dock, action-first Dino Menu, icon shortcuts, and a distinct Dino Preview launcher label. |
 | 0.6.2 development build | Dino Glass refresh, collapsing browser dock, frosted website overlays, tab card transitions, and searchable grouped Settings. |
 | [0.5.0 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) | Public debug preview with wallpaper selection, tab groups, gesture calibration, Sound profiles, picture-in-picture, filter lists, and diagnostics. |
 | 0.4.0 development build | Isolated private profiles, per-site equalizer, APK updater flow, site overrides, HTML bookmark transfer, and encrypted backups. |

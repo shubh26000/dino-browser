@@ -578,7 +578,7 @@ private fun BrowserWindow(
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val dockPixels = with(density) { browserDockHeight.roundToPx() }
-    val dockInset = with(density) { GlassTokens.margin.roundToPx() }
+    val dockInset = with(density) { browserDockInset.roundToPx() }
     val canSampleWeb = !privateMode &&
         glassQuality.tier != GlassTier.Solid &&
         page == BrowserPage.Browser &&
@@ -925,7 +925,13 @@ private fun BrowserWindow(
         ),
         ToolbarSlot.NewTab to ControlAction(R.string.panel_newtab, Glyph.Add, ::newTab, detail = { overlay = BrowserOverlay.NewTab }),
         ToolbarSlot.Home to ControlAction(R.string.panel_start, Glyph.Home, tabs::home, detail = { overlay = BrowserOverlay.Toolbar }),
-        ToolbarSlot.Bookmark to ControlAction(if (bookmark) R.string.panel_remove_bookmark else R.string.panel_add_bookmark, Glyph.Bookmark, ::setBookmark, hasSite && !privateMode),
+        ToolbarSlot.Bookmark to ControlAction(
+            R.string.panel_bookmarks,
+            Glyph.Bookmark,
+            { navigatePage(BrowserPage.Bookmarks) },
+            !privateMode,
+            detail = if (hasSite && !privateMode) ::setBookmark else null
+        ),
         ToolbarSlot.Share to ControlAction(R.string.panel_share, Glyph.Share, ::pageShare, hasSite),
         ToolbarSlot.Shields to ControlAction(R.string.panel_shields, Glyph.Shield, { overlay = BrowserOverlay.Shields }, hasSite),
         ToolbarSlot.Sound to ControlAction(R.string.panel_sound, Glyph.Speaker, { overlay = BrowserOverlay.Sound }, hasSite && soundAvailable),
@@ -934,7 +940,7 @@ private fun BrowserWindow(
         ToolbarSlot.Menu to ControlAction(R.string.browser_menu, Glyph.Menu, ::openPanel, detail = { settings() })
     )
     val menuActions = groups.flatMap { it.actions }
-    val quickMenuActions = listOf(ToolbarSlot.Forward, ToolbarSlot.Bookmark, ToolbarSlot.Downloads, ToolbarSlot.Share, ToolbarSlot.Reload).map(toolbarActions::getValue)
+    val quickMenuActions = listOf(ToolbarSlot.Back, ToolbarSlot.Forward, ToolbarSlot.Share, ToolbarSlot.Reload).map(toolbarActions::getValue)
     val editorActions = menuActions + listOf(
         ControlAction(R.string.panel_share, Glyph.Share, {}),
         ControlAction(R.string.panel_find, Glyph.Search, {}),
@@ -1195,7 +1201,7 @@ private fun BrowserWindow(
                         }
                     }
                     if (overlayPageDock) {
-                        Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = GlassTokens.margin, vertical = browserDockGap)) {
+                        Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = browserDockInset, vertical = browserDockGap)) {
                             BrowserDock(shouldCollapse, ::expandControls, chrome, null, GlassVariant.Regular, dockBackdrop) { controls(it, true) }
                         }
                     }

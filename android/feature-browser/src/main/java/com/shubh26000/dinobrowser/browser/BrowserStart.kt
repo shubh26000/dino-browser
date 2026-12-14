@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
@@ -88,7 +90,7 @@ internal fun BrowserStart(
                 radius = 850f
             )
         ),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
         Box(engine?.source(Modifier.matchParentSize()) ?: Modifier.matchParentSize()) {
             wallpaper?.let { photo ->
@@ -113,6 +115,44 @@ internal fun BrowserStart(
                 Image(icon, contentDescription = null, modifier = Modifier.size(36.dp))
                 Text("Dino Browser", color = foreground, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = customize) { Text("Customize", color = foreground) }
+            }
+            val sites = data.shortcuts ?: defaultShortcuts
+            if (data.preferences.showShortcuts) {
+                val add = if (editShortcuts != null && sites.size < MAX_SHORTCUTS) listOf(null) else emptyList()
+                GlassSurface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), engine = engine, variant = variant) {
+                    Column(Modifier.fillMaxWidth().padding(3.dp)) {
+                        (sites + add).chunked(4).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                row.forEach { site ->
+                                    GlassButton({
+                                        if (site == null) newShortcut = Shortcut(UUID.randomUUID().toString(), "", "") else open(site.url)
+                                    }, Modifier.weight(1f)) {
+                                        Column(
+                                            Modifier.padding(vertical = 7.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                Modifier.size(38.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (site == null) {
+                                                    DinoGlyph(Glyph.Add, MaterialTheme.colorScheme.primary)
+                                                } else if (site.title.isNotBlank()) {
+                                                    Text(site.title.substring(0, site.title.offsetByCodePoints(0, 1)).uppercase(), style = MaterialTheme.typography.titleMedium)
+                                                } else {
+                                                    DinoGlyph(Glyph.Globe, MaterialTheme.colorScheme.primary)
+                                                }
+                                            }
+                                            Text(site?.title ?: "Add new", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                                repeat(4 - row.size) { Box(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
             }
             if (data.preferences.showClock) {
                 GlassSurface(Modifier.fillMaxWidth(), shape = GlassTokens.sheet, engine = engine.takeIf { dock == null }, variant = variant) {
@@ -141,25 +181,6 @@ internal fun BrowserStart(
                     }
                 }
             }
-            val sites = data.shortcuts ?: defaultShortcuts
-            if (data.preferences.showShortcuts) {
-                val add = if (editShortcuts != null && sites.size < MAX_SHORTCUTS) listOf(null) else emptyList()
-                GlassSurface(Modifier.fillMaxWidth(), shape = GlassTokens.sheet, engine = engine, variant = variant) {
-                    Column(Modifier.fillMaxWidth().padding(3.dp)) {
-                        (sites + add).chunked(3).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                row.forEach { site ->
-                                    GlassButton({
-                                        if (site == null) newShortcut = Shortcut(UUID.randomUUID().toString(), "", "") else open(site.url)
-                                    }, Modifier.weight(1f)) {
-                                        Text(site?.title ?: "+ Add new", maxLines = 2, style = MaterialTheme.typography.labelLarge)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             if (data.preferences.startWidgets) {
                 GlassSurface {
                     Text("Shields · $blocked requests blocked this session", modifier = Modifier.padding(DinoMetrics.compact))
@@ -170,7 +191,7 @@ internal fun BrowserStart(
             }
         }
         if (dock != null) {
-            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = GlassTokens.margin, vertical = browserDockGap)) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = browserDockInset, vertical = browserDockGap)) {
                 dock(engine, variant)
             }
         }

@@ -57,6 +57,19 @@ class BrowserDataCodecTest {
     }
 
     @Test
+    fun migratesOnlyTheOldDefaultDockAndPreservesExplicitChoices() {
+        val previous = """{"schema":3,"preferences":{"toolbar":["Back","Forward","NewTab","Tabs","Menu"]}}""".toByteArray()
+        val custom = """{"schema":3,"preferences":{"toolbar":["Back","Sound","NewTab","Tabs","Menu"]}}""".toByteArray()
+        assertEquals(ToolbarSlot.default, BrowserDataCodec.decode(previous).preferences.toolbar)
+        assertEquals(
+            listOf(ToolbarSlot.Back, ToolbarSlot.Sound, ToolbarSlot.NewTab, ToolbarSlot.Tabs, ToolbarSlot.Menu),
+            BrowserDataCodec.decode(custom).preferences.toolbar
+        )
+        val chosen = BrowserData(preferences = Preferences(toolbar = ToolbarSlot.legacyDefault))
+        assertEquals(chosen, BrowserDataCodec.decode(BrowserDataCodec.encode(chosen)))
+    }
+
+    @Test
     fun migratesLegacyPreferencesAndFiltersInvalidRecords() {
         val encoded = """{"schema":0,"engine":"bing","theme":"night","keepSiteData":"true","bookmarks":[
             {"id":"a","url":"https://example.com/","title":"Example"},

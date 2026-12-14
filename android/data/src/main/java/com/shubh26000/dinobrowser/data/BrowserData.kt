@@ -37,8 +37,10 @@ enum class ToolbarSlot {
     Menu;
 
     companion object {
-        val default = listOf(Back, Forward, NewTab, Tabs, Menu)
-        fun normalize(items: List<ToolbarSlot>): List<ToolbarSlot> = items.distinct().takeIf { it.size == 5 && Tabs in it && Menu in it } ?: default
+        val default = listOf(Home, Bookmark, NewTab, Tabs, Menu)
+        internal val legacyDefault = listOf(Back, Forward, NewTab, Tabs, Menu)
+        fun normalize(items: List<ToolbarSlot>): List<ToolbarSlot> = items.distinct()
+            .takeIf { it.size == 5 && Tabs in it && Menu in it } ?: default
     }
 }
 

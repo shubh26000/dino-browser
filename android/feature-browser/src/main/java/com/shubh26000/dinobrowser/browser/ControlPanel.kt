@@ -378,7 +378,8 @@ internal fun OverlaySurface(
                 } else if (side) {
                     maxHeight
                 } else {
-                    (maxHeight * detent.fraction).coerceAtMost((maxHeight - aboveDock).coerceAtLeast(0.dp))
+                    val fraction = if (dockedPhone && detent == Detent.Half) .82f else detent.fraction
+                    (maxHeight * fraction).coerceAtMost((maxHeight - aboveDock).coerceAtLeast(0.dp))
                 }
                 val height by animateDpAsState(wanted, if (motion == MotionMode.System) spring(stiffness = 370f) else tween(0), label = "panel height")
                 val placement = if (wide && anchored) {
@@ -518,6 +519,7 @@ internal fun BrowserControlPanel(
     var query by rememberSaveable { mutableStateOf("") }
     var hidden by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
     var hideBanner by rememberSaveable { mutableStateOf(false) }
+    var showControls by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val density = LocalDensity.current
     val wide = LocalConfiguration.current.screenWidthDp >= 600 || LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
@@ -541,9 +543,10 @@ internal fun BrowserControlPanel(
     val primary = listOf(
         R.string.panel_newtab,
         R.string.private_new,
-        R.string.panel_recent,
         R.string.panel_history,
+        R.string.panel_downloads,
         R.string.panel_bookmarks,
+        R.string.panel_recent,
         R.string.panel_settings
     ).mapNotNull { title -> allActions.firstOrNull { it.title == title && it.menuId(context) !in p.hiddenMenuActions } }
         .filterNot { it in pinned }
@@ -619,7 +622,12 @@ internal fun BrowserControlPanel(
                     item { SettingsHeading("Pinned to top") }
                     items(pinned, key = { "pin-" + it.title }) { PanelRow(run(it), keyHints) }
                 }
-                items(primary, key = { "primary-" + it.title }) { PanelRow(run(it), keyHints) }
+                items(primary, key = { "primary-" + it.title }) {
+                    if (it.title == R.string.panel_history || it.title == R.string.panel_settings) {
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+                    }
+                    PanelRow(run(it), keyHints)
+                }
                 if (url != null) item { siteHeader() }
                 if (offerUpdate != null && !hideBanner) {
                     item {
@@ -651,7 +659,20 @@ internal fun BrowserControlPanel(
                         ) { Text(stringResource(R.string.panel_role)) }
                     }
                 }
-                run {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { showControls = !showControls }
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DinoGlyph(Glyph.Shield, MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.panel_tiles), Modifier.weight(1f))
+                        Text(if (showControls) "−" else "+")
+                    }
+                }
+                if (showControls) {
                     item {
                         Row(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.panel_tiles), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -704,10 +725,15 @@ internal fun BrowserControlPanel(
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 topActions.forEach { action ->
                     val label = stringResource(action.title)
-                    GlassButton({
-                        dismiss()
-                        run(action).action()
-                    }, Modifier.semantics { contentDescription = label }, enabled = action.available) {
+                    GlassButton(
+                        {
+                            dismiss()
+                            run(action).action()
+                        },
+                        Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, GlassTokens.capsule)
+                            .semantics { contentDescription = label },
+                        enabled = action.available
+                    ) {
                         DinoGlyph(action.icon, MaterialTheme.colorScheme.onSurface.copy(alpha = if (action.available) 1f else .38f))
                     }
                 }

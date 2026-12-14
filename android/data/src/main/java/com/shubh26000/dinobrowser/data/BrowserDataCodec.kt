@@ -80,6 +80,7 @@ internal object BrowserDataCodec {
                 put("defaultZoom", data.preferences.defaultZoom)
                 put("motion", data.preferences.motion.name)
                 put("toolbar", JSONArray(data.preferences.toolbar.map { it.name }))
+                put("toolbarLayoutRevision", 2)
                 put("tiles", JSONArray(data.preferences.tiles.map { it.name }))
                 put("compactChrome", data.preferences.compactChrome)
                 put("glassIntensity", data.preferences.glassIntensity)
@@ -238,7 +239,11 @@ internal object BrowserDataCodec {
                 zoomEnabled = prefs.flag("zoomEnabled", true),
                 defaultZoom = prefs.optInt("defaultZoom", 100).coerceIn(50, 300),
                 motion = choice(prefs.text("motion", 32), MotionMode.System),
-                toolbar = ToolbarSlot.normalize(prefs.names<ToolbarSlot>("toolbar") ?: ToolbarSlot.default),
+                toolbar = ToolbarSlot.normalize(
+                    prefs.names<ToolbarSlot>("toolbar")
+                        ?.takeUnless { prefs.optInt("toolbarLayoutRevision") < 2 && it == ToolbarSlot.legacyDefault }
+                        ?: ToolbarSlot.default
+                ),
                 tiles = prefs.names<PanelTile>("tiles") ?: PanelTile.default,
                 sites = readSites(prefs.optJSONObject("sites")),
                 compactChrome = prefs.flag("compactChrome", false),

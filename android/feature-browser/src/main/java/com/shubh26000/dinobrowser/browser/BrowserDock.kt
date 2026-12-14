@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +33,8 @@ import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.Glyph
 
 internal val browserDockHeight = 56.dp
-internal val browserDockGap = 7.dp
+internal val browserDockGap = 4.dp
+internal val browserDockInset = 4.dp
 
 @Composable
 internal fun BrowserDock(
@@ -53,8 +54,10 @@ internal fun BrowserDock(
     )
     BoxWithConstraints(Modifier.fillMaxWidth().height(browserDockHeight)) {
         val size = browserDockHeight + (maxWidth - browserDockHeight).coerceAtLeast(0.dp) * expansion.coerceIn(0f, 1f)
+        val corners = 28.dp - 10.dp * expansion.coerceIn(0f, 1f)
         GlassSurface(
             Modifier.align(Alignment.CenterEnd).width(size).height(browserDockHeight),
+            shape = RoundedCornerShape(corners),
             engine = engine,
             variant = variant,
             tint = tint,
@@ -69,7 +72,7 @@ internal fun BrowserDock(
                 )
             }
             if (!collapsed && (expansion >= .87f || !quality.motion)) {
-                controls(Modifier.fillMaxWidth().padding(horizontal = 3.dp))
+                controls(Modifier.fillMaxWidth())
             } else {
                 val label = stringResource(R.string.glass_expand_browser_controls)
                 GlassButton(
