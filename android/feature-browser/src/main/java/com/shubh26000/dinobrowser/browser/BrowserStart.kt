@@ -1,6 +1,5 @@
 package com.shubh26000.dinobrowser.browser
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,27 +15,38 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import com.shubh26000.dinobrowser.data.BrowserData
+import com.shubh26000.dinobrowser.data.MAX_SHORTCUTS
 import com.shubh26000.dinobrowser.data.SearchEngine
+import com.shubh26000.dinobrowser.data.Shortcut
 import com.shubh26000.dinobrowser.data.defaultShortcuts
+import com.shubh26000.dinobrowser.glass.GlassButton
+import com.shubh26000.dinobrowser.glass.GlassEngine
+import com.shubh26000.dinobrowser.glass.GlassSurface
+import com.shubh26000.dinobrowser.glass.GlassTokens
+import com.shubh26000.dinobrowser.glass.GlassVariant
+import com.shubh26000.dinobrowser.glass.rememberGlassEngine
 import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import com.shubh26000.dinobrowser.ui.Glyph
@@ -44,6 +54,7 @@ import com.shubh26000.dinobrowser.ui.LocalDinoPalette
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.UUID
 import kotlinx.coroutines.delay
 
 @Composable
@@ -53,11 +64,16 @@ internal fun BrowserStart(
     open: (String) -> Unit,
     customize: () -> Unit,
     blocked: Int,
-    modifier: Modifier = Modifier
+    editShortcuts: (((List<Shortcut>) -> List<Shortcut>) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    dock: (@Composable (GlassEngine?, GlassVariant) -> Unit)? = null
 ) {
     val palette = LocalDinoPalette.current
     val wallpaper = wallpaperImage(data.preferences.wallpaper)
     val foreground = if (wallpaper == null) Color(palette.text) else Color.White
+    val engine = rememberGlassEngine()
+    val variant = if (wallpaper == null) GlassVariant.Regular else GlassVariant.Clear
+    var newShortcut by remember { mutableStateOf<Shortcut?>(null) }
     val time by produceState(LocalDateTime.now(), data.preferences.showSeconds) {
         while (true) {
             value = LocalDateTime.now()
@@ -74,62 +90,78 @@ internal fun BrowserStart(
         ),
         contentAlignment = Alignment.Center
     ) {
-        wallpaper?.let { photo ->
-            Image(painterResource(photo), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.53f)))
+        Box(engine?.source(Modifier.matchParentSize()) ?: Modifier.matchParentSize()) {
+            wallpaper?.let { photo ->
+                Image(painterResource(photo), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = GlassTokens.MEDIA_DIM)))
+            } ?: Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(palette.raised), Color(palette.background)))))
         }
         Column(
-            Modifier.fillMaxWidth().widthIn(max = 560.dp).verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().widthIn(max = 560.dp)
+                .padding(bottom = if (dock == null) 0.dp else browserDockHeight + browserDockGap * 2)
+                .verticalScroll(rememberScrollState())
                 .padding(DinoMetrics.screenMargin),
             verticalArrangement = Arrangement.spacedBy(DinoMetrics.gutter)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
-                val icon = LocalContext.current.applicationInfo.icon
-                if (icon != 0) Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(36.dp))
+            Row(
+                Modifier.background(if (wallpaper == null) Color.Transparent else Color.Black.copy(alpha = .56f), GlassTokens.capsule).padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)
+            ) {
+                val context = LocalContext.current
+                val icon = remember(context) { context.applicationInfo.loadIcon(context.packageManager).toBitmap(96, 96).asImageBitmap() }
+                Image(icon, contentDescription = null, modifier = Modifier.size(36.dp))
                 Text("Dino Browser", color = foreground, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = customize) { Text("Customize", color = foreground) }
             }
             if (data.preferences.showClock) {
-                Column {
-                    val format = if (data.preferences.clock24) {
-                        DateTimeFormatter.ofPattern(if (data.preferences.showSeconds) "HH:mm:ss" else "HH:mm")
-                    } else {
-                        DateTimeFormatter.ofPattern(if (data.preferences.showSeconds) "h:mm:ss a" else "h:mm a")
+                GlassSurface(Modifier.fillMaxWidth(), shape = GlassTokens.sheet, engine = engine.takeIf { dock == null }, variant = variant) {
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+                        val format = if (data.preferences.clock24) {
+                            DateTimeFormatter.ofPattern(if (data.preferences.showSeconds) "HH:mm:ss" else "HH:mm")
+                        } else {
+                            DateTimeFormatter.ofPattern(if (data.preferences.showSeconds) "h:mm:ss a" else "h:mm a")
+                        }
+                        Text(time.format(format), fontSize = 48.sp, fontWeight = FontWeight.Light)
+                        if (data.preferences.showDate) Text(time.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)))
                     }
-                    Text(time.format(format), color = foreground, fontSize = 48.sp, fontWeight = FontWeight.Light)
-                    if (data.preferences.showDate) Text(time.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)), color = foreground)
                 }
             }
             if (data.preferences.showSearchBox) {
-                FilledTonalButton(onClick = search, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = DinoMetrics.compact), horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
-                        if (data.preferences.engine == SearchEngine.Google) {
-                            Image(painterResource(R.drawable.google_search), contentDescription = null, modifier = Modifier.size(24.dp))
-                        } else {
-                            DinoGlyph(Glyph.Search, Color(palette.accent))
+                GlassSurface(Modifier.fillMaxWidth(), engine = engine, variant = variant) {
+                    GlassButton(onClick = search, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = DinoMetrics.compact), horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
+                            if (data.preferences.engine == SearchEngine.Google) {
+                                Image(painterResource(R.drawable.google_search), contentDescription = null, modifier = Modifier.size(24.dp))
+                            } else {
+                                DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.onSurface)
+                            }
+                            Text("Search with " + data.preferences.engine.label)
                         }
-                        Text("Search with " + data.preferences.engine.label)
                     }
                 }
             }
             val sites = data.shortcuts ?: defaultShortcuts
             if (data.preferences.showShortcuts) {
-                sites.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)) {
-                        row.forEach { site ->
-                            OutlinedButton(
-                                onClick = { open(site.url) },
-                                modifier = Modifier.weight(1f),
-                                border = BorderStroke(DinoMetrics.hairline, Color(palette.outline))
-                            ) {
-                                Text(site.title, color = foreground, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                val add = if (editShortcuts != null && sites.size < MAX_SHORTCUTS) listOf(null) else emptyList()
+                GlassSurface(Modifier.fillMaxWidth(), shape = GlassTokens.sheet, engine = engine, variant = variant) {
+                    Column(Modifier.fillMaxWidth().padding(3.dp)) {
+                        (sites + add).chunked(3).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                row.forEach { site ->
+                                    GlassButton({
+                                        if (site == null) newShortcut = Shortcut(UUID.randomUUID().toString(), "", "") else open(site.url)
+                                    }, Modifier.weight(1f)) {
+                                        Text(site?.title ?: "+ Add new", maxLines = 2, style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
             if (data.preferences.startWidgets) {
-                Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), shape = MaterialTheme.shapes.medium) {
+                GlassSurface {
                     Text("Shields · $blocked requests blocked this session", modifier = Modifier.padding(DinoMetrics.compact))
                 }
                 data.history.firstOrNull()?.let { visit ->
@@ -137,5 +169,11 @@ internal fun BrowserStart(
                 }
             }
         }
+        if (dock != null) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = GlassTokens.margin, vertical = browserDockGap)) {
+                dock(engine, variant)
+            }
+        }
     }
+    newShortcut?.let { shortcut -> editShortcuts?.let { ShortcutEditor(shortcut, it) { newShortcut = null } } }
 }

@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,30 +81,36 @@ internal fun MediaPermissionPrompt(context: Context, tabs: WebTabs) {
     if (requested != null) return
     val origin = candidate.request.origin.host.orEmpty()
     val resources = candidate.permissions.values.map { if (it == Manifest.permission.CAMERA) "camera" else "microphone" }.joinToString(" and ")
-    AlertDialog(
-        onDismissRequest = tabs::denyMedia,
-        title = { Text("Allow $resources access?") },
-        text = { Text("$origin is requesting access while this tab is active.") },
-        confirmButton = {
-            TextButton(onClick = {
-                val missing = candidate.permissions.values.filterNot(::has).toTypedArray()
-                if (missing.isEmpty()) {
-                    tabs.answerMedia(candidate, ::has)
-                } else {
-                    requested = candidate
-                    launcher.launch(missing)
-                }
-            }) { Text("Allow once") }
-        },
-        dismissButton = { Button(onClick = tabs::denyMedia) { Text("Block") } }
-    )
+    com.shubh26000.dinobrowser.glass.GlassDialog(
+        dismiss = tabs::denyMedia,
+        title = "Allow $resources access?",
+        body = { Text("$origin is requesting access while this tab is active.") }
+    ) {
+        TextButton(onClick = tabs::denyMedia) { Text("Block") }
+        TextButton(onClick = {
+            val missing = candidate.permissions.values.filterNot(::has).toTypedArray()
+            if (missing.isEmpty()) {
+                tabs.answerMedia(candidate, ::has)
+            } else {
+                requested = candidate
+                launcher.launch(missing)
+            }
+        }) { Text("Allow once") }
+    }
 }
 
 @Composable
-internal fun FullscreenVideo(activity: Activity?, pip: Boolean, content: @Composable () -> Unit) {
+internal fun FullscreenVideo(activity: Activity?, pip: Boolean, exit: () -> Unit, content: @Composable () -> Unit) {
     val available = activity != null && pip && activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     var inPip by remember(activity) { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     val component = activity as? ComponentActivity
+    var controls by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(controls) {
+        if (controls) {
+            kotlinx.coroutines.delay(3000)
+            controls = false
+        }
+    }
     DisposableEffect(component, available) {
         val listener = Consumer<PictureInPictureModeChangedInfo> { inPip = it.isInPictureInPictureMode }
         component?.addOnPictureInPictureModeChangedListener(listener)
@@ -122,11 +126,20 @@ internal fun FullscreenVideo(activity: Activity?, pip: Boolean, content: @Compos
     }
     Box(Modifier.fillMaxSize()) {
         content()
-        if (available && !inPip) {
-            TextButton(
-                onClick = { activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) },
-                modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp)
-            ) { Text("Picture-in-picture") }
+        if (!inPip) {
+            val location = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(10.dp)
+            if (controls) {
+                com.shubh26000.dinobrowser.glass.GlassSurface(location, variant = com.shubh26000.dinobrowser.glass.GlassVariant.Clear) {
+                    androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 8.dp)) {
+                        TextButton(onClick = exit) { Text("Exit fullscreen") }
+                        if (available) {
+                            TextButton(onClick = { activity.enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }) { Text("Picture-in-picture") }
+                        }
+                    }
+                }
+            } else {
+                TextButton(onClick = { controls = true }, modifier = location) { Text("Video controls", color = androidx.compose.ui.graphics.Color.White) }
+            }
         }
     }
 }

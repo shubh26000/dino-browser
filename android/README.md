@@ -2,6 +2,33 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
+## Dino Glass development build
+
+- **Browser controls.** Choose Classic, Bottom, or Compact under **Settings → Appearance**. Long-press the address capsule to move it. The toolbar compacts after page scrolling settles.
+- **Dino Menu.** Search actions and Settings in one place, edit the quick controls, and show, hide, or pin menu actions. Smart order is optional and uses encrypted local counts.
+- **Tabs and start page.** Pages animate to and from their tab cards, and new tabs expand from the add button. Search, group, bookmark, or close multiple tabs and switch to the isolated Private profile from the tray. Add a pinned shortcut directly on the start page.
+- **Shields.** Choose Standard, Aggressive, or Off, block scripts on a specific site, or use **Forget this site** on supported WebView versions to clear site storage, cache, cookies and history.
+- **Settings.** Browse four clusters, use the search field, or customize the quick settings. Set **Glass intensity** or **Reduce glass** in Appearance or Dino Menu.
+
+The compact dock samples the page after scrolling settles. Dino Menu, Shields, and Sound use a single frozen, low-resolution backdrop while open. The start page uses glass over Compose content. Rendering quality steps down with sustained jank, Battery Saver, thermal pressure, or **Reduce glass**. See the [feasibility decision](docs/GLASS_DECISION.md) and [performance notes](docs/PERF.md).
+
+<table>
+  <tr>
+    <th>Start page</th>
+    <th>Dino Menu</th>
+    <th>Settings</th>
+    <th>Tab tray</th>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshots/dino-glass-start.png"><img src="docs/screenshots/dino-glass-start.png" width="185" alt="Dino Glass start page with Forest Falls wallpaper"></a></td>
+    <td><a href="docs/screenshots/dino-glass-menu.png"><img src="docs/screenshots/dino-glass-menu.png" width="185" alt="Dino Menu with search, action shortcuts and glass controls"></a></td>
+    <td><a href="docs/screenshots/dino-glass-settings.png"><img src="docs/screenshots/dino-glass-settings.png" width="185" alt="Dino Settings with Setup and checkup, quick settings and search"></a></td>
+    <td><a href="docs/screenshots/dino-glass-tabs.png"><img src="docs/screenshots/dino-glass-tabs.png" width="185" alt="Dino tab tray showing Regular and Private, tab search and tab actions"></a></td>
+  </tr>
+</table>
+
+[Sound panel screenshot](docs/screenshots/dino-glass-sound.png) · [Phase-by-phase status and open checks](docs/DINO_GLASS.md) · [Material Symbols Rounded license](core-ui/src/main/assets/licenses/material-symbols.txt)
+
 ## Download the Android preview
 
 [**Download Dino for Android 0.5.0**](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk.sha256)
@@ -21,7 +48,7 @@ For 0.5.0, 15 unit tests, six connected tests on Android 16.1 with WebView 158, 
 cd android
 .\gradlew.bat :app:assembleGithubDebug :app:assemblePlayDebug
 .\gradlew.bat ktlintCheck testDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug
-.\gradlew.bat :data:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
+.\gradlew.bat :data:connectedDebugAndroidTest :core-glass:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
 ```
 
 Debug APKs are under `app/build/outputs/apk/github/debug/` and `app/build/outputs/apk/play/debug/`. The connected tests require a running emulator or USB device with a supported WebView. They use loopback fixtures enabled only in debug builds.
@@ -53,7 +80,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 - Open **New private tab** from Menu. Private windows use isolated WebView profiles, avoid adding pages to Dino history, and block screenshots by default. Private mode requires WebView support for both isolated profiles and browsing-data deletion.
 - Open **Sound** on a page that is playing media. Enable EQ for that site, select a preset or adjust ten bands, and use Compare to hear the original balance. The signal meter follows the processed audio. Media that WebView cannot capture, including protected streams, keeps its original playback.
 - Open **Settings → Data and storage** to clear selected categories, transfer HTML bookmarks, or create and restore an offline passphrase-encrypted backup. Reopen Dino after restoring a backup. **Site settings → All sites** shows stored overrides and lets you edit or reset them.
-- In the GitHub flavor, use **Settings → Updates** to check for a release or choose a local APK. Dino verifies the version, package, installed signer and Android compatibility. Release downloads also have a SHA-256 and size check. Android can request installation permission or confirmation. Dino restores regular tabs once on the first launch after the update.
+- In the GitHub flavor, use **Settings → Updates and About** to check for a release or choose a local APK. Dino verifies the version, package, installed signer and Android compatibility. Release downloads also have a SHA-256 and size check. Android can request installation permission or confirmation. Dino restores regular tabs once on the first launch after the update.
 
 ## New in 0.5.0
 
@@ -82,7 +109,7 @@ Before the first production APK, use Android Studio’s **Build > Generate Signe
 
 Source code is MIT licensed. See [LICENSE](LICENSE), [PRIVACY.md](PRIVACY.md), and [MANUAL_QA.md](MANUAL_QA.md).
 
-## Control Panel and Settings
+## Dino Menu and Settings
 
 Open the browser Menu for site controls, quick tiles, and searchable actions. Long-press Menu to open Settings directly. The toolbar and quick tiles can be edited under **Appearance**. Settings and command search use the same registry and accept links such as `dino://settings/shields/https-first`.
 

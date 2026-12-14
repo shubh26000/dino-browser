@@ -1,14 +1,14 @@
 <resources>
-    <string name="panel">Control Panel</string>
+    <string name="panel">Dino Menu</string>
     <string name="browser_menu">Browser menu</string>
-    <string name="panel_search">Search actions and settings</string>
+    <string name="panel_search">Search menu and settings</string>
     <string name="panel_tiles">Quick controls</string>
     <string name="panel_edit">Edit tiles</string>
     <string name="panel_peek">Peek</string>
     <string name="panel_half">Half</string>
     <string name="panel_full">Full</string>
     <string name="panel_detent">Panel size: %1$s</string>
-    <string name="panel_close">Close Control Panel</string>
+    <string name="panel_close">Close Dino Menu</string>
     <string name="panel_newtab">New tab</string>
     <string name="panel_secure">Secure</string>
     <string name="panel_insecure">Not secure</string>

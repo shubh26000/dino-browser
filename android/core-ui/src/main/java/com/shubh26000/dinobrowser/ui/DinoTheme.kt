@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import com.shubh26000.dinobrowser.data.BrowserTheme
 import kotlin.math.pow
@@ -97,7 +98,13 @@ fun DinoTheme(theme: BrowserTheme, private: Boolean = false, content: @Composabl
             onSurface = Color(palette.text),
             surfaceVariant = Color(palette.raised),
             onSurfaceVariant = Color(palette.muted),
-            outline = Color(palette.outline)
+            outline = Color(palette.outline),
+            outlineVariant = lerp(Color(palette.surface), Color(palette.outline), .42f),
+            surfaceContainerLowest = Color(palette.background),
+            surfaceContainerLow = Color(palette.surface),
+            surfaceContainer = lerp(Color(palette.surface), Color(palette.raised), .35f),
+            surfaceContainerHigh = lerp(Color(palette.surface), Color(palette.raised), .66f),
+            surfaceContainerHighest = Color(palette.raised)
         )
     } else {
         darkColorScheme(
@@ -115,7 +122,13 @@ fun DinoTheme(theme: BrowserTheme, private: Boolean = false, content: @Composabl
             onSurface = Color(palette.text),
             surfaceVariant = Color(palette.raised),
             onSurfaceVariant = Color(palette.muted),
-            outline = Color(palette.outline)
+            outline = Color(palette.outline),
+            outlineVariant = lerp(Color(palette.surface), Color(palette.outline), .42f),
+            surfaceContainerLowest = Color(palette.background),
+            surfaceContainerLow = Color(palette.surface),
+            surfaceContainer = lerp(Color(palette.surface), Color(palette.raised), .35f),
+            surfaceContainerHigh = lerp(Color(palette.surface), Color(palette.raised), .66f),
+            surfaceContainerHighest = Color(palette.raised)
         )
     }
     CompositionLocalProvider(LocalDinoPalette provides palette) {

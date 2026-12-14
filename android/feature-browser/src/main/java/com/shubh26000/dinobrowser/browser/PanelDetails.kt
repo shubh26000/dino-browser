@@ -41,7 +41,7 @@ import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import kotlin.math.roundToInt
 
-internal enum class BrowserOverlay { Panel, Shields, Sound, Toolbar, Tiles, NewTab, Tabs, Updates, Storage, Sites, SoundReset, Start, GestureSetup, Filters, Diagnostics, Presets }
+internal enum class BrowserOverlay { Panel, Shields, Sound, Toolbar, Tiles, MenuEditor, Catalog, NewTab, Tabs, Updates, Storage, Sites, SoundReset, Start, GestureSetup, Filters, Diagnostics, Presets }
 
 @Composable
 internal fun PanelEditor(toolbar: Boolean, p: Preferences, change: ((Preferences) -> Preferences) -> Unit, close: () -> Unit) {
@@ -166,7 +166,9 @@ internal fun ShieldsSheet(
     dismiss: () -> Unit,
     settings: () -> Unit,
     set: ((SitePreferences) -> SitePreferences) -> Unit,
-    reload: () -> Unit
+    reload: () -> Unit,
+    forget: (() -> Unit)?,
+    backdrop: com.shubh26000.dinobrowser.glass.GlassBackdrop? = null
 ) {
     val saved = p.sites[host] ?: SitePreferences()
     val policy = ShieldPolicy.resolve(p, saved)
@@ -179,11 +181,21 @@ internal fun ShieldsSheet(
         set(change)
     }
 
-    OverlaySurface(stringResource(R.string.panel_shields), p, Detent.Full, {}, dismiss, anchored = false) {
+    OverlaySurface(stringResource(R.string.panel_shields), p, Detent.Full, {}, dismiss, anchored = false, backdrop = backdrop) {
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
                 PreferenceToggle(R.string.panel_shields_site, policy.enabled, saved.shields != null, true) { value -> update { it.copy(shields = value) } }
                 SettingsHeading(host)
+                com.shubh26000.dinobrowser.glass.GlassSegmented(
+                    com.shubh26000.dinobrowser.data.ShieldsLevel.entries.map { it.name },
+                    policy.level.ordinal,
+                    { index ->
+                        val level = com.shubh26000.dinobrowser.data.ShieldsLevel.entries[index]
+                        update { it.copy(shields = level != com.shubh26000.dinobrowser.data.ShieldsLevel.Off, aggressive = level == com.shubh26000.dinobrowser.data.ShieldsLevel.Aggressive) }
+                    },
+                    Modifier.padding(horizontal = 12.dp)
+                )
+                if (policy.aggressive) Text(stringResource(R.string.glass_shields_level_summary), Modifier.padding(horizontal = 16.dp))
                 ShieldCount(R.string.panel_ads_count, stats.blocked)
                 ShieldCount(R.string.panel_params_count, stats.removed)
                 ShieldCount(R.string.panel_upgrades_count, stats.upgraded)
@@ -209,6 +221,11 @@ internal fun ShieldsSheet(
                 PreferenceToggle(R.string.pref_shields_tracking_parameters_title, policy.tracking, saved.trackingParameters != null, policy.enabled) { value -> update { it.copy(trackingParameters = value) } }
                 PreferenceToggle(R.string.pref_shields_https_first_title, policy.https, saved.https != null, policy.enabled) { value -> update { it.copy(https = value) } }
                 PreferenceToggle(R.string.pref_shields_third_party_cookies_title, policy.thirdParty, saved.thirdPartyCookies != null, policy.enabled) { value -> update { it.copy(thirdPartyCookies = value) } }
+                ListItem(
+                    headlineContent = { Text("Block scripts on this site") },
+                    supportingContent = { Text("Sound processing, page gestures and cosmetic filtering depend on scripts.") },
+                    trailingContent = { com.shubh26000.dinobrowser.glass.GlassToggle(saved.blockScripts, { value -> update { it.copy(blockScripts = value) } }) }
+                )
                 if (pending) {
                     Button(onClick = {
                         reload()
@@ -219,12 +236,13 @@ internal fun ShieldsSheet(
                 }
                 TextButton(onClick = { confirmReset = true }) { Text(stringResource(R.string.panel_reset_site)) }
                 TextButton(onClick = settings) { Text(stringResource(R.string.panel_shields_settings)) }
+                forget?.let { action -> TextButton(onClick = action) { Text("Forget this site") } }
             }
         }
     }
     if (confirmReset) {
         ConfirmChange(R.string.panel_reset_site, R.string.panel_reset_site_message, { confirmReset = false }) {
-            update { it.copy(shields = null, trackers = null, trackingParameters = null, https = null, thirdPartyCookies = null, allowedDomains = emptySet()) }
+            update { it.copy(shields = null, trackers = null, trackingParameters = null, https = null, thirdPartyCookies = null, allowedDomains = emptySet(), aggressive = null, blockScripts = false) }
             confirmReset = false
         }
     }

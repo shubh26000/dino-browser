@@ -11,8 +11,8 @@ android {
     defaultConfig {
         applicationId = 'com.shubh26000.dinobrowser.android'
         targetSdk = 37
-        versionCode = providers.gradleProperty('dinoVersionCode').map { it.toInteger() }.getOrElse(5)
-        versionName = providers.gradleProperty('dinoVersionName').getOrElse('0.5.0')
+        versionCode = providers.gradleProperty('dinoVersionCode').map { it.toInteger() }.getOrElse(8)
+        versionName = providers.gradleProperty('dinoVersionName').getOrElse('0.6.2')
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildFeatures {
@@ -33,6 +33,14 @@ android {
             applicationIdSuffix = '.debug'
             versionNameSuffix = '-debug'
         }
+        if (providers.gradleProperty('includeBenchmarks').isPresent()) {
+            benchmark {
+                initWith buildTypes.release
+                signingConfig signingConfigs.debug
+                applicationIdSuffix = '.benchmark'
+                matchingFallbacks = ['release']
+            }
+        }
     }
 }
 
@@ -43,6 +51,7 @@ dependencies {
     implementation 'androidx.activity:activity-compose:1.13.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.1'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1'
+    implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
     implementation 'com.google.dagger:hilt-android:2.61'
     ksp 'com.google.dagger:hilt-compiler:2.61'
     androidTestImplementation platform('androidx.compose:compose-bom:2026.12.00')

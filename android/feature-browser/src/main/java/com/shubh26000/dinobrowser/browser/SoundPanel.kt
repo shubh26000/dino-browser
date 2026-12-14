@@ -14,7 +14,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.data.SitePreferences
+import com.shubh26000.dinobrowser.glass.GlassSlider
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import kotlin.math.roundToInt
 
@@ -56,11 +56,12 @@ internal fun SoundPanel(
     onCompare: (Boolean) -> Unit,
     managePresets: (() -> Unit)?,
     settings: () -> Unit,
-    dismiss: () -> Unit
+    dismiss: () -> Unit,
+    backdrop: com.shubh26000.dinobrowser.glass.GlassBackdrop? = null
 ) {
     val latestCompare by rememberUpdatedState(onCompare)
     var presets by remember { mutableStateOf(false) }
-    OverlaySurface(stringResource(R.string.panel_sound), p, Detent.Full, {}, dismiss) {
+    OverlaySurface(stringResource(R.string.panel_sound), p, Detent.Full, {}, dismiss, backdrop = backdrop) {
         LazyColumn {
             item {
                 val supported = EqualizerEngine.supported
@@ -147,17 +148,17 @@ internal fun SoundPanel(
                 Column(Modifier.padding(horizontal = DinoMetrics.gutter)) {
                     Text(stringResource(R.string.eq_band, hz, drag.roundToInt()))
                     val label = stringResource(R.string.eq_band, hz, drag.roundToInt())
-                    Slider(
+                    GlassSlider(
                         value = drag,
-                        onValueChange = { value ->
+                        change = { value ->
                             drag = value
                             preview(sound.bands.toMutableList().apply { this[index] = value.roundToInt() })
                         },
-                        onValueChangeFinished = {
+                        finish = {
                             update { rules -> rules.copy(bands = rules.bands.toMutableList().apply { this[index] = drag.roundToInt() }) }
                         },
                         modifier = Modifier.semantics { contentDescription = label },
-                        valueRange = -12f..12f,
+                        range = -12f..12f,
                         steps = 23
                     )
                 }

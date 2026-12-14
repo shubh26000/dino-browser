@@ -2,23 +2,35 @@ package com.shubh26000.dinobrowser.android
 
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebView
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.webkit.WebViewFeature
+import com.shubh26000.dinobrowser.data.BrowserLayout
 import com.shubh26000.dinobrowser.data.LibraryState
+import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.PanelTile
 import com.shubh26000.dinobrowser.data.StartWallpaper
 import java.net.InetAddress
@@ -29,6 +41,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,6 +101,40 @@ class BrowserNavigationTest {
     }
 
     @Test
+    fun forgetSiteClearsCookiesHistoryAndClosesTheTab() {
+        assumeTrue(WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA))
+        MockWebServer().use { server ->
+            val title = "Dino Forget Fixture"
+            server.enqueue(
+                MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setHeader("Set-Cookie", "dino_forget_fixture=yes; Path=/")
+                    .setBody("<!doctype html><title>$title</title><h1>$title</h1>")
+            )
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            val url = "http://127.0.0.1:${server.port}/forget"
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            open(url)
+            awaitPage(title)
+            val library = compose.activity.library
+            compose.waitUntil(8_000) {
+                (library.state.value as LibraryState.Ready).data.history.any { it.url == url } &&
+                    CookieManager.getInstance().getCookie(url)?.contains("dino_forget_fixture=yes") == true
+            }
+            compose.onNodeWithContentDescription("Site information and Shields").performClick()
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("Forget this site"))
+            compose.onNodeWithText("Forget this site").performClick()
+            compose.onNodeWithText("Forget").performClick()
+            compose.waitUntil(10_000) {
+                (library.state.value as LibraryState.Ready).data.history.none { it.url == url } &&
+                    CookieManager.getInstance().getCookie(url)?.contains("dino_forget_fixture=yes") != true
+            }
+            assertEquals(0, compose.onAllNodesWithContentDescription("Reload " + title).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
     fun commandSearchFindsSettingsByAliasAndDeepLinksToTheControl() {
         compose.waitUntil(15_000) {
             compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
@@ -105,6 +152,151 @@ class BrowserNavigationTest {
             compose.waitUntil(10_000) { !(library.state.value as LibraryState.Ready).data.preferences.keepSiteData }
         } finally {
             runBlocking { library.changePreferences { it.copy(keepSiteData = original.keepSiteData, tiles = original.tiles) } }
+        }
+    }
+
+    @Test
+    fun bottomDockCompactsOnScrollAndCanBeExpanded() {
+        MockWebServer().use { server ->
+            val title = "Dino Dock Fixture"
+            server.enqueue(
+                MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody("""<!doctype html><title>$title</title><body style="background:linear-gradient(#108378,#1e3a88);min-height:4000px"><h1>$title</h1></body>""")
+            )
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            val library = compose.activity.library
+            val original = (library.state.value as LibraryState.Ready).data.preferences
+            try {
+                runBlocking { library.changePreferences { it.withLayout(BrowserLayout.Classic).copy(hideToolbars = true, reduceGlass = false) } }
+                open("http://127.0.0.1:${server.port}/dock")
+                awaitPage(title)
+                val expandedHeight = checkNotNull(pageViewport()).second
+                compose.runOnIdle {
+                    checkNotNull(findWebView(compose.activity.window.decorView)).scrollTo(0, 900)
+                }
+                compose.waitUntil(8_000) {
+                    compose.onAllNodesWithContentDescription("Expand browser controls").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.waitUntil(8_000) { (pageViewport()?.second ?: 0) > expandedHeight }
+                compose.waitUntil(8_000) { hasSampledGlass() }
+                compose.onNodeWithContentDescription("Expand browser controls").performClick()
+                compose.waitUntil(8_000) {
+                    compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+                }
+                val viewport = pageViewport()
+                compose.onNodeWithContentDescription("Browser menu").performClick()
+                compose.onNodeWithText("Dino Menu").assertIsDisplayed()
+                compose.waitUntil(8_000) { hasSampledGlass() }
+                assertEquals(viewport, pageViewport())
+                runBlocking { library.changePreferences { it.copy(reduceGlass = true) } }
+                compose.waitUntil(8_000) { !hasSampledGlass() }
+                compose.onNodeWithText("Dino Menu").assertIsDisplayed()
+            } finally {
+                runBlocking { library.changePreferences { it.withLayout(original.layout).copy(hideToolbars = original.hideToolbars, reduceGlass = original.reduceGlass) } }
+            }
+        }
+    }
+
+    @Test
+    fun tabMorphsFinishWithoutReplacingTheWebViewAndRespectMotionOff() {
+        MockWebServer().use { server ->
+            val title = "Dino Tab Motion Fixture"
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody("<title>$title</title><p>Tab transition fixture</p>"))
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            val library = compose.activity.library
+            val original = (library.state.value as LibraryState.Ready).data.preferences
+            try {
+                runBlocking { library.changePreferences { it.withLayout(BrowserLayout.Classic).copy(motion = MotionMode.System) } }
+                open("http://127.0.0.1:${server.port}/tab-motion")
+                awaitPage(title)
+                val web = compose.runOnIdle { checkNotNull(findWebView(compose.activity.window.decorView)) }
+                val tabButton = SemanticsMatcher("tab count") { node ->
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.matches(Regex("[0-9]+ tabs?")) } == true
+                }
+                if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    compose.mainClock.autoAdvance = false
+                    try {
+                        compose.onNode(tabButton).performClick()
+                        compose.mainClock.advanceTimeBy(64)
+                        compose.onNodeWithTag("tab-morph").assertExists()
+                        compose.mainClock.advanceTimeBy(460)
+                        compose.onNodeWithTag("tab-morph").assertDoesNotExist()
+                        tapTabCard(title)
+                        compose.mainClock.advanceTimeBy(64)
+                        compose.onNodeWithText("Search tabs").assertDoesNotExist()
+                        compose.onNodeWithTag("tab-morph").assertExists()
+                        compose.mainClock.advanceTimeBy(460)
+                    } finally {
+                        compose.mainClock.autoAdvance = true
+                    }
+                    assertEquals(web, compose.runOnIdle { findWebView(compose.activity.window.decorView) })
+                }
+                runBlocking { library.changePreferences { it.copy(motion = MotionMode.Off) } }
+                compose.waitUntil(8_000) { (library.state.value as LibraryState.Ready).data.preferences.motion == MotionMode.Off }
+                compose.onNode(tabButton).performClick()
+                compose.onNodeWithText("Search tabs").assertIsDisplayed()
+                compose.onNodeWithTag("tab-morph").assertDoesNotExist()
+                tapTabCard(title)
+                compose.onNodeWithText("Search tabs").assertDoesNotExist()
+                assertEquals(web, compose.runOnIdle { findWebView(compose.activity.window.decorView) })
+                if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    runBlocking { library.changePreferences { it.copy(motion = MotionMode.System) } }
+                    compose.waitUntil(8_000) { (library.state.value as LibraryState.Ready).data.preferences.motion == MotionMode.System }
+                    compose.onNode(tabButton).performClick()
+                    compose.onNodeWithText("+ New tab").assertIsDisplayed()
+                    compose.mainClock.autoAdvance = false
+                    try {
+                        compose.onNodeWithText("+ New tab").performClick()
+                        compose.mainClock.advanceTimeBy(64)
+                        compose.onNodeWithTag("tab-morph").assertExists()
+                        compose.mainClock.advanceTimeBy(460)
+                        compose.onNodeWithTag("tab-morph").assertDoesNotExist()
+                        compose.onNodeWithText("Search tabs").assertDoesNotExist()
+                    } finally {
+                        compose.mainClock.autoAdvance = true
+                    }
+                }
+            } finally {
+                runBlocking { library.changePreferences { it.withLayout(original.layout).copy(motion = original.motion) } }
+            }
+        }
+    }
+
+    private fun hasSampledGlass(): Boolean = compose.onAllNodesWithTag("sampled-glass", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun tapTabCard(title: String) {
+        // The card's center can land on one of its nested Pin, Group, or Select buttons.
+        compose.onNodeWithText(title).performTouchInput { click(Offset(width * .4f, 22.dp.toPx())) }
+    }
+
+    @Test
+    fun dinoMenuSearchUpdatesCompactLayoutAndKeepsTabAccess() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        val library = compose.activity.library
+        val original = (library.state.value as LibraryState.Ready).data.preferences.layout
+        try {
+            panelAction("Browser layout")
+            compose.onNodeWithText("Browser layout").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Compact").performClick()
+            compose.waitUntil(10_000) { (library.state.value as LibraryState.Ready).data.preferences.layout == BrowserLayout.Compact }
+            compose.onNodeWithContentDescription("Return to browser").performClick()
+            compose.onNode(
+                SemanticsMatcher("Compact tab count") { node ->
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.endsWith("open tabs") } == true
+                }
+            ).performClick()
+            compose.onNodeWithText("Search tabs").assertIsDisplayed()
+            compose.onNodeWithText("Close all").assertIsDisplayed()
+        } finally {
+            runBlocking { library.changePreferences { it.withLayout(original) } }
         }
     }
 

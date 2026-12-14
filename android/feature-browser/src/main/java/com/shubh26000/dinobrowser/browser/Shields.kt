@@ -1,6 +1,7 @@
 package com.shubh26000.dinobrowser.browser
 
 import com.shubh26000.dinobrowser.data.Preferences
+import com.shubh26000.dinobrowser.data.ShieldsLevel
 import com.shubh26000.dinobrowser.data.SitePreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -15,8 +16,18 @@ internal data class ShieldPolicy(
     val https: Boolean,
     val thirdParty: Boolean,
     val allowed: Set<String>,
-    val custom: Set<String>
+    val custom: Set<String>,
+    val aggressive: Boolean = false,
+    val blockScripts: Boolean = false,
+    val topSite: String? = null
 ) {
+    val level: ShieldsLevel
+        get() = when {
+            !enabled -> ShieldsLevel.Off
+            aggressive -> ShieldsLevel.Aggressive
+            else -> ShieldsLevel.Standard
+        }
+
     companion object {
         fun resolve(p: Preferences, site: SitePreferences = SitePreferences()) = ShieldPolicy(
             site.shields ?: p.shieldsEnabled,
@@ -25,7 +36,9 @@ internal data class ShieldPolicy(
             site.https ?: p.httpsFirst,
             site.thirdPartyCookies ?: p.blockThirdParty,
             site.allowedDomains,
-            p.customHosts.takeIf { p.customHostsEnabled }.orEmpty()
+            p.customHosts.takeIf { p.customHostsEnabled }.orEmpty(),
+            site.aggressive ?: p.aggressiveShields,
+            site.blockScripts
         )
     }
 }
@@ -49,6 +62,15 @@ internal object ShieldRules {
         policy.trackers &&
         host !in policy.allowed &&
         generateSequence(host) { it.substringAfter('.', "").ifBlank { null } }.any { it in denied || it in policy.custom }
+
+    fun blockResource(host: String, path: String, destination: String?, policy: ShieldPolicy): Boolean {
+        if (!policy.enabled || host in policy.allowed) return false
+        if (block(host, policy)) return true
+        val root = policy.topSite ?: return false
+        if (!policy.trackers || !policy.aggressive || host == root || host.endsWith(".$root")) return false
+        return destination in setOf("script", "iframe", "frame") ||
+            path.substringAfterLast('.').lowercase() in setOf("js", "mjs")
+    }
 
     fun navigate(address: String, policy: ShieldPolicy): ShieldNavigation {
         val url = address.toHttpUrlOrNull() ?: return ShieldNavigation(address)
@@ -85,3 +107,4 @@ internal object ShieldRules {
 }
 
 internal fun siteHost(url: String?) = url?.toHttpUrlOrNull()?.host
+internal fun siteDomain(url: String?): String? = url?.toHttpUrlOrNull()?.let { it.topPrivateDomain() ?: it.host }

@@ -45,7 +45,7 @@ internal fun wallpaperImage(wallpaper: StartWallpaper): Int? = when (wallpaper) 
     StartWallpaper.PacificCoast -> R.drawable.wallpaper_pacific_coast
 }
 
-private val wallpaperLabels = listOf("Dino theme", "Alpine Lake", "Forest Falls", "Desert Dusk", "Milky Way", "Pacific Coast")
+internal val wallpaperLabels = listOf("Dino theme", "Alpine Lake", "Forest Falls", "Desert Dusk", "Milky Way", "Pacific Coast")
 
 @Composable
 internal fun StartCustomization(
@@ -97,26 +97,31 @@ internal fun StartCustomization(
         }
     }
     editing?.let { entry ->
-        var title by remember(entry) { mutableStateOf(entry.title) }
-        var address by remember(entry) { mutableStateOf(entry.url) }
-        val url = address.trim().let { if ("://" in it) it else "https://$it" }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(if (entry.url.isBlank()) "Add shortcut" else "Edit shortcut") },
-            text = {
-                Column {
-                    OutlinedTextField(title, { title = it.take(80) }, label = { Text("Shortcut name") }, singleLine = true)
-                    OutlinedTextField(address, { address = it.take(8192) }, label = { Text("Website address") }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                Button(enabled = title.isNotBlank() && isWebAddress(url), onClick = {
-                    val updated = entry.copy(title = title.trim(), url = url)
-                    shortcuts { list -> if (list.any { it.id == entry.id }) list.map { if (it.id == entry.id) updated else it } else list + updated }
-                    editing = null
-                }) { Text("Save shortcut") }
-            },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } }
-        )
+        ShortcutEditor(entry, shortcuts) { editing = null }
     }
+}
+
+@Composable
+internal fun ShortcutEditor(entry: Shortcut, shortcuts: ((List<Shortcut>) -> List<Shortcut>) -> Unit, dismiss: () -> Unit) {
+    var title by remember(entry) { mutableStateOf(entry.title) }
+    var address by remember(entry) { mutableStateOf(entry.url) }
+    val url = address.trim().let { if ("://" in it) it else "https://$it" }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(if (entry.url.isBlank()) "Add shortcut" else "Edit shortcut") },
+        text = {
+            Column {
+                OutlinedTextField(title, { title = it.take(80) }, label = { Text("Shortcut name") }, singleLine = true)
+                OutlinedTextField(address, { address = it.take(8192) }, label = { Text("Website address") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            Button(enabled = title.isNotBlank() && isWebAddress(url), onClick = {
+                val updated = entry.copy(title = title.trim(), url = url)
+                shortcuts { list -> if (list.any { it.id == entry.id }) list.map { if (it.id == entry.id) updated else it } else list + updated }
+                dismiss()
+            }) { Text("Save shortcut") }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
+    )
 }

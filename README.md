@@ -27,24 +27,24 @@
   <thead>
     <tr>
       <th>🖥️ Windows 2.0.2</th>
-      <th>📱 Android 0.5.0 preview</th>
+      <th>📱 Android Dino Glass development build</th>
     </tr>
   </thead>
   <tbody>
     <tr><th colspan="2" align="left">🎨 Start page</th></tr>
     <tr>
       <td align="center" valign="top"><a href="docs/screenshots/windows-start-page.png"><img src="docs/screenshots/windows-start-page.png" width="660" alt="Dino Browser on Windows showing the Forest Falls start page, address bar, shortcuts, and privacy activity widget"></a></td>
-      <td align="center" valign="top"><a href="docs/screenshots/android-start-page.png"><img src="docs/screenshots/android-start-page.png" width="190" alt="Dino Browser on Android showing the Forest Falls start page, shortcuts, Shields activity, and bottom navigation"></a></td>
+      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-start.png"><img src="android/docs/screenshots/dino-glass-start.png" width="190" alt="Dino Glass on Android showing Forest Falls, shortcuts, Shields activity, and the floating toolbar"></a></td>
     </tr>
     <tr><th colspan="2" align="left">⚙️ Settings</th></tr>
     <tr>
       <td align="center" valign="top"><a href="docs/screenshots/windows-settings.png"><img src="docs/screenshots/windows-settings.png" width="660" alt="Windows Settings showing searchable navigation, appearance themes, toolbar density, and accent colors"></a></td>
-      <td align="center" valign="top"><a href="docs/screenshots/android-settings.png"><img src="docs/screenshots/android-settings.png" width="190" alt="Android Settings showing the search field and sections for the start page, appearance, tabs, privacy, gestures, and storage"></a></td>
+      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-settings.png"><img src="android/docs/screenshots/dino-glass-settings.png" width="190" alt="Dino Glass Settings showing setup checkup, quick settings, and privacy groups"></a></td>
     </tr>
     <tr><th colspan="2" align="left">🎚️ Equalizer</th></tr>
     <tr>
       <td align="center" valign="top"><a href="docs/screenshots/windows-equalizer.png"><img src="docs/screenshots/windows-equalizer.png" width="660" alt="Windows Sound settings showing the ten-band equalizer, Rock preset, and frequency curve"></a></td>
-      <td align="center" valign="top"><a href="docs/screenshots/android-equalizer.png"><img src="docs/screenshots/android-equalizer.png" width="190" alt="Android Sound panel processing a local audio sample, with the output meter, compare control, and frequency sliders"></a></td>
+      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-sound.png"><img src="android/docs/screenshots/dino-glass-sound.png" width="190" alt="Dino Glass Sound panel showing the Rock equalizer curve, compare control, and frequency sliders"></a></td>
     </tr>
   </tbody>
 </table>
@@ -107,7 +107,7 @@ Dino for Windows uses Electron and Chromium. Settings puts search and a section 
 
 ## Android
 
-Dino for Android uses Kotlin, Jetpack Compose, and Android WebView. Open the bottom **Menu** for the Control Panel or long-press it to go directly to Settings.
+Dino for Android uses Kotlin, Jetpack Compose, and Android WebView. The Dino Glass development build adds Classic, Bottom, and Compact layouts, a floating Dino Menu, grouped Settings, and animated tab transitions. See the screenshots and emulator checks in the [Android guide](android/README.md#dino-glass-development-build).
 
 - 🎨 **Start page and appearance.** Open **Customize** to choose a bundled wallpaper, edit shortcuts, or toggle the Shields and recent-page widgets. Settings also includes themes, address-bar placement, and editable toolbar and Control Panel controls.
 - 🗂️ **Tabs and navigation.** Pin and group tabs, drag to reorder them, reopen closed tabs, and restore a saved session. Wide layouts include a tab strip. **Settings → Gestures → Run gesture setup** recommends a swipe distance after three practice swipes.
@@ -121,6 +121,7 @@ Temporary site storage is the default on both editions. Protected media and stre
 
 | Build | Highlights |
 | --- | --- |
+| 0.6.2 development build | Dino Glass refresh, collapsing browser dock, frosted website overlays, tab card transitions, and searchable grouped Settings. |
 | [0.5.0 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) | Public debug preview with wallpaper selection, tab groups, gesture calibration, Sound profiles, picture-in-picture, filter lists, and diagnostics. |
 | 0.4.0 development build | Isolated private profiles, per-site equalizer, APK updater flow, site overrides, HTML bookmark transfer, and encrypted backups. |
 | 0.3.0 development build | Bottom Control Panel, searchable Settings and command actions, customizable controls, and site-level Shields. |

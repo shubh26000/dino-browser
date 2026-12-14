@@ -2,6 +2,21 @@
 
 Record the device, Android version, WebView version, build flavor, and pass or fail result for each run. Update the provider to WebView 110 or newer before browsing tests.
 
+## Dino Glass QA
+
+On the Android 16.1 emulator with WebView 158, the browser suite checked navigation and bookmarks, menu-to-Settings deep links, Compact layout, wallpaper and group persistence, Forget, private profile isolation, and measured audio output. Captured-pixel contrast and Android Keystore reopening passed in separate instrumented suites. See [benchmark results](docs/PERF.md).
+
+The 0.6.2 debug build passed 11 instrumented tests. The scroll fixture exercised the sampled dock, frozen menu backdrop, stable page viewport, and Reduce glass fallback. The tab fixture checked both transition directions, confirmed that the same WebView reattached, and verified that Motion Off skipped the transform.
+
+- Open **Settings → Appearance → Browser layout** and switch through Classic, Bottom, and Compact. Open the tab tray from the Compact chip and confirm that long-pressing the address capsule flips its position.
+- Scroll a long web page with fixed headers, open Dino Menu, and confirm that the page viewport stays stable while the menu appears. Expand collapsed controls and scroll to the last line in every layout.
+- Pin, hide, and reorder menu actions. Turn Smart order on, invoke a few actions, and reset the menu. Verify that private browsing adds no usage counts.
+- Add a shortcut from the start page. Search the tab tray, select several tabs, group them, and bookmark them. Open the Private tray and return to Regular.
+- Try Standard and Aggressive Shields on a local test page. Block scripts on one host and open a different host. Confirm the latter can still run scripts. Use Forget on the test host and check that closed tabs, history, cookies and storage for a different site remain available.
+- Compare light, dark and Private surfaces over bright wallpaper and saturated backgrounds. Set text to 200%, test RTL and keyboard focus, and run the layout on a tablet and a foldable. In a debug build, search for **Glass catalog** to exercise the four rendering tiers.
+- Enable Battery Saver, Reduce glass and system Remove animations separately. Confirm that the controls stay readable and Appearance explains an automatic downgrade.
+- Play a local tone and compare wet and dry Sound paths. Enter fullscreen video, let the browser actions hide, and reopen them. Check GitHub Updates, file downloads and Android permission prompts.
+
 ## 0.5.0 emulator checks
 
 - On Android 16.1 with WebView 158, selected a wallpaper in the gallery and created a tab group that saved with the session.

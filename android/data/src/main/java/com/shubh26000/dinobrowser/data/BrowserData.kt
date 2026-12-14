@@ -66,6 +66,8 @@ enum class PanelTile {
 }
 
 enum class MotionMode { System, Reduced, Off }
+enum class BrowserLayout { Classic, Bottom, Compact }
+enum class ShieldsLevel { Standard, Aggressive, Off }
 enum class StartWallpaper { Theme, AlpineLake, Waterfall, DesertDusk, MilkyWay, PacificCoast }
 enum class SoundOutput { Auto, Speakers, Headphones }
 
@@ -80,7 +82,9 @@ data class SitePreferences(
     val muted: Boolean = false,
     val equalizer: Boolean = false,
     val bands: List<Int> = List(10) { 0 },
-    val allowedDomains: Set<String> = emptySet()
+    val allowedDomains: Set<String> = emptySet(),
+    val aggressive: Boolean? = null,
+    val blockScripts: Boolean = false
 )
 
 data class Preferences(
@@ -153,8 +157,35 @@ data class Preferences(
     val motion: MotionMode = MotionMode.System,
     val toolbar: List<ToolbarSlot> = ToolbarSlot.default,
     val tiles: List<PanelTile> = PanelTile.default,
-    val sites: Map<String, SitePreferences> = emptyMap()
-)
+    val sites: Map<String, SitePreferences> = emptyMap(),
+    val compactChrome: Boolean = false,
+    val glassIntensity: Int = 50,
+    val reduceGlass: Boolean = false,
+    val hiddenMenuActions: Set<String> = emptySet(),
+    val pinnedMenuActions: List<String> = emptyList(),
+    val smartMenuOrder: Boolean = false,
+    val menuActionCounts: Map<String, Int> = emptyMap(),
+    val aggressiveShields: Boolean = false,
+    val hiddenQuickSettings: Set<String> = emptySet()
+) {
+    val layout: BrowserLayout
+        get() = when {
+            compactChrome -> BrowserLayout.Compact
+            bottomAddressBar -> BrowserLayout.Bottom
+            else -> BrowserLayout.Classic
+        }
+
+    fun withLayout(layout: BrowserLayout): Preferences = copy(bottomAddressBar = layout != BrowserLayout.Classic, compactChrome = layout == BrowserLayout.Compact)
+
+    val shieldsLevel: ShieldsLevel
+        get() = when {
+            !shieldsEnabled -> ShieldsLevel.Off
+            aggressiveShields -> ShieldsLevel.Aggressive
+            else -> ShieldsLevel.Standard
+        }
+
+    fun withShieldsLevel(level: ShieldsLevel): Preferences = copy(shieldsEnabled = level != ShieldsLevel.Off, aggressiveShields = level == ShieldsLevel.Aggressive)
+}
 
 fun Preferences.withSite(host: String, change: (SitePreferences) -> SitePreferences): Preferences {
     val next = change(sites[host] ?: SitePreferences())

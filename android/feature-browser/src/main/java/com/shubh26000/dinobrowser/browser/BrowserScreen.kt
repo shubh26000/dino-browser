@@ -17,11 +17,12 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -62,6 +64,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -79,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -89,9 +93,16 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -101,20 +112,34 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.shubh26000.dinobrowser.data.BrowserData
+import com.shubh26000.dinobrowser.data.BrowserLayout
 import com.shubh26000.dinobrowser.data.BrowserRepository
 import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.PanelTile
 import com.shubh26000.dinobrowser.data.Preferences
+import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.SitePreferences
 import com.shubh26000.dinobrowser.data.SoundOutput
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 import com.shubh26000.dinobrowser.data.withSite
+import com.shubh26000.dinobrowser.glass.GlassButton
+import com.shubh26000.dinobrowser.glass.GlassDialog
+import com.shubh26000.dinobrowser.glass.GlassEngine
+import com.shubh26000.dinobrowser.glass.GlassSnackbar
+import com.shubh26000.dinobrowser.glass.GlassSurface
+import com.shubh26000.dinobrowser.glass.GlassTier
+import com.shubh26000.dinobrowser.glass.GlassTokens
+import com.shubh26000.dinobrowser.glass.GlassVariant
+import com.shubh26000.dinobrowser.glass.LocalGlassQuality
+import com.shubh26000.dinobrowser.glass.ScrollEdgeEffect
+import com.shubh26000.dinobrowser.glass.rememberGlassQuality
 import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
@@ -174,6 +199,33 @@ private fun RunningBrowser(
     val data = if (privateMode) initialData.copy(preferences = temporaryPrefs) else initialData
     val context = LocalContext.current
     val activity = context as? Activity
+    val preferences = data.preferences
+    val glassQuality = rememberGlassQuality(activity, preferences.glassIntensity, preferences.reduceGlass, privateMode, preferences.motion == MotionMode.System)
+
+    CompositionLocalProvider(LocalGlassQuality provides glassQuality) {
+        BrowserWindow(data, library, externalUrl, consumeExternal, quit, openPrivate, privateProfile, advanced) { change ->
+            temporaryPrefs = change(temporaryPrefs)
+        }
+    }
+}
+
+@Composable
+private fun BrowserWindow(
+    data: BrowserData,
+    library: BrowserRepository?,
+    externalUrl: String?,
+    consumeExternal: () -> Unit,
+    quit: () -> Unit,
+    openPrivate: (() -> Unit)?,
+    privateProfile: String?,
+    advanced: BrowserAdvancedActions,
+    changeTemporaryPreferences: ((Preferences) -> Preferences) -> Unit
+) {
+    val privateMode = privateProfile != null
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val preferences = data.preferences
+    val glassQuality = LocalGlassQuality.current
     val actions = remember { PageActions(context) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -192,6 +244,14 @@ private fun RunningBrowser(
     var authenticatedDownload by remember { mutableStateOf<BrowserDownload?>(null) }
     val menuFocus = remember { FocusRequester() }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var tabsAnchor by remember { mutableStateOf<Rect?>(null) }
+    var newTabAnchor by remember { mutableStateOf<Rect?>(null) }
+    var trayPlusAnchor by remember { mutableStateOf<Rect?>(null) }
+    var browserBounds by remember { mutableStateOf<Rect?>(null) }
+    var boardBounds by remember { mutableStateOf<Rect?>(null) }
+    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    var morph by remember { mutableStateOf<TabMorph?>(null) }
+    var rootPosition by remember { mutableStateOf(Offset.Zero) }
     var restoreMenuFocus by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf<String?>(null) }
     var zoom by remember { mutableStateOf(false) }
@@ -199,6 +259,7 @@ private fun RunningBrowser(
     var showHistoryOffsets by remember { mutableStateOf<List<Pair<Int, String>>?>(null) }
     var source by remember { mutableStateOf<String?>(null) }
     var archiveTab by remember { mutableStateOf<String?>(null) }
+    var forgetDomains by remember { mutableStateOf<List<String>>(emptyList()) }
 
     fun notice(message: String) {
         scope.launch { snackbar.showSnackbar(message) }
@@ -216,7 +277,7 @@ private fun RunningBrowser(
     }
     fun updatePreferences(change: (Preferences) -> Preferences) {
         if (library == null) {
-            temporaryPrefs = change(temporaryPrefs)
+            changeTemporaryPreferences(change)
         } else {
             launchAction { library.changePreferences(change) }
         }
@@ -279,7 +340,6 @@ private fun RunningBrowser(
     val detectedOutput = currentSoundOutput()
     MediaLifecycle(tabs, activity, data.preferences.soundBackground && !privateMode)
     if (!privateMode) AndroidMediaControls(activity, tab, data.preferences.mediaNotification)
-    if (!privateMode) MediaPermissionPrompt(context, tabs)
     val pageUrl = tab.url.takeUnless { tab.atHome }
     val bookmark = pageUrl?.let { url -> data.bookmarks.any { it.url == url } } == true
     val downloads by produceState(emptyList<Download>()) {
@@ -312,6 +372,7 @@ private fun RunningBrowser(
     }
     fun open(url: String) {
         doneEditing()
+        morph = null
         page = BrowserPage.Browser
         tabs.open(url)
     }
@@ -322,7 +383,10 @@ private fun RunningBrowser(
         page = BrowserPage.Settings
     }
     fun openPanel() {
-        if (!editing) overlay = BrowserOverlay.Panel
+        if (!editing) {
+            detent = Detent.Half
+            overlay = BrowserOverlay.Panel
+        }
     }
     fun closePanel() {
         overlay = null
@@ -353,9 +417,31 @@ private fun RunningBrowser(
     fun setBookmark() {
         if (library != null) pageUrl?.let { url -> launchAction { library.toggleBookmark(url, tab.title) } }
     }
-    fun newTab() {
+    fun newTabFrom(origin: Rect?) {
         doneEditing()
-        if (tabs.newTab() == null) notice("Close a tab before opening another") else page = BrowserPage.Browser
+        if (tabs.newTab() == null) {
+            notice("Close a tab before opening another")
+        } else {
+            morph = if (glassQuality.motion) origin?.let { TabMorph(it) } else null
+            page = BrowserPage.Browser
+        }
+    }
+    fun newTab() = newTabFrom(if (page == BrowserPage.Tabs) trayPlusAnchor else newTabAnchor)
+    fun viewTabs() {
+        if (page == BrowserPage.Tabs) return
+        doneEditing()
+        val origin = browserBounds?.takeUnless { tab.atHome || tab.error != null || privateMode } ?: tabsAnchor
+        if (glassQuality.motion) tabs.captureThumbnail(tab)
+        cardBounds = null
+        boardBounds = null
+        morph = if (glassQuality.motion) origin?.let { TabMorph(it, tab.thumbnail, opensBoard = true) } else null
+        page = BrowserPage.Tabs
+    }
+    fun returnFromTabs(target: WebTab, origin: Rect?) {
+        val bounds = origin ?: cardBounds ?: boardBounds
+        morph = if (glassQuality.motion) bounds?.let { TabMorph(it, target.thumbnail) } else null
+        tabs.select(target)
+        page = BrowserPage.Browser
     }
     fun closeTab(target: WebTab) {
         if (privateMode && tabs.tabs.size == 1) {
@@ -384,6 +470,10 @@ private fun RunningBrowser(
         findQuery != null -> {
             findQuery = null
             tabs.clearFind()
+            true
+        }
+        page == BrowserPage.Tabs -> {
+            returnFromTabs(tab, cardBounds)
             true
         }
         page != BrowserPage.Browser -> {
@@ -463,21 +553,55 @@ private fun RunningBrowser(
             controller?.hide(WindowInsetsCompat.Type.systemBars())
             onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
         }
-        FullscreenVideo(activity, !privateMode && data.preferences.pictureInPicture) {
-            HostedView(fullscreen, Modifier.fillMaxSize().background(Color.Black))
+        CompositionLocalProvider(LocalGlassQuality provides glassQuality) {
+            FullscreenVideo(activity, !privateMode && data.preferences.pictureInPicture, tabs::exitFullscreen) {
+                HostedView(fullscreen, Modifier.fillMaxSize().background(Color.Black))
+            }
         }
         return
     }
     val palette = LocalDinoPalette.current
     val uiConfiguration = LocalConfiguration.current
     val inlineToolbar = uiConfiguration.screenWidthDp >= 600 || uiConfiguration.screenWidthDp > uiConfiguration.screenHeightDp
-    val chromeVisible = !data.preferences.hideToolbars || !tab.chromeHidden || tab.atHome || editing || overlay != null
-    val showChrome = if (data.preferences.motion == MotionMode.System) expandVertically() else EnterTransition.None
-    val hideChrome = if (data.preferences.motion == MotionMode.System) shrinkVertically() else ExitTransition.None
+    val shouldCollapse = preferences.hideToolbars && tab.chromeHidden && !tab.atHome && !editing && overlay == null
+    var collapsed by remember(tab.id) { mutableStateOf(false) }
+    LaunchedEffect(tab.id, shouldCollapse) {
+        if (shouldCollapse) {
+            delay(150)
+            while (android.os.SystemClock.uptimeMillis() - tab.lastToolbarScroll < 150) delay(75)
+        }
+        collapsed = shouldCollapse
+    }
+    val compactLayout = !inlineToolbar && preferences.layout == BrowserLayout.Compact
+    val wallpaperDock = tab.atHome && !privateMode && !inlineToolbar && preferences.layout == BrowserLayout.Classic
+    val overlayPageDock = !inlineToolbar && !wallpaperDock && preferences.layout == BrowserLayout.Classic && !editing
+    val density = LocalDensity.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val dockPixels = with(density) { browserDockHeight.roundToPx() }
+    val dockInset = with(density) { GlassTokens.margin.roundToPx() }
+    val canSampleWeb = !privateMode &&
+        glassQuality.tier != GlassTier.Solid &&
+        page == BrowserPage.Browser &&
+        !editing &&
+        pageUrl != null &&
+        tab.progress == 100 &&
+        tab.error == null
+    val dockBackdrop = rememberWebGlass(tab, canSampleWeb && overlayPageDock && collapsed && shouldCollapse, false, dockPixels, dockInset, rtl)
+    val modalBackdrop = rememberWebGlass(
+        tab,
+        canSampleWeb && (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Shields || overlay == BrowserOverlay.Sound),
+        true,
+        dockPixels,
+        dockInset,
+        rtl
+    )
+    val fullDockClearance = browserDockHeight + browserDockGap * 2
+    val showChrome = if (glassQuality.motion) fadeIn(tween(150)) else EnterTransition.None
+    val hideChrome = if (glassQuality.motion) fadeOut(tween(150)) else ExitTransition.None
     val themeTarget = tab.siteColor?.takeIf { data.preferences.matchSiteColors && pageUrl != null }
     val chrome by animateColorAsState(
         themeTarget?.let { lerp(Color(palette.surface), Color(it), .15f) } ?: Color(palette.surface),
-        tween(if (data.preferences.motion == MotionMode.System) DinoMetrics.CHROME_MILLIS else 0),
+        tween(if (glassQuality.motion) DinoMetrics.CHROME_MILLIS else 0),
         label = "site chrome"
     )
     val suggestions = if (data.preferences.suggestions && editing && address.text.isNotBlank()) {
@@ -494,37 +618,55 @@ private fun RunningBrowser(
         emptyList()
     }
 
-    val toolbar: @Composable () -> Unit = {
-        AddressBar(
-            pageUrl, tab.title, tab.progress, editing, address, { address = it }, focus, ::edit,
-            { submit(address.text) }, ::doneEditing, tabs::reload, data.preferences.fullAddress
-        )
-        if (editing) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
-                if (address.text.isNotBlank()) {
-                    TextButton(onClick = { submit(address.text) }) {
-                        Text("Go or search with " + data.preferences.engine.label)
+    fun expandControls() {
+        tab.chromeHidden = false
+        tab.toolbarScrollDelta = 0
+        collapsed = false
+    }
+    val toolbar: @Composable (Boolean) -> Unit = { compact ->
+        Column {
+            AddressBar(
+                pageUrl, tab.title, tab.progress, editing, address, { address = it }, focus, ::edit,
+                { submit(address.text) }, ::doneEditing, tabs::reload, preferences.fullAddress,
+                googleSearch = preferences.engine == SearchEngine.Google,
+                switchPosition = {
+                    updatePreferences { it.withLayout(if (it.layout == BrowserLayout.Classic) BrowserLayout.Bottom else BrowserLayout.Classic) }
+                },
+                shields = if (pageUrl != null) ({ overlay = BrowserOverlay.Shields }) else null,
+                condensed = collapsed || compact,
+                collapsed = collapsed,
+                count = if (compact && !editing) tabs.tabs.size else null,
+                viewTabs = ::viewTabs,
+                expand = ::expandControls
+            )
+            if (editing) {
+                Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                    if (address.text.isNotBlank()) {
+                        TextButton(onClick = { submit(address.text) }) {
+                            Text("Go or search with " + data.preferences.engine.label)
+                        }
+                    }
+                    suggestions.forEach { (title, url, existing) ->
+                        DropdownMenuItem(
+                            text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            onClick = {
+                                if (existing == null) {
+                                    open(url)
+                                } else {
+                                    doneEditing()
+                                    tabs.select(existing)
+                                }
+                            }
+                        )
                     }
                 }
-                suggestions.forEach { (title, url, existing) ->
-                    DropdownMenuItem(
-                        text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        onClick = {
-                            if (existing == null) {
-                                open(url)
-                            } else {
-                                doneEditing()
-                                tabs.select(existing)
-                            }
-                        }
-                    )
-                }
+            }
+            if (tab.progress < 100 && !tab.atHome) {
+                LinearProgressIndicator(progress = { tab.progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp))
             }
         }
     }
 
-    val preferences = data.preferences
-    val rememberMenu = { overlay = BrowserOverlay.Panel }
     val host = siteHost(pageUrl)
     val site = preferences.sites[host] ?: SitePreferences()
     val transientSound = remember { androidx.compose.runtime.mutableStateMapOf<String, SitePreferences>() }
@@ -609,6 +751,11 @@ private fun RunningBrowser(
     fun navigatePage(target: BrowserPage) {
         if (privateMode && target in setOf(BrowserPage.History, BrowserPage.Bookmarks, BrowserPage.Downloads)) return
         overlay = null
+        if (target == BrowserPage.Tabs) {
+            viewTabs()
+            return
+        }
+        morph = null
         page = target
     }
     fun requestDesktop() {
@@ -646,6 +793,9 @@ private fun RunningBrowser(
         when (command) {
             SettingCommand.Toolbar -> overlay = BrowserOverlay.Toolbar
             SettingCommand.Tiles -> overlay = BrowserOverlay.Tiles
+            SettingCommand.Menu -> overlay = BrowserOverlay.MenuEditor
+            SettingCommand.GlassCatalog -> overlay = BrowserOverlay.Catalog
+            SettingCommand.DefaultBrowser -> useDefault?.invoke() ?: notice(if (alreadyDefault) "Dino is already the default browser" else "Default browser selection is unavailable")
             SettingCommand.Downloads -> navigatePage(BrowserPage.Downloads)
             SettingCommand.History -> navigatePage(BrowserPage.History)
             SettingCommand.About -> navigatePage(BrowserPage.About)
@@ -681,7 +831,7 @@ private fun RunningBrowser(
             ActionGroup(
                 R.string.panel_navigate,
                 listOf(
-                    ControlAction(R.string.panel_newtab, Glyph.Add, closeThen(::newTab), shortcut = "Ctrl+T"),
+                    ControlAction(R.string.panel_newtab, Glyph.Add, closeThen { newTabFrom(menuAnchor) }, shortcut = "Ctrl+T"),
                     ControlAction(R.string.panel_recent, Glyph.Tabs, { navigatePage(BrowserPage.Tabs) }),
                     ControlAction(R.string.panel_reopen, Glyph.Reload, closeThen { if (!tabs.undoClose()) notice(context.getString(R.string.panel_no_reopen)) }, tabs.canReopen),
                     ControlAction(R.string.panel_desktop_site, Glyph.Globe, ::requestDesktop, hasSite)
@@ -773,13 +923,40 @@ private fun RunningBrowser(
         ToolbarSlot.Sound to ControlAction(R.string.panel_sound, Glyph.Speaker, { overlay = BrowserOverlay.Sound }, hasSite && soundAvailable),
         ToolbarSlot.Downloads to ControlAction(R.string.panel_downloads, Glyph.Download, { navigatePage(BrowserPage.Downloads) }, !privateMode),
         ToolbarSlot.Tabs to ControlAction(R.string.panel_tabs, Glyph.Tabs, { navigatePage(BrowserPage.Tabs) }, detail = { overlay = BrowserOverlay.Tabs }),
-        ToolbarSlot.Menu to ControlAction(R.string.browser_menu, Glyph.Menu, rememberMenu, detail = { settings() })
+        ToolbarSlot.Menu to ControlAction(R.string.browser_menu, Glyph.Menu, ::openPanel, detail = { settings() })
     )
-    val controls: @Composable (Modifier) -> Unit = { modifier ->
+    val menuActions = groups.flatMap { it.actions }
+    val quickMenuActions = listOf(ToolbarSlot.Forward, ToolbarSlot.Bookmark, ToolbarSlot.Downloads, ToolbarSlot.Share, ToolbarSlot.Reload).map(toolbarActions::getValue)
+    val editorActions = menuActions + listOf(
+        ControlAction(R.string.panel_share, Glyph.Share, {}),
+        ControlAction(R.string.panel_find, Glyph.Search, {}),
+        ControlAction(R.string.panel_info, Glyph.Shield, {})
+    ) + if (privateMode) {
+        emptyList()
+    } else {
+        listOf(
+            ControlAction(R.string.panel_print, Glyph.Download, {}),
+            ControlAction(R.string.panel_save, Glyph.Download, {}),
+            ControlAction(R.string.panel_source, Glyph.Globe, {}),
+            ControlAction(R.string.panel_home_shortcut, Glyph.Home, {}),
+            ControlAction(R.string.panel_add_bookmark, Glyph.Bookmark, {}),
+            ControlAction(R.string.panel_bookmark_folder, Glyph.Bookmark, {})
+        )
+    }
+    val controls: @Composable (Modifier, Boolean) -> Unit = { modifier, dock ->
         ControlToolbar(
             preferences, tabs.tabs.size, activeDownload || advanced.updateReady, toolbarActions, menuFocus, { menuAnchor = it }, ::openPanel, tabs::adjacent,
-            { overlay = BrowserOverlay.Toolbar }, modifier
+            { overlay = BrowserOverlay.Toolbar }, modifier, compact = collapsed && !dock, dock = dock,
+            menuOpen = overlay == BrowserOverlay.Panel,
+            tabAnchor = { slot, bounds ->
+                if (slot == ToolbarSlot.Tabs) tabsAnchor = bounds else newTabAnchor = bounds
+            }
         )
+    }
+    val dockContent: @Composable (GlassEngine?, GlassVariant) -> Unit = { engine, variant ->
+        BrowserDock(shouldCollapse, ::expandControls, if (engine != null) Color.Unspecified else chrome, engine, variant) {
+            controls(it, true)
+        }
     }
 
     fun flag(value: Boolean) = context.getString(if (value) R.string.panel_on else R.string.panel_off)
@@ -829,153 +1006,271 @@ private fun RunningBrowser(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize().background(if (preferences.tintSystemBars) chrome else Color(palette.background))
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-            .then(if (overlay == null) Modifier.imePadding() else Modifier)
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown || !preferences.keyboardShortcuts) return@onPreviewKeyEvent false
-                when {
-                    event.key == Key.Escape -> dismissBack()
-                    event.isAltPressed && event.key == Key.DirectionLeft -> tabs.back()
-                    event.isAltPressed && event.key == Key.DirectionRight -> {
-                        tabs.forward()
-                        true
-                    }
-                    event.isCtrlPressed && event.key == Key.L -> {
-                        edit()
-                        true
-                    }
-                    event.isCtrlPressed && event.key == Key.T -> {
-                        newTab()
-                        true
-                    }
-                    event.isCtrlPressed && event.key == Key.W -> {
-                        closeTab(tab)
-                        true
-                    }
-                    event.isCtrlPressed && event.key == Key.D && pageUrl != null -> {
-                        setBookmark()
-                        true
-                    }
-                    !privateMode && event.isCtrlPressed && event.key == Key.H -> {
-                        page = BrowserPage.History
-                        true
-                    }
-                    !privateMode && event.isCtrlPressed && event.key == Key.J -> {
-                        page = BrowserPage.Downloads
-                        true
-                    }
-                    event.isCtrlPressed && event.key == Key.F && pageUrl != null -> {
-                        findQuery = ""
-                        true
-                    }
-                    event.key == Key.F5 || (event.isCtrlPressed && event.key == Key.R) -> {
-                        tabs.reload()
-                        true
-                    }
-                    else -> false
-                }
-            },
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            if (page != BrowserPage.Browser) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    DinoIconButton(Glyph.Back, "Return to browser") { page = BrowserPage.Browser }
-                    Text(page.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    if (page == BrowserPage.Tabs) DinoIconButton(Glyph.Add, "New tab", onClick = ::newTab)
-                }
-            } else if (inlineToolbar) {
-                AnimatedVisibility(chromeVisible, enter = showChrome, exit = hideChrome) {
-                    Surface(color = chrome) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { toolbar() }
-                            if (!editing) controls(Modifier.width(248.dp))
+    if (!privateMode) MediaPermissionPrompt(context, tabs)
+    Box(Modifier.fillMaxSize().onGloballyPositioned { rootPosition = it.positionInWindow() }) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize().background(if (preferences.tintSystemBars) chrome else Color(palette.background))
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+                .then(if (overlay == null) Modifier.imePadding() else Modifier)
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown || !preferences.keyboardShortcuts) return@onPreviewKeyEvent false
+                    when {
+                        event.key == Key.Escape -> dismissBack()
+                        event.isAltPressed && event.key == Key.DirectionLeft -> tabs.back()
+                        event.isAltPressed && event.key == Key.DirectionRight -> {
+                            tabs.forward()
+                            true
                         }
-                    }
-                }
-            } else if (!preferences.bottomAddressBar) {
-                AnimatedVisibility(chromeVisible, enter = showChrome, exit = hideChrome) { Surface(color = chrome) { Column { toolbar() } } }
-            }
-        },
-        bottomBar = {
-            if (page == BrowserPage.Browser && !inlineToolbar) {
-                AnimatedVisibility(chromeVisible, enter = showChrome, exit = hideChrome) {
-                    Surface(color = chrome) {
-                        Column {
-                            if (preferences.bottomAddressBar) toolbar()
-                            if (!editing) controls(Modifier.fillMaxWidth())
+                        event.isCtrlPressed && event.key == Key.L -> {
+                            edit()
+                            true
                         }
-                    }
-                }
-            }
-        }
-    ) { insets ->
-        val body = Modifier.fillMaxSize().padding(insets)
-        when (page) {
-            BrowserPage.Browser -> Column(body) {
-                if (uiConfiguration.screenWidthDp >= 600 && !editing) {
-                    TabStrip(tabs, { tabs.select(it) }, ::newTab)
-                }
-                if (findQuery != null) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(findQuery.orEmpty(), {
-                            findQuery = it
-                            tabs.find(it)
-                        }, label = { Text("Find in page") }, singleLine = true, modifier = Modifier.weight(1f))
-                        tabs.findMatches?.let { Text(it.first.toString() + "/" + it.second) }
-                        DinoIconButton(Glyph.Back, "Previous match") { tabs.nextMatch(false) }
-                        DinoIconButton(Glyph.Forward, "Next match") { tabs.nextMatch(true) }
-                        DinoIconButton(Glyph.Close, "Close find") {
-                            findQuery = null
-                            tabs.clearFind()
+                        event.isCtrlPressed && event.key == Key.T -> {
+                            newTab()
+                            true
                         }
-                    }
-                }
-                if (tab.progress < 100 && !tab.atHome) {
-                    LinearProgressIndicator(progress = { tab.progress / 100f }, modifier = Modifier.fillMaxWidth())
-                }
-                when {
-                    tab.atHome -> if (privateMode) {
-                        PageMessage(context.getString(R.string.private_title), context.getString(R.string.private_summary), context.getString(R.string.private_search), ::edit)
-                    } else {
-                        val blocked by tabs.blockedRequests.collectAsState()
-                        BrowserStart(data, ::edit, ::open, { overlay = BrowserOverlay.Start }, blocked)
-                    }
-                    tab.error != null -> PageMessage("This page couldn’t load", tab.error.orEmpty(), "Reload page", tabs::reload)
-                    else -> HostedView(tab.web, Modifier.fillMaxSize())
-                }
-            }
-            BrowserPage.Tabs -> TabBoard(tabs, {
-                tabs.select(it)
-                page = BrowserPage.Browser
-            }, ::closeTab, body, preferences.tabList)
-            BrowserPage.Settings -> SettingsScreen(
-                preferences,
-                targetSetting,
-                { targetSetting = it },
-                ::updatePreferences,
-                ::settingCommand,
-                body,
-                showUpdates = advanced.updateScreen != null,
-                privateMode = privateMode
-            )
-            else -> LibraryScreen(
-                page, data, downloads, ::open,
-                { launchAction { library?.deleteBookmark(it.id) } },
-                { launchAction { library?.deleteVisit(it) } },
-                { from, until -> launchAction { library?.deleteVisits(from, until) } },
-                { action, id ->
-                    launchAction {
-                        when (action) {
-                            0 -> actions.openDownload(id)
-                            1 -> actions.shareDownload(id)
-                            2 -> actions.deleteDownload(id)
+                        event.isCtrlPressed && event.key == Key.W -> {
+                            closeTab(tab)
+                            true
                         }
+                        event.isCtrlPressed && event.key == Key.D && pageUrl != null -> {
+                            setBookmark()
+                            true
+                        }
+                        !privateMode && event.isCtrlPressed && event.key == Key.H -> {
+                            page = BrowserPage.History
+                            true
+                        }
+                        !privateMode && event.isCtrlPressed && event.key == Key.J -> {
+                            page = BrowserPage.Downloads
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.F && pageUrl != null -> {
+                            findQuery = ""
+                            true
+                        }
+                        event.key == Key.F5 || (event.isCtrlPressed && event.key == Key.R) -> {
+                            tabs.reload()
+                            true
+                        }
+                        else -> false
                     }
                 },
-                body
-            )
+            snackbarHost = {
+                SnackbarHost(snackbar, Modifier.padding(bottom = if (page == BrowserPage.Browser && (overlayPageDock || wallpaperDock)) fullDockClearance else 0.dp)) {
+                    GlassSnackbar(it)
+                }
+            },
+            topBar = {
+                if (page != BrowserPage.Browser) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DinoIconButton(Glyph.Back, "Return to browser") { dismissBack() }
+                        Text(page.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        if (page == BrowserPage.Tabs) {
+                            Box(Modifier.onGloballyPositioned { trayPlusAnchor = it.boundsInWindow() }) {
+                                DinoIconButton(Glyph.Add, "New tab", onClick = ::newTab)
+                            }
+                        }
+                    }
+                } else if (inlineToolbar) {
+                    Column {
+                        if (uiConfiguration.screenWidthDp >= 600 && !editing) {
+                            TabStrip(tabs, { tabs.select(it) }, ::newTabFrom)
+                        }
+                        GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 4.dp), tint = chrome) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { toolbar(false) }
+                                if (!editing) controls(Modifier.width(if (collapsed) 152.dp else 248.dp), false)
+                            }
+                        }
+                    }
+                } else if (preferences.layout == BrowserLayout.Classic) {
+                    GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 4.dp), tint = chrome) { toolbar(false) }
+                }
+            },
+            bottomBar = {
+                if (page == BrowserPage.Browser && !inlineToolbar && preferences.layout != BrowserLayout.Classic) {
+                    Column(Modifier.padding(horizontal = GlassTokens.margin, vertical = browserDockGap), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (compactLayout && !editing) {
+                            GlassSurface(tint = chrome) {
+                                Row(
+                                    Modifier.fillMaxWidth().pointerInput(preferences.swipePanel) {
+                                        var drag = 0f
+                                        detectVerticalDragGestures(
+                                            onDragStart = { drag = 0f },
+                                            onDragEnd = {
+                                                if (preferences.swipePanel && drag < -44.dp.toPx()) viewTabs()
+                                            }
+                                        ) { change, delta ->
+                                            change.consume()
+                                            drag += delta
+                                        }
+                                    },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    DinoIconButton(Glyph.Back, "Back", enabled = !tab.atHome) { tabs.back() }
+                                    Box(Modifier.weight(1f)) { toolbar(true) }
+                                    DinoIconButton(Glyph.Menu, "Browser menu", onClick = ::openPanel)
+                                }
+                            }
+                        } else {
+                            GlassSurface(tint = chrome) { toolbar(false) }
+                            AnimatedVisibility(!editing, enter = showChrome, exit = hideChrome) {
+                                dockContent(null, GlassVariant.Regular)
+                            }
+                        }
+                    }
+                }
+            }
+        ) { insets ->
+            val body = Modifier.fillMaxSize().padding(insets)
+            when (page) {
+                BrowserPage.Browser -> Box(body) {
+                    val clearance = when {
+                        !overlayPageDock -> 0.dp
+                        collapsed -> browserDockGap
+                        else -> fullDockClearance
+                    }
+                    Column(Modifier.fillMaxSize().padding(bottom = clearance).onGloballyPositioned { browserBounds = it.boundsInWindow() }) {
+                        if (findQuery != null) {
+                            GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 4.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(findQuery.orEmpty(), {
+                                        findQuery = it
+                                        tabs.find(it)
+                                    }, label = { Text("Find in page") }, singleLine = true, modifier = Modifier.weight(1f))
+                                    tabs.findMatches?.let { Text(it.first.toString() + "/" + it.second) }
+                                    DinoIconButton(Glyph.Back, "Previous match") { tabs.nextMatch(false) }
+                                    DinoIconButton(Glyph.Forward, "Next match") { tabs.nextMatch(true) }
+                                    DinoIconButton(Glyph.Close, "Close find") {
+                                        findQuery = null
+                                        tabs.clearFind()
+                                    }
+                                }
+                            }
+                        }
+                        when {
+                            tab.atHome -> if (privateMode) {
+                                PageMessage(context.getString(R.string.private_title), context.getString(R.string.private_summary), context.getString(R.string.private_search), ::edit)
+                            } else {
+                                val blocked by tabs.blockedRequests.collectAsState()
+                                BrowserStart(
+                                    data,
+                                    ::edit,
+                                    ::open,
+                                    { overlay = BrowserOverlay.Start },
+                                    blocked,
+                                    library?.let { repo ->
+                                        { change -> launchAction { repo.changeShortcuts(change) } }
+                                    },
+                                    dock = dockContent.takeIf { wallpaperDock && !editing }
+                                )
+                            }
+                            tab.error != null -> PageMessage("This page couldn’t load", tab.error.orEmpty(), "Reload page", tabs::reload)
+                            else -> Box(Modifier.fillMaxSize()) {
+                                HostedView(tab.web, Modifier.fillMaxSize())
+                                if (collapsed) {
+                                    ScrollEdgeEffect(
+                                        top = preferences.layout == BrowserLayout.Classic,
+                                        modifier = Modifier.align(
+                                            if (preferences.layout == BrowserLayout.Classic) Alignment.TopCenter else Alignment.BottomCenter
+                                        ),
+                                        tint = chrome
+                                    )
+                                }
+                                if (policy.blockScripts) {
+                                    GlassSurface(Modifier.align(Alignment.TopCenter).padding(8.dp), shape = GlassTokens.sheet) {
+                                        Text("Scripts blocked · Sound, gestures and cosmetic filtering may be limited", Modifier.padding(10.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (overlayPageDock) {
+                        Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = GlassTokens.margin, vertical = browserDockGap)) {
+                            BrowserDock(shouldCollapse, ::expandControls, chrome, null, GlassVariant.Regular, dockBackdrop) { controls(it, true) }
+                        }
+                    }
+                }
+                BrowserPage.Tabs -> TabBoard(
+                    tabs, ::returnFromTabs, ::closeTab,
+                    body.onGloballyPositioned { boardBounds = it.boundsInWindow() }, preferences.tabList, privateMode,
+                    switchMode = if (privateMode && activity != null) {
+                        (
+                            {
+                                activity.moveTaskToBack(true)
+                                Unit
+                            }
+                            )
+                    } else {
+                        openPrivate
+                    },
+                    newTab = ::newTabFrom,
+                    done = { returnFromTabs(tab, cardBounds) },
+                    bookmark = library?.let { repo ->
+                        { selected -> launchAction { repo.bookmarkPages(selected.mapNotNull { item -> item.url?.takeUnless { item.atHome }?.let { it to item.title } }) } }
+                    },
+                    forget = if (library != null && tabs.canForgetSite) {
+                        (
+                            { selected ->
+                                forgetDomains = selected.mapNotNull { siteDomain(it.url.takeUnless { _ -> it.atHome }) }.distinct()
+                            }
+                            )
+                    } else {
+                        null
+                    },
+                    history = { historyOffsets(true) },
+                    activeCard = { cardBounds = it }
+                )
+                BrowserPage.Settings -> SettingsScreen(
+                    preferences,
+                    targetSetting,
+                    { targetSetting = it },
+                    ::updatePreferences,
+                    ::settingCommand,
+                    body,
+                    showUpdates = advanced.updateScreen != null,
+                    privateMode = privateMode,
+                    defaultBrowser = alreadyDefault,
+                    updateAvailable = advanced.updateReady,
+                    webViewVersion = WebStartup.providerVersion(context),
+                    blocked = tabs.blockedRequests.collectAsState().value
+                )
+                else -> LibraryScreen(
+                    page, data, downloads, ::open,
+                    { launchAction { library?.deleteBookmark(it.id) } },
+                    { launchAction { library?.deleteVisit(it) } },
+                    { from, until -> launchAction { library?.deleteVisits(from, until) } },
+                    { action, id ->
+                        launchAction {
+                            when (action) {
+                                0 -> actions.openDownload(id)
+                                1 -> actions.shareDownload(id)
+                                2 -> actions.deleteDownload(id)
+                            }
+                        }
+                    },
+                    body
+                )
+            }
+        }
+        val transition = morph
+        val destination = when (page) {
+            BrowserPage.Tabs -> if (transition?.opensBoard == true) cardBounds ?: boardBounds else null
+            BrowserPage.Browser -> if (transition?.opensBoard == false) browserBounds else null
+            else -> null
+        }
+        if (transition != null && destination != null && glassQuality.motion && overlay == null) {
+            TabMorphLayer(transition, destination, rootPosition, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary) {
+                if (morph === transition) morph = null
+            }
+        }
+        LaunchedEffect(transition, page, glassQuality.motion, overlay) {
+            if (transition != null) {
+                // Discard work if navigation interrupts it or the destination never lays out.
+                if (overlay == null && glassQuality.motion) delay(440)
+                if (morph === transition) morph = null
+            }
         }
     }
 
@@ -1003,17 +1298,31 @@ private fun RunningBrowser(
             val stats by tab.visit.collectAsState()
             BrowserControlPanel(
                 preferences, pageUrl, tab.favicon, policy, stats, tab.muted, soundAvailable,
-                downloads, detent, { detent = it }, tileControls, groups, tab.textZoom, ::changeZoom, closeThen { zoom = true },
+                downloads, detent, { detent = it }, tileControls, groups, quickMenuActions, ::updatePreferences,
+                { overlay = BrowserOverlay.MenuEditor }, tab.textZoom, ::changeZoom, closeThen { zoom = true },
                 { overlay = BrowserOverlay.Shields }, { overlay = BrowserOverlay.Sound }, { overlay = BrowserOverlay.Tiles },
                 { path -> settings(path) }, useDefault, ::closePanel, anchor = menuAnchor,
                 secure = pageUrl?.startsWith("https:") == true && tab.error == null && tab.progress == 100,
-                privateMode = privateMode, hasUpdates = advanced.updateScreen != null, offerUpdate = if (advanced.updateReady) ({ overlay = BrowserOverlay.Updates }) else null
+                privateMode = privateMode, hasUpdates = advanced.updateScreen != null, offerUpdate = if (advanced.updateReady) ({ overlay = BrowserOverlay.Updates }) else null,
+                backdrop = modalBackdrop
             )
         }
         BrowserOverlay.Toolbar, BrowserOverlay.Tiles -> PanelEditor(overlay == BrowserOverlay.Toolbar, preferences, ::updatePreferences, ::closePanel)
+        BrowserOverlay.MenuEditor -> MenuCustomization(editorActions, preferences, ::updatePreferences, ::closePanel)
+        BrowserOverlay.Catalog -> GlassCatalog(preferences, ::closePanel)
         BrowserOverlay.Shields -> if (host != null) {
             val stats by tab.visit.collectAsState()
-            ShieldsSheet(preferences, host, stats, ::closePanel, { settings("shields/enabled") }, ::changeSite, tabs::reload)
+            ShieldsSheet(
+                preferences,
+                host,
+                stats,
+                ::closePanel,
+                { settings("shields/enabled") },
+                ::changeSite,
+                tabs::reload,
+                if (library != null && tabs.canForgetSite) ({ forgetDomains = listOf(siteDomain(pageUrl) ?: host) }) else null,
+                backdrop = modalBackdrop
+            )
         }
         BrowserOverlay.Sound -> if (hasSite) {
             val status by produceState(SoundStatus(), tab.web) {
@@ -1030,7 +1339,7 @@ private fun RunningBrowser(
             SoundPanel(
                 preferences, siteSound, tabs.canMute, status, ::changeSound, { previewBands = it },
                 compare, { compare = it }, if (!privateMode) ({ overlay = BrowserOverlay.Presets }) else null,
-                { settings("sound/enabled") }, ::closePanel
+                { settings("sound/enabled") }, ::closePanel, backdrop = modalBackdrop
             )
         }
         BrowserOverlay.Updates -> advanced.updateScreen?.let { content ->
@@ -1172,6 +1481,26 @@ private fun RunningBrowser(
         }
     }
     source?.let { html -> SourceDialog(html) { source = null } }
+    if (forgetDomains.isNotEmpty() && library != null) {
+        GlassDialog({ forgetDomains = emptyList() }, "Forget site data?", {
+            Text("Clear cookies, storage, cache, and history for ${forgetDomains.joinToString()}. Tabs for these sites will close.")
+        }) {
+            TextButton(onClick = { forgetDomains = emptyList() }) { Text("Cancel") }
+            TextButton(onClick = {
+                val domains = forgetDomains
+                forgetDomains = emptyList()
+                closePanel()
+                launchAction {
+                    domains.forEach { domain ->
+                        tabs.forgetSite(domain)
+                        transientSound.keys.filter { it == domain || it.endsWith(".$domain") }.forEach(transientSound::remove)
+                        library.forgetSite(domain)
+                    }
+                    notice("Site data cleared")
+                }
+            }) { Text("Forget") }
+        }
+    }
 }
 
 @Composable
@@ -1187,13 +1516,20 @@ private fun AddressBar(
     go: () -> Unit,
     close: () -> Unit,
     reload: () -> Unit,
-    fullAddress: Boolean
+    fullAddress: Boolean,
+    googleSearch: Boolean,
+    switchPosition: () -> Unit,
+    shields: (() -> Unit)?,
+    condensed: Boolean,
+    collapsed: Boolean,
+    count: Int?,
+    viewTabs: () -> Unit,
+    expand: () -> Unit
 ) {
-    val palette = LocalDinoPalette.current
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter, vertical = DinoMetrics.compact),
+        Modifier.fillMaxWidth().padding(horizontal = if (condensed) 1.dp else 6.dp, vertical = if (editing) 6.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)
+        horizontalArrangement = Arrangement.spacedBy(if (condensed) 0.dp else 3.dp)
     ) {
         if (editing) {
             OutlinedTextField(
@@ -1212,16 +1548,31 @@ private fun AddressBar(
             DinoIconButton(Glyph.Close, "Close address editing", onClick = close)
         } else {
             Row(
-                Modifier.weight(1f).heightIn(min = DinoMetrics.addressHeight).clip(RoundedCornerShape(DinoMetrics.pillRadius))
-                    .background(Color(palette.raised)).clickable(onClickLabel = "Edit address", onClick = edit)
-                    .padding(horizontal = DinoMetrics.gutter),
+                Modifier.weight(1f).heightIn(min = if (condensed) 48.dp else GlassTokens.address).clip(GlassTokens.capsule)
+                    .combinedClickable(
+                        onClickLabel = if (collapsed) "Expand browser controls" else "Edit address",
+                        onLongClickLabel = "Move address bar",
+                        onClick = if (collapsed) expand else edit,
+                        onLongClick = switchPosition
+                    )
+                    .padding(horizontal = if (condensed) 6.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)
             ) {
-                DinoGlyph(if (url == null) Glyph.Search else Glyph.Globe, Color(palette.accent))
+                if (!condensed) {
+                    if (url == null && googleSearch) {
+                        Image(painterResource(R.drawable.google_search), contentDescription = null, modifier = Modifier.size(22.dp))
+                    } else {
+                        DinoGlyph(if (url == null) Glyph.Search else Glyph.Globe, MaterialTheme.colorScheme.onSurface)
+                    }
+                }
                 Text(url?.let { if (fullAddress) it else Uri.parse(it).host } ?: "Search or enter address", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (url != null) {
+            if (shields != null && count == null) DinoIconButton(Glyph.Shield, "Site information and Shields", onClick = shields)
+            if (count != null) {
+                GlassButton(viewTabs, Modifier.semantics { contentDescription = "$count open tabs" }) { Text(count.toString()) }
+            }
+            if (url != null && !condensed) {
                 DinoIconButton(
                     if (progress < 100) Glyph.Stop else Glyph.Reload,
                     if (progress < 100) "Stop loading" else "Reload " + title,

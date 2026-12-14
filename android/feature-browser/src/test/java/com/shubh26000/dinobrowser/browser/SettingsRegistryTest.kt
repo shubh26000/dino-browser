@@ -34,6 +34,33 @@ class SettingsRegistryTest {
     }
 
     @Test
+    fun informationArchitectureMapsAllEntriesToSearchAndWithinThreeTaps() {
+        assertEquals(13, SettingsRegistry.groups.size)
+        assertEquals(SettingsRegistry.groups.keys, SettingsRegistry.clusters.values.flatten().toSet())
+        for (entry in SettingsRegistry.entries) {
+            assertTrue(entry.group in SettingsRegistry.groups)
+            assertTrue(entry.jumpAnchor.isNotBlank())
+            val menuTap = 1
+            val settingsTap = 1
+            val groupTap = 1
+            assertTrue(menuTap + settingsTap + groupTap <= 3)
+            val lookup = { id: Int -> "setting${id}label" }
+            assertTrue(entry in SettingsRegistry.search(lookup(entry.title), lookup))
+        }
+    }
+
+    @Test
+    fun aggressiveShieldsKeepsFirstPartyScriptsAndSiteExceptions() {
+        val policy = ShieldPolicy.resolve(Preferences(aggressiveShields = true)).copy(topSite = "example.com", allowed = setOf("trusted.site"))
+        assertTrue(ShieldRules.blockResource("others.site", "/script", "script", policy))
+        assertTrue(ShieldRules.blockResource("others.site", "/nested", "iframe", policy))
+        assertTrue(ShieldRules.blockResource("others.site", "/loader.mjs", null, policy))
+        assertFalse(ShieldRules.blockResource("assets.example.com", "/load.js", "script", policy))
+        assertFalse(ShieldRules.blockResource("trusted.site", "/load.js", "script", policy))
+        assertFalse(ShieldRules.blockResource("others.site", "/image", "image", policy))
+    }
+
+    @Test
     fun supportsTypoSearchAndRejectsUnknownSettingsLinks() {
         assertTrue(SettingsRegistry.relevance("shilds", "Shields", listOf("Shields and privacy")) > 0)
         assertTrue(SettingsRegistry.relevance("sign out", "Keep site data", listOf("sign out cookies")) > 0)

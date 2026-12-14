@@ -67,7 +67,8 @@ class BrowserRepository(private val context: Context) {
 
     suspend fun exportBackup(target: Uri, password: CharArray) = withContext(Dispatchers.IO) {
         val snapshot = (library.value as? LibraryState.Ready)?.data ?: error("The library is unavailable.")
-        val encrypted = PortableBackup.encrypt(BrowserDataCodec.encode(snapshot), password)
+        val portable = snapshot.copy(preferences = snapshot.preferences.copy(menuActionCounts = emptyMap()))
+        val encrypted = PortableBackup.encrypt(BrowserDataCodec.encode(portable), password)
         context.contentResolver.openOutputStream(target, "wt")?.use { it.write(encrypted) } ?: error("Could not save backup.")
     }
 
@@ -85,7 +86,9 @@ class BrowserRepository(private val context: Context) {
                 decoded.fill(0)
             }
         }
-        update(retainPrevious = false) { restored }
+        update(retainPrevious = false) { current ->
+            restored.copy(preferences = restored.preferences.copy(menuActionCounts = current.preferences.menuActionCounts))
+        }
     }
 
     suspend fun exportBookmarks(target: Uri) = withContext(Dispatchers.IO) {
@@ -221,6 +224,31 @@ class BrowserRepository(private val context: Context) {
 
     suspend fun deleteVisit(visit: Visit) = update(retainPrevious = false) {
         it.copy(history = it.history.filterNot { item -> item == visit })
+    }
+
+    suspend fun forgetSite(domain: String) = update(retainPrevious = false) { data ->
+        fun matches(host: String?) = host?.let { it == domain || it.endsWith(".$domain") } == true
+        fun matchesUrl(url: String?) = matches(url?.let { java.net.URI(it).host?.lowercase(java.util.Locale.ROOT) })
+        fun clean(session: SavedSession?): SavedSession? {
+            val kept = session?.tabs?.filterNot { matchesUrl(it.url) }.orEmpty()
+            return kept.takeIf { it.isNotEmpty() }?.let { tabs ->
+                SavedSession(session?.active?.takeIf { active -> tabs.any { it.id == active } } ?: tabs.first().id, tabs)
+            }
+        }
+        data.copy(
+            history = data.history.filterNot { matchesUrl(it.url) },
+            preferences = data.preferences.copy(sites = data.preferences.sites.filterKeys { !matches(it) }),
+            session = clean(data.session),
+            pendingUpdate = data.pendingUpdate?.let { pending -> clean(pending.session)?.let { pending.copy(session = it) } }
+        )
+    }
+
+    suspend fun bookmarkPages(pages: List<Pair<String, String>>) = update { data ->
+        val saved = data.bookmarks.mapTo(mutableSetOf(), Bookmark::url)
+        val additions = pages.asSequence().filter { (url, _) -> isWebAddress(url) && saved.add(url) }
+            .take((MAX_BOOKMARKS - data.bookmarks.size).coerceAtLeast(0))
+            .map { (url, title) -> Bookmark(UUID.randomUUID().toString(), url, title.take(512)) }.toList()
+        data.copy(bookmarks = data.bookmarks + additions)
     }
 
     suspend fun saveSession(session: SavedSession?) = update {

@@ -1,0 +1,28 @@
+<resources>
+    <string name="glass_expand_browser_controls">Expand browser controls</string>
+    <string name="glass_layout">Browser layout</string>
+    <string name="glass_layout_summary">Choose Classic, Bottom, or Compact browser controls.</string>
+    <string name="glass_layout_keywords">address toolbar position bottom top compact</string>
+    <string name="glass_intensity">Glass intensity</string>
+    <string name="glass_intensity_summary">Adjust how frosted supported controls appear.</string>
+    <string name="glass_reduce">Reduce glass</string>
+    <string name="glass_reduce_summary">Use solid controls with a clear outline.</string>
+    <string name="glass_custom_menu">Customize menu</string>
+    <string name="glass_custom_menu_summary">Show, hide and pin Dino Menu actions.</string>
+    <string name="glass_catalog">Glass catalog</string>
+    <string name="glass_catalog_summary">Preview Dino Glass controls and rendering tiers.</string>
+    <string name="glass_group_search">Search and address bar</string>
+    <string name="glass_group_tabs">Tabs and startup</string>
+    <string name="glass_group_privacy">Shields and privacy</string>
+    <string name="glass_group_site">Site settings and permissions</string>
+    <string name="glass_group_data">Data, backup and storage</string>
+    <string name="glass_group_gestures">Gestures and controls</string>
+    <string name="glass_group_developer">Extensions and developer</string>
+    <string name="glass_group_updates">Updates and about</string>
+    <string name="glass_shields_level">Shields level</string>
+    <string name="glass_shields_level_summary">Standard blocks known trackers. Aggressive can block third-party scripts and frames and may break sites.</string>
+    <string name="glass_default_browser">Default browser</string>
+    <string name="glass_default_browser_summary">Choose which browser opens links from Android apps.</string>
+    <string name="glass_toolbar_shortcut">Toolbar shortcut</string>
+    <string name="glass_toolbar_shortcut_summary">Choose a shortcut or rearrange the other toolbar slots.</string>
+</resources>

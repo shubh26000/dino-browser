@@ -38,6 +38,25 @@ class BrowserDataCodecTest {
     @get:Rule val folder = TemporaryFolder()
 
     @Test
+    fun glassSettingsRoundTripAndExistingBottomBarMigrates() {
+        val prefs = Preferences(
+            glassIntensity = 83,
+            reduceGlass = true,
+            hiddenMenuActions = setOf("panel_save"),
+            pinnedMenuActions = listOf("panel_history", "panel_settings"),
+            smartMenuOrder = true,
+            menuActionCounts = mapOf("panel_history" to 10),
+            hiddenQuickSettings = setOf("popups"),
+            sites = mapOf("example.com" to SitePreferences(aggressive = true, blockScripts = true))
+        ).withLayout(BrowserLayout.Compact).withShieldsLevel(ShieldsLevel.Aggressive)
+        assertEquals(prefs, BrowserDataCodec.decode(BrowserDataCodec.encode(BrowserData(preferences = prefs))).preferences)
+        val legacy = BrowserDataCodec.decode("""{"schema":0,"bottomAddressBar":true}""".toByteArray()).preferences
+        assertEquals(BrowserLayout.Bottom, legacy.layout)
+        assertEquals(50, legacy.glassIntensity)
+        assertFalse(legacy.reduceGlass)
+    }
+
+    @Test
     fun migratesLegacyPreferencesAndFiltersInvalidRecords() {
         val encoded = """{"schema":0,"engine":"bing","theme":"night","keepSiteData":"true","bookmarks":[
             {"id":"a","url":"https://example.com/","title":"Example"},

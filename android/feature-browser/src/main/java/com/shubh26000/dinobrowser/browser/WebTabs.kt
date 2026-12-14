@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.shubh26000.dinobrowser.data.MAX_SAVED_TABS
@@ -91,6 +92,7 @@ internal class WebTab(val id: String = UUID.randomUUID().toString()) {
     var siteColor by mutableStateOf<Int?>(null)
     var chromeHidden by mutableStateOf(false)
     var toolbarScrollDelta = 0
+    var lastToolbarScroll by androidx.compose.runtime.mutableLongStateOf(0L)
     var muted by mutableStateOf(false)
 
     @Volatile var policy = ShieldPolicy.resolve(Preferences())
@@ -156,15 +158,16 @@ internal class WebTabs(
         tabs.add(index, tab)
     }
 
-    private fun captureThumbnail(tab: WebTab) {
+    fun captureThumbnail(tab: WebTab) {
+        if (privateProfile != null) return
         val web = tab.web ?: return
-        if (tab.atHome || tab.error != null || web.width < 1 || web.height < 1) return
-        val bitmap = Bitmap.createBitmap(220, 124, Bitmap.Config.RGB_565)
+        if (tab.atHome || tab.error != null || tab.progress != 100 || !web.isAttachedToWindow || web.width < 1 || web.height < 1) return
+        val scale = minOf(220f / web.width, 260f / web.height, 1f)
+        val bitmap = Bitmap.createBitmap((web.width * scale).toInt().coerceAtLeast(1), (web.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bitmap)
-        val scale = 220f / web.width
         canvas.scale(scale, scale)
-        web.draw(canvas)
-        tab.thumbnail = bitmap
+        canvas.translate(-web.scrollX.toFloat(), -web.scrollY.toFloat())
+        if (runCatching { web.draw(canvas) }.isSuccess) tab.thumbnail = bitmap else bitmap.recycle()
     }
 
     fun newTab(url: String? = null): WebTab? {
@@ -224,6 +227,23 @@ internal class WebTabs(
 
     fun closeOthers() {
         tabs.filter { it != active }.forEach(::close)
+    }
+
+    val canForgetSite: Boolean
+        get() = privateProfile == null && WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
+
+    @SuppressLint("RequiresFeature")
+    suspend fun forgetSite(domain: String) {
+        check(canForgetSite)
+        fun matches(url: String?) = siteHost(url)?.let { it == domain || it.endsWith(".$domain") } == true
+        tabs.filter { matches(it.url) }.forEach(::close)
+        closed.removeAll { matches(it.url) }
+        canReopen = closed.isNotEmpty()
+        suspendCancellableCoroutine { pending ->
+            WebStorageCompat.deleteBrowsingDataForSite(WebStorage.getInstance(), domain) {
+                if (pending.isActive) pending.resume(Unit)
+            }
+        }
     }
 
     fun home() {
@@ -375,7 +395,7 @@ internal class WebTabs(
 
     private fun updateSite(tab: WebTab, url: String?, p: Preferences) {
         val rule = p.sites[siteHost(url)] ?: SitePreferences()
-        tab.policy = ShieldPolicy.resolve(p, rule)
+        tab.policy = ShieldPolicy.resolve(p, rule).copy(topSite = siteDomain(url))
         tab.textZoom = rule.zoom ?: p.defaultZoom
         tab.desktop = rule.desktop ?: p.desktopByDefault
         tab.muted = rule.muted
@@ -386,6 +406,7 @@ internal class WebTabs(
         if (tab == active) denyMedia()
         updateSite(tab, url, getPreferences())
         tab.siteColor = null
+        tab.thumbnail = null
         tab.console.clear()
         tab.chromeHidden = false
         tab.toolbarScrollDelta = 0
@@ -397,7 +418,9 @@ internal class WebTabs(
         return next.url
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
     private fun applySite(tab: WebTab, web: WebView, p: Preferences) {
+        web.settings.javaScriptEnabled = !tab.policy.blockScripts
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, !tab.policy.enabled || !tab.policy.thirdParty)
         web.settings.textZoom = tab.textZoom
         web.settings.setSupportZoom(p.zoomEnabled)
@@ -408,6 +431,7 @@ internal class WebTabs(
     }
 
     private fun updateCosmetics(tab: WebTab, view: WebView, p: Preferences) {
+        if (tab.policy.blockScripts) return
         view.evaluateJavascript(
             "(function(){let s=document.getElementById('dino-cosmetic-filters');" +
                 if (p.cosmeticFiltering && tab.policy.enabled && tab.policy.trackers) {
@@ -470,9 +494,10 @@ internal class WebTabs(
         web.setOnScrollChangeListener { _, _, y, _, previous ->
             val delta = y - previous
             if (tab.web == web && delta != 0) {
+                tab.lastToolbarScroll = android.os.SystemClock.uptimeMillis()
                 val accumulated = tab.toolbarScrollDelta
                 tab.toolbarScrollDelta = if ((accumulated > 0) == (delta > 0)) accumulated + delta else delta
-                if (y < threshold || tab.toolbarScrollDelta < -threshold) {
+                if (y < threshold || tab.toolbarScrollDelta < -threshold || !web.canScrollVertically(1)) {
                     tab.chromeHidden = false
                     tab.toolbarScrollDelta = 0
                 } else if (tab.toolbarScrollDelta > threshold) {
@@ -494,7 +519,12 @@ internal class WebTabs(
 
     private fun createClient(tab: WebTab) = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!request.isForMainFrame) return false
+            if (!request.isForMainFrame) {
+                val host = request.url.host?.lowercase() ?: return false
+                val blocked = ShieldRules.blockResource(host, request.url.path.orEmpty(), "iframe", tab.policy)
+                if (blocked) countBlocked(host)
+                return blocked
+            }
             val url = request.url.toString()
             if (!isWebAddress(url)) return true
             if (tab.web != view) return true
@@ -505,11 +535,17 @@ internal class WebTabs(
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+            if (request.isForMainFrame) return null
             val host = request.url.host?.lowercase() ?: return null
-            if (request.isForMainFrame || !ShieldRules.block(host, tab.policy)) return null
+            val destination = request.requestHeaders.entries.firstOrNull { it.key.equals("Sec-Fetch-Dest", true) }?.value
+            if (!ShieldRules.blockResource(host, request.url.path.orEmpty(), destination, tab.policy)) return null
+            countBlocked(host)
+            return android.webkit.WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(byteArrayOf()))
+        }
+
+        private fun countBlocked(host: String) {
             ShieldRules.blocked(host, tab.shieldStats)
             blockedRequests.update { it + 1 }
-            return android.webkit.WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(byteArrayOf()))
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -537,12 +573,14 @@ internal class WebTabs(
             if (tab.error == null) {
                 tab.title = view.title?.takeIf(String::isNotBlank) ?: url
                 onVisit(url, tab.title)
-                view.evaluateJavascript(
-                    """(function(){const t=[...document.querySelectorAll('meta[name="theme-color"]')].find(e=>!e.media||matchMedia(e.media).matches);return t?t.content:''})()"""
-                ) { value ->
-                    if (tab.web == view && tab.url == url) {
-                        val hex = value.trim('"').takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }
-                        if (hex != null) tab.siteColor = android.graphics.Color.parseColor(hex)
+                if (!tab.policy.blockScripts) {
+                    view.evaluateJavascript(
+                        """(function(){const t=[...document.querySelectorAll('meta[name="theme-color"]')].find(e=>!e.media||matchMedia(e.media).matches);return t?t.content:''})()"""
+                    ) { value ->
+                        if (tab.web == view && tab.url == url) {
+                            val hex = value.trim('"').takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }
+                            if (hex != null) tab.siteColor = android.graphics.Color.parseColor(hex)
+                        }
                     }
                 }
             }

@@ -81,6 +81,15 @@ internal object BrowserDataCodec {
                 put("motion", data.preferences.motion.name)
                 put("toolbar", JSONArray(data.preferences.toolbar.map { it.name }))
                 put("tiles", JSONArray(data.preferences.tiles.map { it.name }))
+                put("compactChrome", data.preferences.compactChrome)
+                put("glassIntensity", data.preferences.glassIntensity)
+                put("reduceGlass", data.preferences.reduceGlass)
+                put("hiddenMenuActions", JSONArray(data.preferences.hiddenMenuActions.toList()))
+                put("pinnedMenuActions", JSONArray(data.preferences.pinnedMenuActions))
+                put("smartMenuOrder", data.preferences.smartMenuOrder)
+                put("menuActionCounts", JSONObject(data.preferences.menuActionCounts))
+                put("aggressiveShields", data.preferences.aggressiveShields)
+                put("hiddenQuickSettings", JSONArray(data.preferences.hiddenQuickSettings.toList()))
                 put(
                     "sites",
                     JSONObject().apply {
@@ -99,6 +108,8 @@ internal object BrowserDataCodec {
                                     put("equalizer", rule.equalizer)
                                     put("bands", JSONArray(rule.bands.take(10)))
                                     put("allowed", JSONArray(rule.allowedDomains.take(100)))
+                                    put("aggressive", rule.aggressive)
+                                    put("blockScripts", rule.blockScripts)
                                 }
                             )
                         }
@@ -229,7 +240,16 @@ internal object BrowserDataCodec {
                 motion = choice(prefs.text("motion", 32), MotionMode.System),
                 toolbar = ToolbarSlot.normalize(prefs.names<ToolbarSlot>("toolbar") ?: ToolbarSlot.default),
                 tiles = prefs.names<PanelTile>("tiles") ?: PanelTile.default,
-                sites = readSites(prefs.optJSONObject("sites"))
+                sites = readSites(prefs.optJSONObject("sites")),
+                compactChrome = prefs.flag("compactChrome", false),
+                glassIntensity = prefs.optInt("glassIntensity", 50).coerceIn(0, 100),
+                reduceGlass = prefs.flag("reduceGlass", false),
+                hiddenMenuActions = readMenuIds(prefs.optJSONArray("hiddenMenuActions"), 64).toSet(),
+                pinnedMenuActions = readMenuIds(prefs.optJSONArray("pinnedMenuActions"), 6),
+                smartMenuOrder = prefs.flag("smartMenuOrder", false),
+                menuActionCounts = readMenuCounts(prefs.optJSONObject("menuActionCounts")),
+                aggressiveShields = prefs.flag("aggressiveShields", false),
+                hiddenQuickSettings = readMenuIds(prefs.optJSONArray("hiddenQuickSettings"), 12).toSet()
             ),
             bookmarks = state.entries("bookmarks", MAX_BOOKMARKS) { entry ->
                 val id = entry.id() ?: return@entries null
@@ -257,6 +277,19 @@ internal object BrowserDataCodec {
                 if (code <= 0) null else item.optJSONObject("session")?.let(::decodeSession)?.let { PendingUpdateSession(code, it) }
             }
         )
+    }
+
+    private fun readMenuIds(values: JSONArray?, limit: Int): List<String> {
+        if (values == null) return emptyList()
+        return (0 until minOf(values.length(), limit)).mapNotNull { index ->
+            (values.opt(index) as? String)?.takeIf { it.isNotBlank() && it.length <= 100 }
+        }.distinct()
+    }
+
+    private fun readMenuCounts(values: JSONObject?): Map<String, Int> {
+        if (values == null) return emptyMap()
+        return values.keys().asSequence().take(64).filter { it.length <= 100 }
+            .associateWith { values.optInt(it, 0).coerceIn(0, 10_000) }
     }
 
     private fun readHosts(hosts: JSONArray?): Set<String> = buildSet {
@@ -297,7 +330,9 @@ internal object BrowserDataCodec {
                     bands = List(10) { index -> (rule.optJSONArray("bands")?.opt(index) as? Int ?: 0).coerceIn(-12, 12) },
                     allowedDomains = (0 until minOf(100, allowed?.length() ?: 0))
                         .mapNotNull { allowed?.opt(it) as? String }
-                        .filter { it.length <= 253 && isWebAddress("https://$it/") }.toSet()
+                        .filter { it.length <= 253 && isWebAddress("https://$it/") }.toSet(),
+                    aggressive = rule.opt("aggressive") as? Boolean,
+                    blockScripts = rule.flag("blockScripts")
                 )
             )
         }

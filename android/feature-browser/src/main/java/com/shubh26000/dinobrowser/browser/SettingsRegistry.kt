@@ -1,14 +1,16 @@
 package com.shubh26000.dinobrowser.browser
 
 import androidx.annotation.StringRes
+import com.shubh26000.dinobrowser.data.BrowserLayout
 import com.shubh26000.dinobrowser.data.BrowserTheme
 import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.PanelTile
 import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.data.SearchEngine
+import com.shubh26000.dinobrowser.data.ShieldsLevel
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 
-internal enum class SettingCommand { Toolbar, Tiles, Downloads, History, Reset, About, Session, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
+internal enum class SettingCommand { Toolbar, Tiles, Menu, GlassCatalog, DefaultBrowser, Downloads, History, Reset, About, Session, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
 
 internal sealed interface SettingControl {
     data class Toggle(val get: (Preferences) -> Boolean, val set: (Preferences, Boolean) -> Preferences) : SettingControl
@@ -34,6 +36,31 @@ internal data class Setting(
     val enabled: (Preferences) -> Boolean = { true }
 ) {
     val path: String get() = section + "/" + id
+    val group: String get() = when {
+        section == "general" && id in setOf("startup", "external-links") -> "tabs"
+        section == "private" -> "shields"
+        section == "about" && id in setOf("diagnostics", "record-console", "glass-catalog") -> "developer"
+        section == "about" || section == "updates" -> "updates"
+        else -> section
+    }
+    val page: String get() = when (group) {
+        "shields" -> when {
+            section == "private" || id in setOf("keep-site-data", "persistent-cache", "third-party-cookies", "sites") -> "Site data and private browsing"
+            id in setOf("custom-hosts", "filter-status") -> "Filter lists"
+            id == "safe-browsing" -> "Safe Browsing"
+            else -> "Shields"
+        }
+        "appearance" -> when (id) {
+            "glass-intensity", "reduce-glass", "theme", "site-colors" -> "Theme and glass"
+            "animations", "haptics" -> "Motion and feedback"
+            else -> "Browser controls"
+        }
+        "tabs" -> if (section == "general") "Startup" else "Tabs"
+        "updates" -> if (section == "updates") "Updates" else "About"
+        else -> ""
+    }
+    val jumpAnchor: String get() = page.ifEmpty { group }
+    val previewType: String? get() = group.takeIf { it in setOf("appearance", "shields", "sound", "gestures", "start-page") }
     val accessibilityLabel: Int get() = title
     val flavors = setOf("github", "play")
     fun modified(p: Preferences): Boolean = when (val c = control) {
@@ -51,6 +78,27 @@ internal data class Setting(
 }
 
 internal object SettingsRegistry {
+    val clusters = linkedMapOf(
+        "Privacy" to listOf("shields", "site-settings", "storage"),
+        "Look and feel" to listOf("appearance", "start-page", "accessibility"),
+        "Browsing" to listOf("general", "tabs", "downloads", "gestures", "sound"),
+        "Advanced" to listOf("developer", "updates")
+    )
+    val groups = linkedMapOf(
+        "shields" to R.string.glass_group_privacy,
+        "site-settings" to R.string.glass_group_site,
+        "storage" to R.string.glass_group_data,
+        "appearance" to R.string.prefs_section_appearance,
+        "start-page" to R.string.prefs_section_start_page,
+        "accessibility" to R.string.prefs_section_accessibility,
+        "general" to R.string.glass_group_search,
+        "tabs" to R.string.glass_group_tabs,
+        "downloads" to R.string.prefs_section_downloads,
+        "gestures" to R.string.glass_group_gestures,
+        "sound" to R.string.extra_section_sound,
+        "developer" to R.string.glass_group_developer,
+        "updates" to R.string.glass_group_updates
+    )
     val sections = linkedMapOf(
         "general" to R.string.prefs_section_general,
         "start-page" to R.string.prefs_section_start_page,
@@ -69,6 +117,13 @@ internal object SettingsRegistry {
     )
 
     val entries = listOf(
+        choice("appearance", "layout", R.string.glass_layout, R.string.glass_layout_summary, R.string.glass_layout_keywords, "compactChrome", Preferences::layout, Preferences::withLayout, BrowserLayout.entries, BrowserLayout::name),
+        range("appearance", "glass-intensity", R.string.glass_intensity, R.string.glass_intensity_summary, R.string.glass_intensity, "glassIntensity", 0..100, Preferences::glassIntensity, { p, v -> p.copy(glassIntensity = v) }),
+        toggle("appearance", "reduce-glass", R.string.glass_reduce, R.string.glass_reduce_summary, R.string.glass_reduce, "reduceGlass", Preferences::reduceGlass, { p, v -> p.copy(reduceGlass = v) }),
+        command("appearance", "customize-menu", R.string.glass_custom_menu, R.string.glass_custom_menu_summary, R.string.glass_custom_menu, SettingCommand.Menu),
+        command("about", "glass-catalog", R.string.glass_catalog, R.string.glass_catalog_summary, R.string.glass_catalog, SettingCommand.GlassCatalog),
+        command("about", "default-browser", R.string.glass_default_browser, R.string.glass_default_browser_summary, R.string.glass_default_browser, SettingCommand.DefaultBrowser),
+        choice("shields", "level", R.string.glass_shields_level, R.string.glass_shields_level_summary, R.string.glass_shields_level, "aggressiveShields", Preferences::shieldsLevel, Preferences::withShieldsLevel, ShieldsLevel.entries, ShieldsLevel::name),
         toggle("sound", "media-controls", R.string.rev_media_controls, R.string.rev_media_controls_summary, R.string.rev_media_controls, "mediaNotification", Preferences::mediaNotification, { p, v -> p.copy(mediaNotification = v) }),
         toggle("shields", "cosmetic", R.string.rev_cosmetic, R.string.rev_cosmetic_summary, R.string.rev_cosmetic, "cosmeticFiltering", Preferences::cosmeticFiltering, { p, v -> p.copy(cosmeticFiltering = v) }),
         toggle("about", "record-console", R.string.rev_console, R.string.rev_console_summary, R.string.rev_console, "recordConsole", Preferences::recordConsole, { p, v -> p.copy(recordConsole = v) }),
@@ -243,8 +298,8 @@ internal object SettingsRegistry {
         toggle("start-page", "search-box", R.string.pref_start_page_search_box_title, R.string.pref_start_page_search_box_summary, R.string.pref_start_page_search_box_words, "showSearchBox", Preferences::showSearchBox, { p, v -> p.copy(showSearchBox = v) }),
         toggle("start-page", "shortcuts", R.string.pref_start_page_shortcuts_title, R.string.pref_start_page_shortcuts_summary, R.string.pref_start_page_shortcuts_words, "showShortcuts", Preferences::showShortcuts, { p, v -> p.copy(showShortcuts = v) }),
         choice("appearance", "theme", R.string.pref_appearance_theme_title, R.string.pref_appearance_theme_summary, R.string.pref_appearance_theme_words, "theme", Preferences::theme, { p, v -> p.copy(theme = v) }, BrowserTheme.entries, BrowserTheme::title),
-        toggle("appearance", "address-position", R.string.pref_appearance_address_position_title, R.string.pref_appearance_address_position_summary, R.string.pref_appearance_address_position_words, "bottomAddressBar", Preferences::bottomAddressBar, { p, v -> p.copy(bottomAddressBar = v) }),
-        command("appearance", "toolbar", R.string.pref_appearance_toolbar_title, R.string.pref_appearance_toolbar_summary, R.string.pref_appearance_toolbar_words, SettingCommand.Toolbar),
+        toggle("appearance", "address-position", R.string.pref_appearance_address_position_title, R.string.pref_appearance_address_position_summary, R.string.pref_appearance_address_position_words, "bottomAddressBar", Preferences::bottomAddressBar, { p, v -> p.withLayout(if (v) BrowserLayout.Bottom else BrowserLayout.Classic) }),
+        command("appearance", "toolbar", R.string.glass_toolbar_shortcut, R.string.glass_toolbar_shortcut_summary, R.string.pref_appearance_toolbar_words, SettingCommand.Toolbar),
         command("appearance", "panel-tiles", R.string.pref_appearance_panel_tiles_title, R.string.pref_appearance_panel_tiles_summary, R.string.pref_appearance_panel_tiles_words, SettingCommand.Tiles),
         choice("appearance", "animations", R.string.pref_appearance_animations_title, R.string.pref_appearance_animations_summary, R.string.pref_appearance_animations_words, "motion", Preferences::motion, { p, v -> p.copy(motion = v) }, MotionMode.entries, MotionMode::name),
         toggle("appearance", "haptics", R.string.pref_appearance_haptics_title, R.string.pref_appearance_haptics_summary, R.string.pref_appearance_haptics_words, "haptic", Preferences::haptic, { p, v -> p.copy(haptic = v) }),
@@ -280,18 +335,21 @@ internal object SettingsRegistry {
 
     fun find(path: String): Setting? = entries.firstOrNull { it.path == path }
 
-    fun visible(entry: Setting, updates: Boolean, privateMode: Boolean): Boolean = (updates || entry.section != "updates") &&
+    fun breadcrumb(entry: Setting, resolve: (Int) -> String): String = listOf(resolve(groups.getValue(entry.group)), entry.page).filter(String::isNotEmpty).joinToString(" › ")
+
+    fun visible(entry: Setting, updates: Boolean, privateMode: Boolean, debug: Boolean = false): Boolean = (debug || entry.path != "about/glass-catalog") &&
+        (updates || entry.section != "updates") &&
         (
             !privateMode ||
                 (
                     entry.section !in setOf("updates", "storage", "downloads", "private") &&
-                        entry.path !in setOf("start-page/customize", "site-settings/ask-for-media", "shields/safe-browsing", "about/diagnostics", "about/record-console", "sound/media-controls", "shields/filter-status")
+                        entry.path !in setOf("start-page/customize", "site-settings/ask-for-media", "shields/safe-browsing", "about/diagnostics", "about/record-console", "about/default-browser", "sound/media-controls", "shields/filter-status")
                     )
             )
 
     fun search(query: String, resolve: (Int) -> String): List<Setting> = entries.mapNotNull { setting ->
         val title = resolve(setting.title)
-        val searchable = listOf(title, resolve(setting.summary), resolve(setting.keywords), resolve(sections.getValue(setting.section)))
+        val searchable = listOf(title, resolve(setting.summary), resolve(setting.keywords), resolve(sections.getValue(setting.section)), breadcrumb(setting, resolve))
         val score = relevance(query, title, searchable)
         if (score == 0) null else setting to score
     }.sortedByDescending { it.second }.map { it.first }
