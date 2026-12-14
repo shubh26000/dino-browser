@@ -5,7 +5,7 @@
   <p>
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
     ·
-    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk"><strong>📱 Download Android 0.5.0 public preview</strong></a>
+    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.3/Dino-Browser-Android-0.6.3-preview.apk"><strong>📱 Download Android 0.6.3 preview</strong></a>
   </p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI status"></a>
@@ -56,7 +56,7 @@ Click a screenshot to view it at full size. The start pages use the Forest Falls
 | Edition | Current download | Setup |
 | --- | --- | --- |
 | **Windows** · Electron and Chromium | [2.0.4 release](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.4) | Run the `.exe` installer. In-app updates install when you restart or close Dino. |
-| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.5.0 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk.sha256) | Install the debug APK manually on Android 8.0 or newer with an up-to-date Android System WebView. |
+| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.3 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.3) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.3/Dino-Browser-Android-0.6.3-preview.apk.sha256) | Install on Android 8.0 or newer, or use **Check for updates** in the existing public Android preview. |
 
 **Windows updates.** Dino checks for updates in the background when **Check for updates automatically** is enabled in **Settings → Privacy and security**. You can also check immediately under **Settings → About**. When an update is ready, close Dino or choose **Restart to update**. Dino saves your open tabs and restores them on the first launch after the update.
 
@@ -121,7 +121,7 @@ Temporary site storage is the default on both editions. Protected media and stre
 
 | Build | Highlights |
 | --- | --- |
-| 0.6.3 development build | Full-width bottom dock, action-first Dino Menu, icon shortcuts, and a distinct Dino Preview launcher label. |
+| [0.6.3 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.3) | Full-width bottom dock, action-first Dino Menu, icon shortcuts, and in-app updating from the public Android preview. |
 | 0.6.2 development build | Dino Glass refresh, collapsing browser dock, frosted website overlays, tab card transitions, and searchable grouped Settings. |
 | [0.5.0 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) | Public debug preview with wallpaper selection, tab groups, gesture calibration, Sound profiles, picture-in-picture, filter lists, and diagnostics. |
 | 0.4.0 development build | Isolated private profiles, per-site equalizer, APK updater flow, site overrides, HTML bookmark transfer, and encrypted backups. |
@@ -160,7 +160,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Channel | Tag | Notes |
 | --- | --- | --- |
 | Windows | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
-| Android preview | `android-preview-v<version>` | Debug APK and checksum for manual installation. |
+| Android preview | `android-v0.6.3` | Uses the same certificate and package as the 0.5.0 preview. The older manual-download preview is archived under `android-preview-v0.5.0`. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
 The Windows 2.0.4 installer is unsigned. See the [Windows release workflow](.github/workflows/release-windows.yml) for publisher verification on signed builds.

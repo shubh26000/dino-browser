@@ -11,9 +11,11 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -159,7 +161,7 @@ class BrowserNavigationTest {
     }
 
     @Test
-    fun classicDockAndMenuExposePrimaryActionsOnTheFirstScreen() {
+    fun classicDockAndMenuExposePrimaryActionsAndSettings() {
         compose.waitUntil(15_000) {
             compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
         }
@@ -175,6 +177,7 @@ class BrowserNavigationTest {
             compose.onNodeWithText("New tab").assertIsDisplayed()
             compose.onNodeWithText("History").assertIsDisplayed()
             compose.onNodeWithText("Downloads").assertIsDisplayed()
+            compose.onNode(hasScrollAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Settings"))
             compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
             compose.onNodeWithText("Search settings").assertIsDisplayed()
         } finally {

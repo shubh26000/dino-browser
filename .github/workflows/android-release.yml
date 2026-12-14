@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - 'android-v*'
+      # The public 0.5.0 debug build needs this tag to discover its same-certificate update.
+      - '!android-v0.6.3'
 
 permissions:
   contents: write

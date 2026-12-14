@@ -31,9 +31,9 @@ The compact dock samples the page after scrolling settles. Dino Menu, Shields, a
 
 ## Download the public Android preview
 
-[**Download Dino for Android 0.5.0**](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-preview-v0.5.0/Dino-Browser-Android-0.5.0-debug.apk.sha256)
+[**Download Dino for Android 0.6.3**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.3/Dino-Browser-Android-0.6.3-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.3) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.3/Dino-Browser-Android-0.6.3-preview.apk.sha256)
 
-The Dino Glass build is available from source. The local debug APK appears in the Android launcher as **Dino Preview**.
+Existing public Android preview installs can use **Updates → Check for updates**. The updated app appears in the Android launcher as **Dino Preview**.
 
 This preview is a debug APK for Android 8.0 and newer. It installs as `com.shubh26000.dinobrowser.android.debug` and uses the Android debug signing certificate. Install it manually from the release. A future production APK will use its own package identity and signing key, so back up any preview data you want to move.
 
@@ -103,7 +103,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 ## Releases
 
-Preview tags use `android-preview-v<version>`. They ship the debug APK and its checksum for manual installation. Production updates use the separate signed release feed.
+The public 0.6.3 preview uses `android-v0.6.3` so the installed 0.5.0 updater can discover it. It ships a debug APK with the same package and certificate as the 0.5.0 preview, its checksum, and `latest.json`. The 0.5.0 manual download is archived under `android-preview-v0.5.0`.
 
 The [Android release workflow](../.github/workflows/android-release.yml) uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The Android updater selects signed Android release tags from the shared repository. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
 
