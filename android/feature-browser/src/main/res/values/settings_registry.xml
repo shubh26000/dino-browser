@@ -148,4 +148,6 @@
     <string name="pref_about_version_title">About Dino</string>
     <string name="pref_about_version_summary">See the app version and WebView provider details.</string>
     <string name="pref_about_version_words">version build chromium</string>
+    <string name="prefs_start_privacy">Privacy activity</string>
+    <string name="prefs_start_privacy_summary">Show blocked-request totals on the start page.</string>
 </resources>

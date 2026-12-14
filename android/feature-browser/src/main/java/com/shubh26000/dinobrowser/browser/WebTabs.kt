@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.view.doOnAttach
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
@@ -69,6 +70,8 @@ internal object WebStartup {
     }
 }
 
+internal data class ThumbnailViewport(val width: Int, val height: Int, val scrollX: Int, val scrollY: Int)
+
 internal class WebTab(val id: String = UUID.randomUUID().toString()) {
     var url by mutableStateOf<String?>(null)
     var title by mutableStateOf("Start page")
@@ -81,6 +84,7 @@ internal class WebTab(val id: String = UUID.randomUUID().toString()) {
     var pinned by mutableStateOf(false)
     var group by mutableStateOf<String?>(null)
     var thumbnail by mutableStateOf<Bitmap?>(null)
+    var thumbnailViewport: ThumbnailViewport? = null
     val console = mutableStateListOf<String>()
     var desktop by mutableStateOf(false)
     var textZoom by mutableIntStateOf(100)
@@ -162,12 +166,19 @@ internal class WebTabs(
         if (privateProfile != null) return
         val web = tab.web ?: return
         if (tab.atHome || tab.error != null || tab.progress != 100 || !web.isAttachedToWindow || web.width < 1 || web.height < 1) return
+        val viewport = ThumbnailViewport(web.width, web.height, web.scrollX, web.scrollY)
+        if (tab.thumbnail != null && tab.thumbnailViewport == viewport) return
         val scale = minOf(220f / web.width, 260f / web.height, 1f)
         val bitmap = Bitmap.createBitmap((web.width * scale).toInt().coerceAtLeast(1), (web.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bitmap)
         canvas.scale(scale, scale)
         canvas.translate(-web.scrollX.toFloat(), -web.scrollY.toFloat())
-        if (runCatching { web.draw(canvas) }.isSuccess) tab.thumbnail = bitmap else bitmap.recycle()
+        if (runCatching { web.draw(canvas) }.isSuccess) {
+            tab.thumbnailViewport = viewport
+            tab.thumbnail = bitmap
+        } else {
+            bitmap.recycle()
+        }
     }
 
     fun newTab(url: String? = null): WebTab? {
@@ -514,6 +525,7 @@ internal class WebTabs(
         web.setDownloadListener { url, _, disposition, mime, _ ->
             if (tab.web == web) onDownload(tab, url, disposition, mime)
         }
+        web.doOnAttach { it.requestBrowserFrameRate() }
         return web
     }
 
@@ -587,6 +599,11 @@ internal class WebTabs(
             if (tab.scroll > 0) {
                 view.scrollTo(0, tab.scroll)
                 tab.scroll = 0
+            }
+            if (privateProfile == null && tab == active && tab.error == null) {
+                view.postDelayed({
+                    if (tab == active && tab.web === view && tab.url == url && tab.thumbnail == null) captureThumbnail(tab)
+                }, 250)
             }
         }
 

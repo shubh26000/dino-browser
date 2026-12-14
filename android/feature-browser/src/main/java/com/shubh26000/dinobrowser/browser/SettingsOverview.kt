@@ -23,7 +23,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,7 +36,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.shubh26000.dinobrowser.data.BrowserLayout
 import com.shubh26000.dinobrowser.data.Preferences
-import com.shubh26000.dinobrowser.glass.GlassSlider
 import com.shubh26000.dinobrowser.glass.GlassSurface
 import com.shubh26000.dinobrowser.glass.GlassTokens
 import com.shubh26000.dinobrowser.glass.rememberGlassEngine
@@ -153,9 +151,7 @@ internal fun SettingsQuickControls(preferences: Preferences, change: ((Preferenc
                     }
                 }
                 if ("intensity" in shown) {
-                    var value by remember(preferences.glassIntensity) { mutableStateOf(preferences.glassIntensity.toFloat()) }
-                    Text(stringResource(R.string.glass_intensity) + " ${value.toInt()}%", Modifier.padding(start = 8.dp))
-                    GlassSlider(value, { value = it }, Modifier.fillMaxWidth(), finish = { change { it.copy(glassIntensity = value.toInt()) } })
+                    GlassIntensityControl(preferences, change, Modifier.padding(horizontal = 8.dp), showTitle = true)
                 }
             }
         }

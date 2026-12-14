@@ -1,5 +1,7 @@
 package com.shubh26000.dinobrowser.browser
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +41,7 @@ import com.shubh26000.dinobrowser.data.BrowserData
 import com.shubh26000.dinobrowser.data.MAX_SHORTCUTS
 import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.Shortcut
+import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.data.defaultShortcuts
 import com.shubh26000.dinobrowser.glass.GlassButton
 import com.shubh26000.dinobrowser.glass.GlassEngine
@@ -48,7 +51,9 @@ import com.shubh26000.dinobrowser.glass.GlassVariant
 import com.shubh26000.dinobrowser.glass.rememberGlassEngine
 import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoMetrics
+import com.shubh26000.dinobrowser.ui.DinoMotion
 import com.shubh26000.dinobrowser.ui.Glyph
+import com.shubh26000.dinobrowser.ui.LocalDinoMotion
 import com.shubh26000.dinobrowser.ui.LocalDinoPalette
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -69,6 +74,8 @@ internal fun BrowserStart(
 ) {
     val palette = LocalDinoPalette.current
     val wallpaper = wallpaperImage(data.preferences.wallpaper)
+    val wallpaperBitmap = rememberWallpaperBitmap(wallpaper, 1)
+    val motionMode = LocalDinoMotion.current
     val foreground = if (wallpaper == null) Color(palette.text) else Color.White
     val engine = rememberGlassEngine()
     val variant = if (wallpaper == null) GlassVariant.Regular else GlassVariant.Clear
@@ -91,14 +98,25 @@ internal fun BrowserStart(
         contentAlignment = Alignment.TopCenter
     ) {
         Box(engine?.source(Modifier.matchParentSize()) ?: Modifier.matchParentSize()) {
-            wallpaper?.let { photo ->
-                Image(painterResource(photo), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                Box(
-                    Modifier.matchParentSize().background(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .34f)))
-                    )
-                )
-            } ?: Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(palette.raised), Color(palette.background)))))
+            Crossfade(
+                targetState = wallpaperBitmap,
+                modifier = Modifier.matchParentSize(),
+                animationSpec = tween(DinoMotion.duration(motionMode, 295, 105), easing = DinoMotion.standard),
+                label = "start wallpaper"
+            ) { photo ->
+                Box(Modifier.fillMaxSize()) {
+                    if (photo == null) {
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(palette.raised), Color(palette.background)))))
+                    } else {
+                        Image(photo, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                        Box(
+                            Modifier.matchParentSize().background(
+                                Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .34f)))
+                            )
+                        )
+                    }
+                }
+            }
         }
         Column(
             Modifier.fillMaxWidth().widthIn(max = 560.dp)
@@ -190,7 +208,10 @@ internal fun BrowserStart(
             Box(Modifier.weight(1f)) {
                 wallpaperCredit(data.preferences.wallpaper)?.let { credit ->
                     Text(
-                        "Photo by $credit",
+                        when (data.preferences.wallpaper) {
+                            StartWallpaper.Aurora, StartWallpaper.Canyon -> credit
+                            else -> "Photo by $credit"
+                        },
                         Modifier.background(Color.Black.copy(alpha = .36f), GlassTokens.capsule).padding(horizontal = 8.dp, vertical = 4.dp),
                         color = Color.White,
                         style = MaterialTheme.typography.labelSmall,

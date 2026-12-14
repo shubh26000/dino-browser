@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -234,6 +235,39 @@ class BrowserNavigationTest {
     }
 
     @Test
+    fun sheetDismissalAnimatesAndRespectsMotionOff() {
+        assumeTrue(android.animation.ValueAnimator.areAnimatorsEnabled())
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        val library = compose.activity.library
+        val original = (library.state.value as LibraryState.Ready).data.preferences
+        try {
+            runBlocking { library.changePreferences { it.withLayout(BrowserLayout.Classic).copy(motion = MotionMode.System) } }
+            compose.onNodeWithContentDescription("Browser menu").performClick()
+            compose.onNodeWithText("Dino Menu").assertIsDisplayed()
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithContentDescription("Done").performClick()
+            compose.mainClock.advanceTimeBy(42)
+            compose.onNodeWithText("Dino Menu").assertExists()
+            compose.mainClock.advanceTimeBy(220)
+            compose.onNodeWithText("Dino Menu").assertDoesNotExist()
+            compose.mainClock.autoAdvance = true
+
+            runBlocking { library.changePreferences { it.copy(motion = MotionMode.Off) } }
+            compose.onNodeWithContentDescription("Browser menu").performClick()
+            compose.onNodeWithText("Dino Menu").assertIsDisplayed()
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithContentDescription("Done").performClick()
+            compose.mainClock.advanceTimeBy(42)
+            compose.onNodeWithText("Dino Menu").assertDoesNotExist()
+        } finally {
+            compose.mainClock.autoAdvance = true
+            runBlocking { library.changePreferences { it.withLayout(original.layout).copy(motion = original.motion) } }
+        }
+    }
+
+    @Test
     fun tabMorphsFinishWithoutReplacingTheWebViewAndRespectMotionOff() {
         MockWebServer().use { server ->
             val title = "Dino Tab Motion Fixture"
@@ -282,10 +316,10 @@ class BrowserNavigationTest {
                     runBlocking { library.changePreferences { it.copy(motion = MotionMode.System) } }
                     compose.waitUntil(8_000) { (library.state.value as LibraryState.Ready).data.preferences.motion == MotionMode.System }
                     compose.onNode(tabButton).performClick()
-                    compose.onNodeWithText("+ New tab").assertIsDisplayed()
+                    compose.onNodeWithContentDescription("New tab").assertIsDisplayed()
                     compose.mainClock.autoAdvance = false
                     try {
-                        compose.onNodeWithText("+ New tab").performClick()
+                        compose.onNodeWithContentDescription("New tab").performClick()
                         compose.mainClock.advanceTimeBy(64)
                         compose.onNodeWithTag("tab-morph").assertExists()
                         compose.mainClock.advanceTimeBy(460)
@@ -327,6 +361,11 @@ class BrowserNavigationTest {
                 }
             ).performClick()
             compose.onNodeWithText("Search tabs").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Search tabs").performTextReplacement("no such Dino test tab")
+            compose.onNodeWithText("No matching tabs").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Clear tab search").performClick()
+            compose.onNodeWithText("No matching tabs").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Tab actions").performClick()
             compose.onNodeWithText("Close all").assertIsDisplayed()
         } finally {
             runBlocking { library.changePreferences { it.withLayout(original) } }
@@ -345,14 +384,17 @@ class BrowserNavigationTest {
             compose.onNodeWithContentDescription("Browser menu").performClick()
             compose.onNodeWithText("New tab").performClick()
             compose.onNodeWithText("Customize").performClick()
-            compose.onNodeWithText("Alpine Lake").assertIsDisplayed().performClick()
+            compose.onNode(hasScrollAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Aurora Lake"))
+            compose.onNodeWithText("Aurora Lake").assertIsDisplayed().performClick()
             compose.waitUntil(8_000) {
-                (library.state.value as LibraryState.Ready).data.preferences.wallpaper == StartWallpaper.AlpineLake
+                (library.state.value as LibraryState.Ready).data.preferences.wallpaper == StartWallpaper.Aurora
             }
+            compose.onNodeWithText("Start page").performClick()
+            compose.onNodeWithText("Show privacy activity").assertIsDisplayed()
             compose.onNodeWithText("Done").performClick()
             compose.onNodeWithContentDescription("Browser menu").performClick()
             compose.onNodeWithText("Group this tab").performClick()
-            compose.onNode(hasSetTextAction()).performTextReplacement("Dino QA Research")
+            compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Dino QA Research")
             compose.onNodeWithText("Save group").performClick()
             compose.onNodeWithText("Dino QA Research").assertIsDisplayed()
             compose.waitUntil(8_000) {
@@ -360,6 +402,35 @@ class BrowserNavigationTest {
             }
         } finally {
             runBlocking { library.changePreferences { it.copy(wallpaper = original.wallpaper, restoreTabs = original.restoreTabs) } }
+        }
+    }
+
+    @Test
+    fun glassAdjustmentSavesFromSettingsAndRestoresOnReopen() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        val library = compose.activity.library
+        val original = (library.state.value as LibraryState.Ready).data.preferences.glassIntensity
+        val target = if (original == 82) 26 else 82
+        try {
+            open("dino://settings/appearance/glass-intensity")
+            compose.onNode(hasScrollAction()).performScrollToNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "glass-intensity-slider")
+            )
+            compose.onNodeWithTag("glass-intensity-slider").performSemanticsAction(SemanticsActions.SetProgress) { set ->
+                check(set(target.toFloat()))
+            }
+            compose.waitUntil(8_000) {
+                (library.state.value as LibraryState.Ready).data.preferences.glassIntensity == target
+            }
+            compose.onNodeWithText("Glass preview · $target%").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Return to browser").performClick()
+            open("dino://settings/appearance/glass-intensity")
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("Glass preview · $target%"))
+            compose.onNodeWithText("Glass preview · $target%").assertIsDisplayed()
+        } finally {
+            runBlocking { library.changePreferences { it.copy(glassIntensity = original) } }
         }
     }
 

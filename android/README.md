@@ -2,7 +2,14 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
-## Dino Glass 0.6.4 preview
+## Dino Glass 0.6.6 source preview
+
+- Tabs animate into their page previews. The dock shrinks while scrolling and releases more page space after the scroll settles.
+- Menus animate on open and close, resizable sheets follow your drag, and Settings pages and wallpapers transition in place. **Settings → Appearance → Animations** offers System, Reduced and Off.
+- **Customize** now separates the wallpaper gallery from start-page controls. The gallery includes Aurora Lake and Sandstone Light. **Glass intensity** shows a live preview and saves the selected value.
+- Dino requests high refresh rates on compatible Android displays. The 0.6.6 build passed 22 unit tests and 14 emulator tests. Some frames still exceeded the 60 Hz emulator's frame budget, and frame timing on physical phones remains unverified.
+
+## Dino Glass 0.6.4 public preview
 
 - **Browser controls.** Classic uses a slim bottom dock with Home, Bookmarks, Search, Tabs, and Menu. Tap Bookmarks on a website to save it, or long-press to open the library. Choose Classic, Bottom, or Compact under **Settings → Appearance**.
 - **Dino Menu.** The floating glass panel groups common actions and keeps Back, Forward, Share, and Reload in its footer. The search button, **Quick controls**, and **More actions** open the rest.

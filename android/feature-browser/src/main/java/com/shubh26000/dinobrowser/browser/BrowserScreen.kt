@@ -44,8 +44,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -85,6 +88,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -110,7 +114,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -143,8 +146,11 @@ import com.shubh26000.dinobrowser.glass.rememberGlassQuality
 import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
+import com.shubh26000.dinobrowser.ui.DinoMotion
 import com.shubh26000.dinobrowser.ui.Glyph
+import com.shubh26000.dinobrowser.ui.LocalDinoMotion
 import com.shubh26000.dinobrowser.ui.LocalDinoPalette
+import com.shubh26000.dinobrowser.ui.revealDinoContent
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -201,8 +207,9 @@ private fun RunningBrowser(
     val activity = context as? Activity
     val preferences = data.preferences
     val glassQuality = rememberGlassQuality(activity, preferences.glassIntensity, preferences.reduceGlass, privateMode, preferences.motion == MotionMode.System)
+    PreferBrowserRefreshRate(activity)
 
-    CompositionLocalProvider(LocalGlassQuality provides glassQuality) {
+    CompositionLocalProvider(LocalGlassQuality provides glassQuality, LocalDinoMotion provides DinoMotion.effective(preferences.motion)) {
         BrowserWindow(data, library, externalUrl, consumeExternal, quit, openPrivate, privateProfile, advanced) { change ->
             temporaryPrefs = change(temporaryPrefs)
         }
@@ -234,7 +241,7 @@ private fun BrowserWindow(
     val focus = remember { FocusRequester() }
     var page by rememberSaveable { mutableStateOf(BrowserPage.Browser) }
     var editing by remember { mutableStateOf(false) }
-    var address by remember { mutableStateOf(TextFieldValue("")) }
+    val address = rememberTextFieldState()
     var overlay by rememberSaveable { mutableStateOf<BrowserOverlay?>(null) }
     var groupFromMenu by rememberSaveable { mutableStateOf<String?>(null) }
     var detent by rememberSaveable { mutableStateOf(Detent.Half) }
@@ -247,7 +254,6 @@ private fun BrowserWindow(
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
     var tabsAnchor by remember { mutableStateOf<Rect?>(null) }
     var newTabAnchor by remember { mutableStateOf<Rect?>(null) }
-    var trayPlusAnchor by remember { mutableStateOf<Rect?>(null) }
     var browserBounds by remember { mutableStateOf<Rect?>(null) }
     var boardBounds by remember { mutableStateOf<Rect?>(null) }
     var cardBounds by remember { mutableStateOf<Rect?>(null) }
@@ -396,7 +402,10 @@ private fun BrowserWindow(
     fun edit() {
         page = BrowserPage.Browser
         val url = pageUrl.orEmpty()
-        address = TextFieldValue(url, TextRange(0, url.length))
+        address.edit {
+            replace(0, length, url)
+            selection = TextRange(0, url.length)
+        }
         editing = true
     }
     fun submit(input: String) {
@@ -427,12 +436,12 @@ private fun BrowserWindow(
             page = BrowserPage.Browser
         }
     }
-    fun newTab() = newTabFrom(if (page == BrowserPage.Tabs) trayPlusAnchor else newTabAnchor)
+    fun newTab() = newTabFrom(newTabAnchor.takeUnless { page == BrowserPage.Tabs })
     fun viewTabs() {
         if (page == BrowserPage.Tabs) return
         doneEditing()
         val origin = browserBounds?.takeUnless { tab.atHome || tab.error != null || privateMode } ?: tabsAnchor
-        if (glassQuality.motion) tabs.captureThumbnail(tab)
+        if (!privateMode) tabs.captureThumbnail(tab)
         cardBounds = null
         boardBounds = null
         morph = if (glassQuality.motion) origin?.let { TabMorph(it, tab.thumbnail, opensBoard = true) } else null
@@ -565,13 +574,14 @@ private fun BrowserWindow(
     val uiConfiguration = LocalConfiguration.current
     val inlineToolbar = uiConfiguration.screenWidthDp >= 600 || uiConfiguration.screenWidthDp > uiConfiguration.screenHeightDp
     val shouldCollapse = preferences.hideToolbars && tab.chromeHidden && !tab.atHome && !editing && overlay == null
-    var collapsed by remember(tab.id) { mutableStateOf(false) }
+    val collapsed = shouldCollapse
+    var roomyViewport by remember(tab.id) { mutableStateOf(false) }
     LaunchedEffect(tab.id, shouldCollapse) {
         if (shouldCollapse) {
-            delay(150)
-            while (android.os.SystemClock.uptimeMillis() - tab.lastToolbarScroll < 150) delay(75)
+            delay(175)
+            while (android.os.SystemClock.uptimeMillis() - tab.lastToolbarScroll < 155) delay(80)
         }
-        collapsed = shouldCollapse
+        roomyViewport = shouldCollapse
     }
     val compactLayout = !inlineToolbar && preferences.layout == BrowserLayout.Compact
     val wallpaperDock = tab.atHome && !privateMode && !inlineToolbar && preferences.layout == BrowserLayout.Classic
@@ -587,7 +597,7 @@ private fun BrowserWindow(
         pageUrl != null &&
         tab.progress == 100 &&
         tab.error == null
-    val dockBackdrop = rememberWebGlass(tab, canSampleWeb && overlayPageDock && collapsed && shouldCollapse, false, dockPixels, dockInset, rtl)
+    val dockBackdrop = rememberWebGlass(tab, canSampleWeb && overlayPageDock && roomyViewport && shouldCollapse, false, dockPixels, dockInset, rtl)
     val modalBackdrop = rememberWebGlass(
         tab,
         canSampleWeb && (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Shields || overlay == BrowserOverlay.Sound),
@@ -597,57 +607,63 @@ private fun BrowserWindow(
         rtl
     )
     val menuWallpaper = wallpaperImage(preferences.wallpaper).takeIf {
-        overlay == BrowserOverlay.Panel && tab.atHome && !privateMode && glassQuality.tier != GlassTier.Solid
+        (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Start) && tab.atHome && !privateMode && glassQuality.tier != GlassTier.Solid
     }
     val wallpaperBackdrop = rememberWallpaperGlass(menuWallpaper)
     val fullDockClearance = browserDockHeight + browserDockGap * 2
-    val showChrome = if (glassQuality.motion) fadeIn(tween(150)) else EnterTransition.None
-    val hideChrome = if (glassQuality.motion) fadeOut(tween(150)) else ExitTransition.None
+    val motionMode = LocalDinoMotion.current
+    val fadeDuration = DinoMotion.duration(motionMode, 135)
+    val showChrome = if (fadeDuration > 0) fadeIn(tween(fadeDuration, easing = DinoMotion.enter)) else EnterTransition.None
+    val hideChrome = if (fadeDuration > 0) fadeOut(tween(fadeDuration, easing = DinoMotion.exit)) else ExitTransition.None
     val themeTarget = tab.siteColor?.takeIf { data.preferences.matchSiteColors && pageUrl != null }
     val chrome by animateColorAsState(
         themeTarget?.let { lerp(Color(palette.surface), Color(it), .15f) } ?: Color(palette.surface),
-        tween(if (glassQuality.motion) DinoMetrics.CHROME_MILLIS else 0),
+        tween(DinoMotion.duration(motionMode, DinoMetrics.CHROME_MILLIS), easing = DinoMotion.standard),
         label = "site chrome"
     )
-    val suggestions = if (data.preferences.suggestions && editing && address.text.isNotBlank()) {
-        val query = address.text.trim()
-        (
-            tabs.tabs.mapNotNull { other ->
-                other.url?.takeIf { !other.atHome && (other.title.contains(query, true) || it.contains(query, true)) }
-                    ?.let { Triple(other.title, it, other) }
-            }.take(3) + (data.bookmarks.map { it.title to it.url } + data.history.take(60).map { it.title to it.url })
-                .filter { (title, url) -> title.contains(query, true) || url.contains(query, true) }
-                .map { (title, url) -> Triple(title, url, null) }
-            ).distinctBy { it.second }.take(5)
-    } else {
-        emptyList()
-    }
 
     fun expandControls() {
         tab.chromeHidden = false
         tab.toolbarScrollDelta = 0
-        collapsed = false
     }
     val toolbar: @Composable (Boolean) -> Unit = { compact ->
         Column {
             AddressBar(
-                pageUrl, tab.title, tab.progress, editing, address, { address = it }, focus, ::edit,
-                { submit(address.text) }, ::doneEditing, tabs::reload, preferences.fullAddress,
+                pageUrl, tab.title, tab.progress, editing, address, focus, ::edit,
+                { submit(address.text.toString()) }, ::doneEditing, tabs::reload, preferences.fullAddress,
                 googleSearch = preferences.engine == SearchEngine.Google,
                 switchPosition = {
                     updatePreferences { it.withLayout(if (it.layout == BrowserLayout.Classic) BrowserLayout.Bottom else BrowserLayout.Classic) }
                 },
                 shields = if (pageUrl != null) ({ overlay = BrowserOverlay.Shields }) else null,
-                condensed = collapsed || compact,
-                collapsed = collapsed,
+                condensed = compact || (collapsed && preferences.layout != BrowserLayout.Classic),
+                collapsed = collapsed && preferences.layout != BrowserLayout.Classic,
                 count = if (compact && !editing) tabs.tabs.size else null,
                 viewTabs = ::viewTabs,
                 expand = ::expandControls
             )
             if (editing) {
+                val suggestionHistory = remember(data.bookmarks, data.history) {
+                    data.bookmarks.map { it.title to it.url } + data.history.take(60).map { it.title to it.url }
+                }
+                val query = address.text.toString().trim()
+                val suggestions = remember(editing, query, data.preferences.suggestions, suggestionHistory, tabs.tabs.size) {
+                    if (!editing || !data.preferences.suggestions || query.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val openTabs = tabs.tabs.asSequence().mapNotNull { other ->
+                            other.url?.takeIf { !other.atHome && (other.title.contains(query, true) || it.contains(query, true)) }
+                                ?.let { Triple(other.title, it, other) }
+                        }.take(3)
+                        val saved = suggestionHistory.asSequence()
+                            .filter { (title, url) -> title.contains(query, true) || url.contains(query, true) }
+                            .map { (title, url) -> Triple(title, url, null) }
+                        (openTabs + saved).distinctBy { it.second }.take(5).toList()
+                    }
+                }
                 Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                     if (address.text.isNotBlank()) {
-                        TextButton(onClick = { submit(address.text) }) {
+                        TextButton(onClick = { submit(address.text.toString()) }) {
                             Text("Go or search with " + data.preferences.engine.label)
                         }
                     }
@@ -835,7 +851,6 @@ private fun BrowserWindow(
             } else {
                 Unit
             }
-            SettingCommand.Session -> Unit
         }
     }
 
@@ -1091,17 +1106,12 @@ private fun BrowserWindow(
                 }
             },
             topBar = {
-                if (page == BrowserPage.Settings) {
+                if (page == BrowserPage.Settings || page == BrowserPage.Tabs) {
                     Unit
                 } else if (page != BrowserPage.Browser) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DinoIconButton(Glyph.Back, "Return to browser") { dismissBack() }
                         Text(page.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        if (page == BrowserPage.Tabs) {
-                            Box(Modifier.onGloballyPositioned { trayPlusAnchor = it.boundsInWindow() }) {
-                                DinoIconButton(Glyph.Add, "New tab", onClick = ::newTab)
-                            }
-                        }
                     }
                 } else if (inlineToolbar) {
                     Column {
@@ -1160,11 +1170,17 @@ private fun BrowserWindow(
             }
         ) { insets ->
             val body = Modifier.fillMaxSize().padding(insets)
+            val internalPage = if (page == BrowserPage.Browser) {
+                body
+            } else {
+                body.revealDinoContent(page, distance = if (page == BrowserPage.Tabs) 0.dp else 12.dp, initialAlpha = .76f)
+            }
             when (page) {
                 BrowserPage.Browser -> Box(body) {
+                    // The dock animates immediately. Resize the WebView only after a downward fling settles.
                     val clearance = when {
                         !overlayPageDock -> 0.dp
-                        collapsed -> browserDockGap
+                        roomyViewport && shouldCollapse -> browserDockGap
                         else -> fullDockClearance
                     }
                     Column(Modifier.fillMaxSize().padding(bottom = clearance).onGloballyPositioned { browserBounds = it.boundsInWindow() }) {
@@ -1194,7 +1210,10 @@ private fun BrowserWindow(
                                     data,
                                     ::edit,
                                     ::open,
-                                    { overlay = BrowserOverlay.Start },
+                                    {
+                                        doneEditing()
+                                        overlay = BrowserOverlay.Start
+                                    },
                                     blocked,
                                     library?.let { repo ->
                                         { change -> launchAction { repo.changeShortcuts(change) } }
@@ -1230,7 +1249,12 @@ private fun BrowserWindow(
                 }
                 BrowserPage.Tabs -> TabBoard(
                     tabs, ::returnFromTabs, ::closeTab,
-                    body.onGloballyPositioned { boardBounds = it.boundsInWindow() }, preferences.tabList, privateMode,
+                    internalPage.onGloballyPositioned { boardBounds = it.boundsInWindow() },
+                    list = preferences.tabList,
+                    changeView = { updatePreferences { it.copy(tabList = !it.tabList) } },
+                    wallpaper = preferences.wallpaper,
+                    confirmCloseMany = preferences.confirmCloseMany,
+                    privateMode = privateMode,
                     switchMode = if (privateMode && activity != null) {
                         (
                             {
@@ -1266,7 +1290,7 @@ private fun BrowserWindow(
                     { targetSetting = it },
                     ::updatePreferences,
                     ::settingCommand,
-                    body,
+                    internalPage,
                     showUpdates = advanced.updateScreen != null,
                     privateMode = privateMode,
                     defaultBrowser = alreadyDefault,
@@ -1276,7 +1300,7 @@ private fun BrowserWindow(
                     close = { page = BrowserPage.Browser }
                 )
                 else -> if (privateMode && page == BrowserPage.History) {
-                    Box(body, contentAlignment = Alignment.Center) {
+                    Box(internalPage, contentAlignment = Alignment.Center) {
                         Column(
                             Modifier.padding(DinoMetrics.gutter),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1301,14 +1325,14 @@ private fun BrowserWindow(
                                 }
                             }
                         },
-                        body
+                        internalPage
                     )
                 }
             }
         }
         val transition = morph
         val destination = when (page) {
-            BrowserPage.Tabs -> if (transition?.opensBoard == true) cardBounds ?: boardBounds else null
+            BrowserPage.Tabs -> if (transition?.opensBoard == true) cardBounds?.takeIf { it.width > 1f && it.height > 1f } else null
             BrowserPage.Browser -> if (transition?.opensBoard == false) browserBounds else null
             else -> null
         }
@@ -1333,7 +1357,8 @@ private fun BrowserWindow(
                 ::updatePreferences,
                 { edit -> launchAction { library.changeShortcuts(edit) } },
                 { launchAction { library.restoreShortcuts() } },
-                ::closePanel
+                ::closePanel,
+                backdrop = wallpaperBackdrop
             )
         }
         BrowserOverlay.GestureSetup -> GestureSetup(preferences, { distance ->
@@ -1577,8 +1602,7 @@ private fun AddressBar(
     title: String,
     progress: Int,
     editing: Boolean,
-    address: TextFieldValue,
-    change: (TextFieldValue) -> Unit,
+    address: TextFieldState,
     focus: FocusRequester,
     edit: () -> Unit,
     go: () -> Unit,
@@ -1600,17 +1624,31 @@ private fun AddressBar(
         horizontalArrangement = Arrangement.spacedBy(if (condensed) 0.dp else 3.dp)
     ) {
         if (editing) {
-            OutlinedTextField(
-                address,
-                change,
-                singleLine = true,
-                modifier = Modifier.weight(1f).focusRequester(focus),
-                placeholder = { Text("Search or enter address") },
-                keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Go,
-                    keyboardType = KeyboardType.Uri
-                ),
-                keyboardActions = KeyboardActions(onGo = { go() })
+            val colors = MaterialTheme.colorScheme
+            BasicTextField(
+                state = address,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = Modifier.weight(1f).focusRequester(focus)
+                    .revealDinoContent("address", distance = 0.dp, initialAlpha = .7f)
+                    .semantics { contentDescription = "Search or enter address" },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
+                onKeyboardAction = { go() },
+                decorator = { field ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .background(colors.onSurface.copy(alpha = .08f), GlassTokens.capsule).padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DinoGlyph(Glyph.Search, colors.primary)
+                        Box(Modifier.weight(1f)) {
+                            if (address.text.isEmpty()) Text("Search or enter address", color = colors.onSurfaceVariant, maxLines = 1)
+                            field()
+                        }
+                    }
+                }
             )
             DinoIconButton(Glyph.Forward, "Go", onClick = go)
             DinoIconButton(Glyph.Close, "Close address editing", onClick = close)

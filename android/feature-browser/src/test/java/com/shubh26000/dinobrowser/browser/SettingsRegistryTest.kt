@@ -28,7 +28,7 @@ class SettingsRegistryTest {
                     control.options.forEach { assertEquals(defaults, entry.reset(it.apply(defaults))) }
                 }
                 is SettingControl.Range -> assertEquals(defaults, entry.reset(control.set(defaults, control.bounds.first)))
-                is SettingControl.Command -> assertEquals(defaults, entry.reset(defaults))
+                is SettingControl.Command, SettingControl.Information -> assertEquals(defaults, entry.reset(defaults))
             }
         }
     }

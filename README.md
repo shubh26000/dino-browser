@@ -121,6 +121,7 @@ Temporary site storage is the default on both editions. Protected media and stre
 
 | Build | Highlights |
 | --- | --- |
+| 0.6.6 source preview | Tab preview transitions, drag-responsive sheets, smoother dock, Settings and wallpaper motion, and Reduced Motion and Off controls. Includes the wallpaper gallery, glass intensity fixes, and high-refresh support from local preview 0.6.5. |
 | [0.6.4 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.4) | Wallpaper-first start page, slim dock with Search, frosted popover menu, and simpler Settings and tab cards. |
 | [0.6.3 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.3) | Full-width bottom dock, action-first Dino Menu, icon shortcuts, and in-app updating from the public Android preview. |
 | 0.6.2 development build | Dino Glass refresh, collapsing browser dock, frosted website overlays, tab card transitions, and searchable grouped Settings. |

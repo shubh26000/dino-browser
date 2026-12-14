@@ -1,26 +1,24 @@
 package com.shubh26000.dinobrowser.glass
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -232,7 +230,11 @@ fun GlassButton(
     val quality = LocalGlassQuality.current
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    val flex by animateFloatAsState(if (pressed && quality.motion) 1.035f else 1f, spring(.6f, 550f), label = "glass press")
+    val flex by animateFloatAsState(
+        if (pressed && quality.motion) .96f else 1f,
+        if (quality.motion) spring(.83f, if (pressed) 980f else 690f) else snap(),
+        label = "glass press"
+    )
     Box(
         modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).graphicsLayer {
             scaleX = flex
@@ -262,33 +264,12 @@ fun GlassSlider(
     steps: Int = 0,
     finish: (() -> Unit)? = null
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val dragged by interaction.collectIsDraggedAsState()
-    val motion = LocalGlassQuality.current.motion
-    val flex by animateFloatAsState(
-        if (motion && (pressed || dragged)) 1.16f else 1f,
-        spring(.7f, 600f),
-        label = "slider lens"
-    )
-    val colors = MaterialTheme.colorScheme
-    val state = remember(range, steps) { SliderState(value, steps, range) }
-    state.value = value
     Slider(
-        state = state,
+        value = value,
+        valueRange = range,
+        steps = steps,
         onValueChange = change,
         modifier = modifier.heightIn(min = 48.dp),
-        onValueChangeFinished = finish,
-        interactionSource = interaction,
-        thumb = {
-            Box(
-                Modifier.size(20.dp).graphicsLayer {
-                    scaleX = flex
-                    scaleY = flex
-                }.shadow(3.dp, GlassTokens.capsule)
-                    .background(colors.primary, GlassTokens.capsule)
-                    .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .75f), colors.onPrimary.copy(alpha = .3f))), GlassTokens.capsule)
-            )
-        }
+        onValueChangeFinished = finish
     )
 }

@@ -72,6 +72,7 @@ import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import com.shubh26000.dinobrowser.ui.Glyph
+import com.shubh26000.dinobrowser.ui.revealDinoContent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -96,12 +97,14 @@ internal fun SettingsScreen(
     val wide = configuration.screenWidthDp >= 600 &&
         (configuration.fontScale < 1.5f || configuration.screenWidthDp >= 920)
     val lookup: (Int) -> String = { context.getString(it) }
-    val linked = target?.let(SettingsRegistry::find)
     val debug = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+    val linked = target?.let(SettingsRegistry::find)?.takeIf { SettingsRegistry.visible(it, showUpdates, privateMode, debug) }
     var section by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var requestedSearch by remember { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
     var recent by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var modified by rememberSaveable { mutableStateOf(false) }
@@ -125,7 +128,11 @@ internal fun SettingsScreen(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(target) {
-        if (linked == null) return@LaunchedEffect
+        if (target == null) return@LaunchedEffect
+        if (linked == null) {
+            onTarget(null)
+            return@LaunchedEffect
+        }
         section = linked.group
         searching = false
         query = ""
@@ -136,6 +143,7 @@ internal fun SettingsScreen(
     LaunchedEffect(requestedSearch, searching) {
         if (requestedSearch && searching) {
             searchFocus.requestFocus()
+            keyboard?.show()
             requestedSearch = false
         }
     }
@@ -149,6 +157,8 @@ internal fun SettingsScreen(
         }
     }
     fun backToOverview() {
+        keyboard?.hide()
+        focusManager.clearFocus()
         query = ""
         if (!searching) {
             section = null
@@ -160,6 +170,9 @@ internal fun SettingsScreen(
     BackHandler(enabled = !sectionList, onBack = ::backToOverview)
 
     fun select(next: String) {
+        keyboard?.hide()
+        focusManager.clearFocus()
+        scope.launch { detailState.scrollToItem(0) }
         section = next
         highlight = null
         searching = false
@@ -242,7 +255,14 @@ internal fun SettingsScreen(
                 }
                 VerticalDivider()
             }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = state) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxHeight().revealDinoContent(
+                    Triple(section, searching, modified),
+                    distance = 8.dp,
+                    initialAlpha = .7f
+                ),
+                state = state
+            ) {
                 if (sectionList) {
                     SettingsRegistry.clusters.forEach { (cluster, ids) ->
                         val available = ids.filter { it in sections }
@@ -318,17 +338,30 @@ internal fun SettingsScreen(
                             keepSearch()
                             when (val c = entry.control) {
                                 is SettingControl.Toggle -> if (enabled) change { c.set(it, !c.get(it)) } else Unit
-                                is SettingControl.Choice -> choice = entry
-                                is SettingControl.Command -> command(c.value)
-                                is SettingControl.Range -> Unit
+                                is SettingControl.Choice -> {
+                                    keyboard?.hide()
+                                    choice = entry
+                                }
+                                is SettingControl.Command -> {
+                                    keyboard?.hide()
+                                    focusManager.clearFocus()
+                                    command(c.value)
+                                }
+                                is SettingControl.Range, SettingControl.Information -> Unit
                             }
                         }
                         val color = if (entry.path == highlight) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
                         ListItem(
-                            modifier = Modifier.background(color).combinedClickable(
-                                enabled = enabled,
-                                onClick = activate,
-                                onLongClick = if (entry.storageKey != null) ({ reset = { change(entry::reset) } }) else null
+                            modifier = Modifier.background(color).then(
+                                if (entry.control == SettingControl.Information) {
+                                    Modifier
+                                } else {
+                                    Modifier.combinedClickable(
+                                        enabled = enabled,
+                                        onClick = activate,
+                                        onLongClick = if (entry.storageKey != null) ({ reset = { change(entry::reset) } }) else null
+                                    )
+                                }
                             ),
                             supportingContent = {
                                 if (searching) Text(SettingsRegistry.breadcrumb(entry, lookup), style = MaterialTheme.typography.labelSmall)
@@ -352,8 +385,16 @@ internal fun SettingsScreen(
                                         enabled = enabled
                                     )
                                     is SettingControl.Choice -> Text(c.options.first { it.selected(preferences) }.label)
-                                    is SettingControl.Command -> if (c.value != SettingCommand.Session) Text("›")
-                                    is SettingControl.Range -> Text(c.get(preferences).toString() + if (entry.path == "gestures/distance") " dp" else "%")
+                                    SettingControl.Information -> Unit
+                                    is SettingControl.Command -> Text("›")
+                                    is SettingControl.Range -> if (entry.id != "glass-intensity") {
+                                        val unit = when (entry.storageKey) {
+                                            "gestureDistance" -> " dp"
+                                            "soundPreamp" -> " dB"
+                                            else -> "%"
+                                        }
+                                        Text(c.get(preferences).toString() + unit)
+                                    }
                                 }
                             }
                         ) {
@@ -376,7 +417,9 @@ internal fun SettingsScreen(
                             ) { Text(stringResource(R.string.panel_unlock)) }
                         }
                         val range = entry.control as? SettingControl.Range
-                        if (range != null) {
+                        if (range != null && entry.id == "glass-intensity") {
+                            GlassIntensityControl(preferences, change, Modifier.padding(horizontal = DinoMetrics.gutter))
+                        } else if (range != null && enabled) {
                             var value by remember(entry.path, range.get(preferences)) { mutableFloatStateOf(range.get(preferences).toFloat()) }
                             GlassSlider(
                                 value,

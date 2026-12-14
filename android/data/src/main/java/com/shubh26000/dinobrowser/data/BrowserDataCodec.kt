@@ -80,7 +80,7 @@ internal object BrowserDataCodec {
                 put("defaultZoom", data.preferences.defaultZoom)
                 put("motion", data.preferences.motion.name)
                 put("toolbar", JSONArray(data.preferences.toolbar.map { it.name }))
-                put("toolbarLayoutRevision", 3)
+                put("toolbarLayoutRevision", 4)
                 put("startPageLayoutRevision", 2)
                 put("tiles", JSONArray(data.preferences.tiles.map { it.name }))
                 put("compactChrome", data.preferences.compactChrome)
@@ -224,7 +224,7 @@ internal object BrowserDataCodec {
                 swipeTabs = prefs.flag("swipeTabs", true),
                 keyboardShortcuts = prefs.flag("keyboardShortcuts", true),
                 tintSystemBars = prefs.flag("tintSystemBars", true),
-                hideToolbars = !(stockToolbar && dockRevision < 3) && prefs.flag("hideToolbars", false),
+                hideToolbars = (dockRevision < 4 && (stockToolbar || storedToolbar == ToolbarSlot.default)) || prefs.flag("hideToolbars", true),
                 securePrivate = prefs.flag("securePrivate", true),
                 closePrivateOnLeave = prefs.flag("closePrivateOnLeave", false),
                 privateNotification = prefs.flag("privateNotification", true),

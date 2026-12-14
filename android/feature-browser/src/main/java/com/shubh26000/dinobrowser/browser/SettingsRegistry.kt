@@ -10,9 +10,10 @@ import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.ShieldsLevel
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 
-internal enum class SettingCommand { Toolbar, Tiles, Menu, GlassCatalog, DefaultBrowser, Downloads, History, Reset, About, Session, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
+internal enum class SettingCommand { Toolbar, Tiles, Menu, GlassCatalog, DefaultBrowser, Downloads, History, Reset, About, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
 
 internal sealed interface SettingControl {
+    data object Information : SettingControl
     data class Toggle(val get: (Preferences) -> Boolean, val set: (Preferences, Boolean) -> Preferences) : SettingControl
     data class Choice(val options: List<Option>) : SettingControl {
         data class Option(val label: String, val selected: (Preferences) -> Boolean, val apply: (Preferences) -> Preferences)
@@ -64,12 +65,14 @@ internal data class Setting(
     val accessibilityLabel: Int get() = title
     val flavors = setOf("github", "play")
     fun modified(p: Preferences): Boolean = when (val c = control) {
+        SettingControl.Information -> false
         is SettingControl.Toggle -> c.get(p) != c.get(Preferences())
         is SettingControl.Choice -> c.options.any { it.selected(p) != it.selected(Preferences()) }
         is SettingControl.Range -> c.get(p) != c.get(Preferences())
         is SettingControl.Command -> c.modified(p)
     }
     fun reset(p: Preferences): Preferences = when (val c = control) {
+        SettingControl.Information -> p
         is SettingControl.Toggle -> c.set(p, c.get(Preferences()))
         is SettingControl.Choice -> c.options.first { it.selected(Preferences()) }.apply(p)
         is SettingControl.Range -> c.set(p, c.get(Preferences()))
@@ -297,6 +300,7 @@ internal object SettingsRegistry {
         toggle("start-page", "seconds", R.string.pref_start_page_seconds_title, R.string.pref_start_page_seconds_summary, R.string.pref_start_page_seconds_words, "showSeconds", Preferences::showSeconds, { p, v -> p.copy(showSeconds = v) }, Preferences::showClock),
         toggle("start-page", "search-box", R.string.pref_start_page_search_box_title, R.string.pref_start_page_search_box_summary, R.string.pref_start_page_search_box_words, "showSearchBox", Preferences::showSearchBox, { p, v -> p.copy(showSearchBox = v) }),
         toggle("start-page", "shortcuts", R.string.pref_start_page_shortcuts_title, R.string.pref_start_page_shortcuts_summary, R.string.pref_start_page_shortcuts_words, "showShortcuts", Preferences::showShortcuts, { p, v -> p.copy(showShortcuts = v) }),
+        toggle("start-page", "privacy-activity", R.string.prefs_start_privacy, R.string.prefs_start_privacy_summary, R.string.prefs_start_privacy, "startWidgets", Preferences::startWidgets, { p, v -> p.copy(startWidgets = v) }),
         choice("appearance", "theme", R.string.pref_appearance_theme_title, R.string.pref_appearance_theme_summary, R.string.pref_appearance_theme_words, "theme", Preferences::theme, { p, v -> p.copy(theme = v) }, BrowserTheme.entries, BrowserTheme::title),
         toggle("appearance", "address-position", R.string.pref_appearance_address_position_title, R.string.pref_appearance_address_position_summary, R.string.pref_appearance_address_position_words, "bottomAddressBar", Preferences::bottomAddressBar, { p, v -> p.withLayout(if (v) BrowserLayout.Bottom else BrowserLayout.Classic) }),
         command("appearance", "toolbar", R.string.glass_toolbar_shortcut, R.string.glass_toolbar_shortcut_summary, R.string.pref_appearance_toolbar_words, SettingCommand.Toolbar),
@@ -310,7 +314,7 @@ internal object SettingsRegistry {
         toggle("tabs", "open-next", R.string.pref_tabs_open_next_title, R.string.pref_tabs_open_next_summary, R.string.pref_tabs_open_next_words, "openNextToCurrent", Preferences::openNextToCurrent, { p, v -> p.copy(openNextToCurrent = v) }),
         toggle("tabs", "confirm-close", R.string.pref_tabs_confirm_close_title, R.string.pref_tabs_confirm_close_summary, R.string.pref_tabs_confirm_close_words, "confirmCloseMany", Preferences::confirmCloseMany, { p, v -> p.copy(confirmCloseMany = v) }),
         toggle("tabs", "block-popups", R.string.pref_tabs_block_popups_title, R.string.pref_tabs_block_popups_summary, R.string.pref_tabs_block_popups_words, "blockPopups", Preferences::blockPopups, { p, v -> p.copy(blockPopups = v) }),
-        command("tabs", "session-cap", R.string.pref_tabs_session_cap_title, R.string.pref_tabs_session_cap_summary, R.string.pref_tabs_session_cap_words, SettingCommand.Session),
+        Setting("tabs", "session-cap", R.string.pref_tabs_session_cap_title, R.string.pref_tabs_session_cap_summary, R.string.pref_tabs_session_cap_words, null, SettingControl.Information),
         toggle("shields", "enabled", R.string.pref_shields_enabled_title, R.string.pref_shields_enabled_summary, R.string.pref_shields_enabled_words, "shieldsEnabled", Preferences::shieldsEnabled, { p, v -> p.copy(shieldsEnabled = v) }),
         toggle("shields", "ads-and-trackers", R.string.pref_shields_ads_and_trackers_title, R.string.pref_shields_ads_and_trackers_summary, R.string.pref_shields_ads_and_trackers_words, "blockTrackers", Preferences::blockTrackers, { p, v -> p.copy(blockTrackers = v) }, Preferences::shieldsEnabled),
         toggle("shields", "tracking-parameters", R.string.pref_shields_tracking_parameters_title, R.string.pref_shields_tracking_parameters_summary, R.string.pref_shields_tracking_parameters_words, "stripTracking", Preferences::stripTracking, { p, v -> p.copy(stripTracking = v) }, Preferences::shieldsEnabled),
@@ -343,7 +347,7 @@ internal object SettingsRegistry {
             !privateMode ||
                 (
                     entry.section !in setOf("updates", "storage", "downloads", "private") &&
-                        entry.path !in setOf("start-page/customize", "site-settings/ask-for-media", "shields/safe-browsing", "about/diagnostics", "about/record-console", "about/default-browser", "sound/media-controls", "shields/filter-status")
+                        entry.path !in setOf("start-page/customize", "site-settings/permissions", "sound/profiles", "sound/clear-curves", "site-settings/ask-for-media", "shields/safe-browsing", "about/diagnostics", "about/record-console", "about/default-browser", "sound/media-controls", "shields/filter-status")
                     )
             )
 

@@ -1,6 +1,6 @@
 # Wallpaper credits
 
-The bundled photos are 1,280-pixel Wikimedia Commons renditions. Dino crops and dims them for display.
+The five credited photos are 1,280-pixel Wikimedia Commons renditions. Dino crops and dims them for display.
 
 | Wallpaper | Photo | License |
 | --- | --- | --- |
@@ -11,3 +11,8 @@ The bundled photos are 1,280-pixel Wikimedia Commons renditions. Dino crops and 
 | Milky Way | [Stars and Milky Way above a Joshua tree](https://commons.wikimedia.org/wiki/File:Stars_and_Milky_Way_above_a_Joshua_tree_(53433928626).jpg) by Anna Cirimele / U.S. National Park Service | U.S. public domain |
 
 The [Google G](https://www.google.com/images/branding/googleg/1x/googleg_standard_color_128dp.png) identifies Google Search when selected as the default provider.
+
+Aurora Lake and Sandstone Light are original, AI-generated Dino wallpapers made with the built-in ImageGen tool. The wallpapers used these prompts.
+
+- **Aurora Lake** — An original portrait mobile wallpaper photograph, northern lights in subdued teal over a still black Icelandic lake and silhouetted snowy mountains. Quiet, deep navy shadows, realistic atmospheric photography, cinematic clean composition, bright green aurora near center, low-detail edges suitable behind interface labels, no text, no logo, no border.
+- **Sandstone Light** — An original portrait mobile wallpaper photograph of smooth terracotta sandstone in a Southwest slot canyon, warm reflected afternoon light on flowing rock shapes and deep burgundy shaded edges. Refined realistic fine-art landscape photography, minimalist composition, no people, no text, no logo, no border.

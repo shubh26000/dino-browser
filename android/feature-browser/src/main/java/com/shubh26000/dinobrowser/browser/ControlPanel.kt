@@ -1,6 +1,7 @@
 package com.shubh26000.dinobrowser.browser
 
 import android.app.DownloadManager
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -59,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -105,14 +107,15 @@ import com.shubh26000.dinobrowser.data.PanelTile
 import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 import com.shubh26000.dinobrowser.glass.GlassButton
-import com.shubh26000.dinobrowser.glass.GlassSlider
 import com.shubh26000.dinobrowser.glass.GlassSurface
 import com.shubh26000.dinobrowser.glass.GlassTokens
 import com.shubh26000.dinobrowser.glass.LocalGlassQuality
 import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
+import com.shubh26000.dinobrowser.ui.DinoMotion
 import com.shubh26000.dinobrowser.ui.Glyph
+import com.shubh26000.dinobrowser.ui.LocalDinoMotion
 import kotlin.math.abs
 
 internal enum class Detent(val fraction: Float, val label: Int) {
@@ -255,7 +258,9 @@ internal fun ControlToolbar(
                 label = "browser dock highlight"
             )
             Box(
-                Modifier.align(Alignment.CenterStart).offset(x = offset).width(slotWidth.coerceAtMost(42.dp)).height(36.dp)
+                Modifier.align(Alignment.CenterStart).graphicsLayer {
+                    translationX = offset.toPx() * if (direction == LayoutDirection.Ltr) 1f else -1f
+                }.width(slotWidth.coerceAtMost(42.dp)).height(36.dp)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = .12f), GlassTokens.capsule)
             )
         }
@@ -307,7 +312,11 @@ internal fun ControlToolbar(
 private fun PressControl(action: ControlAction, label: String, p: Preferences, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed && LocalGlassQuality.current.motion) 1.035f else 1f, spring(.6f, 550f), label = "press")
+    val scale by animateFloatAsState(
+        if (pressed && LocalDinoMotion.current == MotionMode.System) .91f else 1f,
+        if (LocalDinoMotion.current == MotionMode.System) spring(.82f, if (pressed) 1050f else 660f) else snap(),
+        label = "press"
+    )
     val haptic = LocalHapticFeedback.current
     Box(
         modifier.size(48.dp).graphicsLayer {
@@ -350,23 +359,46 @@ internal fun OverlaySurface(
     val config = LocalConfiguration.current
     val side = config.screenWidthDp > config.screenHeightDp && config.smallestScreenWidthDp < 600
     val wide = config.screenWidthDp >= 600 && !side
-    val motion = preferences.motion.takeIf { android.animation.ValueAnimator.areAnimatorsEnabled() } ?: MotionMode.Off
+    val motion = DinoMotion.effective(preferences.motion)
     val closeLabel = stringResource(R.string.panel_close)
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val currentDismiss by rememberUpdatedState(dismiss)
+    var closing by remember { mutableStateOf(false) }
+    var sheetSize by rememberSaveable(detent) { mutableStateOf(detent) }
+    fun resize(size: Detent) {
+        sheetSize = size
+        onDetent(size)
+    }
+    val phase = remember { Animatable(if (motion == MotionMode.Off) 1f else 0f) }
+    fun close() {
+        if (motion == MotionMode.Off) currentDismiss() else closing = true
+    }
+    LaunchedEffect(closing, motion) {
+        if (closing) {
+            phase.animateTo(0f, tween(DinoMotion.duration(motion, 145, 75), easing = DinoMotion.exit))
+            currentDismiss()
+        } else {
+            phase.animateTo(1f, tween(DinoMotion.duration(motion, 240), easing = DinoMotion.enter))
+        }
+    }
+    Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val parent = LocalView.current.parent as? DialogWindowProvider
-        SideEffect { parent?.window?.setDimAmount(0f) }
-        var ready by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { ready = true }
-        val entrance by animateFloatAsState(
-            if (ready || motion == MotionMode.Off) 1f else 0f,
-            if (motion == MotionMode.System) spring(.82f, 420f) else tween(if (motion == MotionMode.Off) 0 else 100),
-            label = "panel entrance"
+        SideEffect {
+            parent?.window?.setDimAmount(0f)
+            parent?.window?.setWindowAnimations(0)
+        }
+        var dragging by remember { mutableStateOf(false) }
+        var pull by remember { mutableFloatStateOf(0f) }
+        val dragOffset by animateFloatAsState(
+            pull,
+            if (dragging || motion != MotionMode.System) snap() else spring(.88f, 610f),
+            label = "sheet drag"
         )
         Box(Modifier.fillMaxSize()) {
             Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = (if (docked) .22f else .4f) * entrance.coerceIn(0f, 1f))).clickable(onClick = dismiss).semantics {
-                    contentDescription = closeLabel
-                }
+                Modifier.fillMaxSize().graphicsLayer { alpha = phase.value }
+                    .background(Color.Black.copy(alpha = if (docked) .22f else .4f)).clickable(enabled = !closing, onClick = ::close).semantics {
+                        contentDescription = closeLabel
+                    }
             )
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 val density = LocalDensity.current
@@ -377,10 +409,14 @@ internal fun OverlaySurface(
                 } else if (side) {
                     maxHeight
                 } else {
-                    val fraction = if (dockedPhone && detent == Detent.Half) .78f else detent.fraction
+                    val fraction = if (dockedPhone && sheetSize == Detent.Half) .78f else sheetSize.fraction
                     (maxHeight * fraction).coerceAtMost((maxHeight - aboveDock).coerceAtLeast(0.dp))
                 }
-                val height by animateDpAsState(wanted, if (motion == MotionMode.System) spring(stiffness = 370f) else tween(0), label = "panel height")
+                val height by animateDpAsState(
+                    wanted,
+                    if (motion == MotionMode.System && !dockedPhone) spring(dampingRatio = .95f, stiffness = 510f) else snap(),
+                    label = "panel height"
+                )
                 val placement = if (wide && anchored) {
                     Alignment.TopEnd
                 } else if (side) {
@@ -412,20 +448,25 @@ internal fun OverlaySurface(
                         else -> Modifier
                     }
                 )
-                val detentName = stringResource(R.string.panel_detent, stringResource(detent.label))
+                val detentName = stringResource(R.string.panel_detent, stringResource(sheetSize.label))
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }
                 val anchorFraction = with(density) { anchor?.center?.x?.div(maxWidth.toPx().coerceAtLeast(1f))?.coerceIn(.05f, .95f) }
                 GlassSurface(
                     layout.then(width).padding(horizontal = if (wide || side || dockedPhone) 0.dp else GlassTokens.margin)
                         .padding(bottom = if (wide || side) 0.dp else aboveDock).height(height).graphicsLayer {
-                            val progress = entrance.coerceIn(0f, 1f)
+                            val progress = phase.value
                             alpha = progress
                             if (motion == MotionMode.System) {
                                 transformOrigin = TransformOrigin(if (dockedPhone) (if (rtl) .12f else .88f) else anchorFraction ?: .5f, if (wide) 0f else 1f)
-                                scaleX = .85f + .15f * progress
-                                scaleY = .78f + .22f * progress
-                                if (!wide && !side) translationY = 34.dp.toPx() * (1f - progress)
+                                val distance = 26.dp.toPx() * (1f - progress)
+                                scaleX = .98f + .02f * progress
+                                scaleY = .98f + .02f * progress
+                                if (side) {
+                                    translationX = if (rtl) -distance else distance
+                                } else {
+                                    translationY = (if (wide && anchored) -distance * .5f else distance) + dragOffset
+                                }
                             }
                         }.semantics { paneTitle = title },
                     backdrop = backdrop,
@@ -436,29 +477,47 @@ internal fun OverlaySurface(
                         else -> GlassTokens.sheet
                     }
                 ) {
-                    Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.fillMaxSize().pointerInput(closing) {
+                            if (closing) {
+                                awaitPointerEventScope {
+                                    while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                    ) {
                         if (!wide && !side && !docked) {
-                            val activeDetent by rememberUpdatedState(detent)
-                            val select by rememberUpdatedState(onDetent)
-                            val close by rememberUpdatedState(dismiss)
+                            val activeDetent by rememberUpdatedState(sheetSize)
+                            val select by rememberUpdatedState(::resize)
+                            val requestClose by rememberUpdatedState(::close)
                             Box(
                                 Modifier.fillMaxWidth().height(if (dockedPhone) 20.dp else 28.dp).pointerInput(Unit) {
                                     var delta = 0f
                                     val threshold = 25.dp.toPx()
                                     detectVerticalDragGestures(
-                                        onDragStart = { delta = 0f },
+                                        onDragStart = {
+                                            delta = 0f
+                                            dragging = true
+                                        },
+                                        onDragCancel = {
+                                            pull = 0f
+                                            dragging = false
+                                        },
                                         onDragEnd = {
+                                            pull = 0f
+                                            dragging = false
                                             if (delta < -threshold) select(Detent.entries[(activeDetent.ordinal + 1).coerceAtMost(2)])
                                             if (delta > threshold) {
-                                                if (activeDetent == Detent.Peek) close() else select(Detent.entries[activeDetent.ordinal - 1])
+                                                if (activeDetent == Detent.Peek) requestClose() else select(Detent.entries[activeDetent.ordinal - 1])
                                             }
                                         },
                                         onVerticalDrag = { change, dy ->
                                             change.consume()
                                             delta += dy
+                                            pull = (delta * .42f).coerceIn(-44.dp.toPx(), 80.dp.toPx())
                                         }
                                     )
-                                }.clickable { onDetent(Detent.entries[(detent.ordinal + 1) % 3]) }.semantics {
+                                }.clickable { resize(Detent.entries[(sheetSize.ordinal + 1) % 3]) }.semantics {
                                     contentDescription = detentName
                                     liveRegion = LiveRegionMode.Polite
                                 },
@@ -475,9 +534,9 @@ internal fun OverlaySurface(
                             )
                             headerAction?.invoke()
                             if (docked) {
-                                DinoIconButton(Glyph.Close, stringResource(R.string.panel_done), onClick = dismiss)
+                                DinoIconButton(Glyph.Close, stringResource(R.string.panel_done), enabled = !closing, onClick = ::close)
                             } else {
-                                TextButton(onClick = dismiss) { Text(stringResource(R.string.panel_done)) }
+                                TextButton(onClick = ::close, enabled = !closing) { Text(stringResource(R.string.panel_done)) }
                             }
                         }
                         content()
@@ -660,11 +719,7 @@ internal fun BrowserControlPanel(
                         TextButton(onClick = { change { it.copy(reduceGlass = !it.reduceGlass) } }) {
                             Text(stringResource(R.string.glass_reduce) + " · " + stringResource(if (p.reduceGlass) R.string.panel_on else R.string.panel_off))
                         }
-                        var intensity by remember(p.glassIntensity) { mutableStateOf(p.glassIntensity.toFloat()) }
-                        Text(stringResource(R.string.glass_intensity), Modifier.padding(horizontal = DinoMetrics.gutter))
-                        GlassSlider(intensity, { intensity = it }, Modifier.padding(horizontal = DinoMetrics.gutter), finish = {
-                            change { it.copy(glassIntensity = intensity.toInt()) }
-                        })
+                        GlassIntensityControl(p, change, Modifier.padding(horizontal = DinoMetrics.gutter), showTitle = true)
                         if (tiles.size > 2) MenuTiles(tiles, p, density.fontScale)
                     }
                     if (url != null) {

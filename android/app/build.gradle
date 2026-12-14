@@ -11,8 +11,8 @@ android {
     defaultConfig {
         applicationId = 'com.shubh26000.dinobrowser.android'
         targetSdk = 37
-        versionCode = providers.gradleProperty('dinoVersionCode').map { it.toInteger() }.getOrElse(10)
-        versionName = providers.gradleProperty('dinoVersionName').getOrElse('0.6.4')
+        versionCode = providers.gradleProperty('dinoVersionCode').map { it.toInteger() }.getOrElse(12)
+        versionName = providers.gradleProperty('dinoVersionName').getOrElse('0.6.6')
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildFeatures {

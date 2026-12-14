@@ -38,6 +38,14 @@ class BrowserDataCodecTest {
     @get:Rule val folder = TemporaryFolder()
 
     @Test
+    fun scrollCollapseReturnsForTheStockPreviewDockAndKeepsNewExplicitChoices() {
+        val stock = """{"schema":3,"preferences":{"toolbarLayoutRevision":3,"toolbar":["Home","Bookmark","Search","Tabs","Menu"],"hideToolbars":false}}""".toByteArray()
+        val optedOut = """{"schema":3,"preferences":{"toolbarLayoutRevision":4,"toolbar":["Home","Bookmark","Search","Tabs","Menu"],"hideToolbars":false}}""".toByteArray()
+        assertTrue(BrowserDataCodec.decode(stock).preferences.hideToolbars)
+        assertFalse(BrowserDataCodec.decode(optedOut).preferences.hideToolbars)
+    }
+
+    @Test
     fun glassSettingsRoundTripAndExistingBottomBarMigrates() {
         val prefs = Preferences(
             glassIntensity = 83,

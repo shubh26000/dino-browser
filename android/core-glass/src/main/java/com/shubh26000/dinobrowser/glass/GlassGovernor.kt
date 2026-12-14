@@ -26,26 +26,18 @@ fun rememberGlassQuality(activity: Activity?, intensity: Int, reduced: Boolean, 
         else -> GlassTier.Cached
     }
     var ceiling by remember(activity) { mutableStateOf(hardware) }
-    var reason by remember(activity) { mutableStateOf<String?>(null) }
+    var batterySaving by remember(activity) { mutableStateOf(false) }
+    var highContrast by remember(activity) { mutableStateOf(false) }
+    var warmDevice by remember(activity) { mutableStateOf(false) }
     DisposableEffect(activity, reduced) {
         if (activity == null) return@DisposableEffect onDispose {}
         val power = activity.getSystemService(PowerManager::class.java)
-        fun lower(to: GlassTier, why: String) {
-            if (to > ceiling) {
-                ceiling = to
-                reason = why
-            }
-        }
         fun readSystem() {
-            if (power.isPowerSaveMode) lower(GlassTier.Solid, "Battery Saver is on")
-            if (Settings.Secure.getInt(activity.contentResolver, "high_text_contrast_enabled", 0) != 0) {
-                lower(GlassTier.Solid, "High contrast text is on")
-            }
+            batterySaving = power.isPowerSaveMode
+            highContrast = Settings.Secure.getInt(activity.contentResolver, "high_text_contrast_enabled", 0) != 0
         }
         fun thermal(status: Int) {
-            if (Build.VERSION.SDK_INT >= 29 && status >= PowerManager.THERMAL_STATUS_MODERATE) {
-                lower(GlassTier.Solid, "the device is warm")
-            }
+            warmDevice = Build.VERSION.SDK_INT >= 29 && status >= PowerManager.THERMAL_STATUS_MODERATE
         }
         readSystem()
         val battery = object : BroadcastReceiver() {
@@ -62,6 +54,8 @@ fun rememberGlassQuality(activity: Activity?, intensity: Int, reduced: Boolean, 
         }
         var windowStart = 0L
         var janks = 0
+        var frames = 0
+        var cleanWindows = 0
         val active = AtomicBoolean(true)
         val metrics = if (reduced) {
             null
@@ -69,12 +63,21 @@ fun rememberGlassQuality(activity: Activity?, intensity: Int, reduced: Boolean, 
             JankStats.createAndTrack(activity.window) { frame ->
                 val time = frame.frameStartNanos
                 if (time - windowStart >= 2_000_000_000L) {
+                    cleanWindows = if (frames >= 30 && janks <= 1) cleanWindows + 1 else 0
+                    if (cleanWindows >= 5) {
+                        cleanWindows = 0
+                        activity.runOnUiThread {
+                            if (active.get() && ceiling > hardware) ceiling = GlassTier.entries[ceiling.ordinal - 1]
+                        }
+                    }
                     windowStart = time
+                    frames = 0
                     janks = 0
                 }
+                frames++
                 if (frame.isJank && ++janks == 8) {
                     activity.runOnUiThread {
-                        if (active.get()) GlassTier.entries.getOrNull(ceiling.ordinal + 1)?.let { lower(it, "frame timing dropped") }
+                        if (active.get() && ceiling < GlassTier.Solid) ceiling = GlassTier.entries[ceiling.ordinal + 1]
                     }
                 }
             }
@@ -86,11 +89,17 @@ fun rememberGlassQuality(activity: Activity?, intensity: Int, reduced: Boolean, 
             removeThermal()
         }
     }
+    val systemReason = when {
+        batterySaving -> "Battery Saver is on"
+        highContrast -> "High contrast text is on"
+        warmDevice -> "the device is warm"
+        else -> null
+    }
     return GlassQuality(
-        tier = if (reduced) GlassTier.Solid else ceiling,
+        tier = if (reduced || systemReason != null) GlassTier.Solid else ceiling,
         intensity = intensity.coerceIn(0, 100),
         privateMode = privateMode,
         motion = motion && android.animation.ValueAnimator.areAnimatorsEnabled(),
-        reason = reason.takeUnless { reduced }
+        reason = (systemReason ?: "frame timing dropped".takeIf { ceiling > hardware }).takeUnless { reduced }
     )
 }
