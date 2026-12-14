@@ -10,11 +10,15 @@ import android.webkit.WebView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +28,7 @@ import androidx.webkit.WebViewCompat
 import com.shubh26000.dinobrowser.browser.PrivateProfiles
 import com.shubh26000.dinobrowser.data.LibraryState
 import com.shubh26000.dinobrowser.data.SitePreferences
+import com.shubh26000.dinobrowser.data.ToolbarSlot
 import com.shubh26000.dinobrowser.data.withSite
 import java.net.InetAddress
 import java.nio.ByteBuffer
@@ -114,7 +119,13 @@ class PrivateAndAudioTest {
             try {
                 runBlocking {
                     library.changePreferences {
-                        it.copy(rememberEqualizer = true, soundPreamp = 0, soundLimiter = true)
+                        it.copy(
+                            rememberEqualizer = true,
+                            soundPreamp = 0,
+                            soundLimiter = true,
+                            soundCompareToggle = true,
+                            toolbar = listOf(ToolbarSlot.Home, ToolbarSlot.Sound, ToolbarSlot.Tabs, ToolbarSlot.Menu)
+                        )
                             .withSite("127.0.0.1") { SitePreferences(equalizer = true, bands = List(10) { index -> if (index == 5) 10 else 0 }) }
                     }
                 }
@@ -126,12 +137,19 @@ class PrivateAndAudioTest {
                     measured.optString("mode") == "active" && measured.optDouble("input", 0.0) > 0.002
                 }
                 assertTrue("10 dB boost should increase the 1 kHz signal: " + measured, measured.getDouble("output") > measured.getDouble("input") * 1.6)
-                evaluate(web, "window.__dinoAudio.configure({enabled:true, gain:0,limiter:true,compare:true,bands:[0,0,0,0,0,10,0,0,0,0]}); true")
-                waitFor {
-                    val current = JSONObject(evaluate(web, "window.__dinoAudio.status()"))
-                    val input = current.optDouble("input", 0.0)
-                    val output = current.optDouble("output", 0.0)
-                    current.optString("mode") == "compare" && input > 0.002 && output / input in 0.8..1.25
+                browser.onNodeWithContentDescription("Sound").performClick()
+                browser.onNodeWithText("Compare audio").performSemanticsAction(SemanticsActions.OnClick)
+                waitFor(failure = { "Comparison did not restore the dry signal. Last audio reading: $measured" }) {
+                    measured = JSONObject(evaluate(web, "window.__dinoAudio.status()"))
+                    val input = measured.optDouble("input", 0.0)
+                    val output = measured.optDouble("output", 0.0)
+                    measured.optString("mode") == "compare" && input > 0.002 && output / input in 0.8..1.25
+                }
+                browser.onNode(hasText("Original audio") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+                waitFor(failure = { "Turning off comparison did not restore the equalizer. Last audio reading: $measured" }) {
+                    measured = JSONObject(evaluate(web, "window.__dinoAudio.status()"))
+                    val input = measured.optDouble("input", 0.0)
+                    measured.optString("mode") == "active" && input > 0.002 && measured.optDouble("output", 0.0) > input * 1.6
                 }
             } finally {
                 runBlocking { library.changePreferences { original } }
@@ -199,13 +217,13 @@ class PrivateAndAudioTest {
         }
     }
 
-    private fun waitFor(timeout: Long = 8_000, condition: () -> Boolean) {
+    private fun waitFor(timeout: Long = 8_000, failure: () -> String = { "The expected browser state did not arrive." }, condition: () -> Boolean) {
         val limit = SystemClock.uptimeMillis() + timeout
         do {
             if (condition()) return
             SystemClock.sleep(125)
         } while (SystemClock.uptimeMillis() < limit)
-        error("The expected browser state did not arrive.")
+        error(failure())
     }
 
     private fun server(): MockWebServer = MockWebServer().apply {

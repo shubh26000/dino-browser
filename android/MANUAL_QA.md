@@ -6,7 +6,7 @@ Record the device, Android version, WebView version, build flavor, and pass or f
 
 On the Android 16.1 emulator with WebView 158, the browser suite checked navigation and bookmarks, menu-to-Settings deep links, Compact layout, wallpaper and group persistence, Forget, private profile isolation, and measured audio output. Captured-pixel contrast and Android Keystore reopening passed in separate instrumented suites. See [benchmark results](docs/PERF.md).
 
-The 0.6.2 debug build passed 11 instrumented tests. The scroll fixture exercised the sampled dock, frozen menu backdrop, stable page viewport, and Reduce glass fallback. The tab fixture checked both transition directions, confirmed that the same WebView reattached, and verified that Motion Off skipped the transform.
+The 0.6.2 debug build passed 11 instrumented tests. The scroll fixture exercised the sampled dock, frozen menu backdrop, stable page viewport, and Reduce glass fallback. The tab fixture checked both transition directions, confirmed that the same WebView reattached, and verified that Motion Off skipped the transform. The audio fixture uses the Sound dialog to switch to the dry signal and restore the measured equalizer gain.
 
 - Open **Settings → Appearance → Browser layout** and switch through Classic, Bottom, and Compact. Open the tab tray from the Compact chip and confirm that long-pressing the address capsule flips its position.
 - Scroll a long web page with fixed headers, open Dino Menu, and confirm that the page viewport stays stable while the menu appears. Expand collapsed controls and scroll to the last line in every layout.

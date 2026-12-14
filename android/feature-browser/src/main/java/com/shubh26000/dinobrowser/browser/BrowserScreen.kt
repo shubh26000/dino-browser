@@ -676,7 +676,8 @@ private fun BrowserWindow(
         transientSound[host]?.let { site.copy(equalizer = it.equalizer, bands = it.bands) } ?: site.copy(equalizer = false)
     }
     val selectedOutput = preferences.soundOutput.takeUnless { it == SoundOutput.Auto } ?: detectedOutput
-    var compare by remember(tab.id, host) { mutableStateOf(false) }
+    val comparison = remember(tab.id, host) { mutableStateOf(false) }
+    val compare by comparison
     var previewBands by remember(tab.id, host) { mutableStateOf<List<Int>?>(null) }
     val selectedBands = previewBands ?: siteSound.bands
     val effectiveBands = if (preferences.soundUseRoute) {
@@ -688,12 +689,19 @@ private fun BrowserWindow(
     val sound = siteSound.copy(bands = effectiveBands)
     val soundAvailable = tabs.canMute || EqualizerEngine.supported
     val readyForSound = tab.progress == 100 && tab.error == null
+    fun changeComparison(enabled: Boolean) {
+        if (compare == enabled) return
+        comparison.value = enabled
+        // The Sound dialog can receive input before the host gets another frame.
+        if (pageUrl != null && tab.error == null) {
+            tab.web?.let { EqualizerEngine.configure(it, sound, preferences, enabled) }
+        }
+    }
     LaunchedEffect(
         tab.web,
         pageUrl,
         readyForSound,
         sound,
-        compare,
         preferences.soundEnabled,
         preferences.soundLimiter,
         preferences.soundPreamp
@@ -706,7 +714,7 @@ private fun BrowserWindow(
     }
     LaunchedEffect(overlay) {
         if (overlay != BrowserOverlay.Sound) {
-            compare = false
+            changeComparison(false)
             previewBands = null
         }
     }
@@ -1338,8 +1346,26 @@ private fun BrowserWindow(
             }
             SoundPanel(
                 preferences, siteSound, tabs.canMute, status, ::changeSound, { previewBands = it },
-                compare, { compare = it }, if (!privateMode) ({ overlay = BrowserOverlay.Presets }) else null,
-                { settings("sound/enabled") }, ::closePanel, backdrop = modalBackdrop
+                comparison, ::changeComparison,
+                if (!privateMode) {
+                    (
+                        {
+                            changeComparison(false)
+                            overlay = BrowserOverlay.Presets
+                        }
+                        )
+                } else {
+                    null
+                },
+                {
+                    changeComparison(false)
+                    settings("sound/enabled")
+                },
+                {
+                    changeComparison(false)
+                    closePanel()
+                },
+                backdrop = modalBackdrop
             )
         }
         BrowserOverlay.Updates -> advanced.updateScreen?.let { content ->

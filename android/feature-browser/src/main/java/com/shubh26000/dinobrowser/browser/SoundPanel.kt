@@ -18,6 +18,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +53,7 @@ internal fun SoundPanel(
     status: SoundStatus,
     update: ((SitePreferences) -> SitePreferences) -> Unit,
     preview: (List<Int>?) -> Unit,
-    compare: Boolean,
+    compare: State<Boolean>,
     onCompare: (Boolean) -> Unit,
     managePresets: (() -> Unit)?,
     settings: () -> Unit,
@@ -120,8 +121,8 @@ internal fun SoundPanel(
                         }
                     }
                     if (p.soundCompareToggle) {
-                        TextButton(onClick = { onCompare(!compare) }) {
-                            Text(stringResource(if (compare) R.string.eq_compare_active else R.string.eq_compare))
+                        TextButton(onClick = { onCompare(!compare.value) }) {
+                            Text(stringResource(if (compare.value) R.string.eq_compare_active else R.string.eq_compare))
                         }
                     } else {
                         val label = stringResource(R.string.eq_hold)
