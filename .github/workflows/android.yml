@@ -63,7 +63,7 @@ jobs:
           working-directory: ./android
           script: |
             adb shell dumpsys webviewupdate
-            ./gradlew :data:connectedDebugAndroidTest :core-glass:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
+            ./gradlew --continue :data:connectedDebugAndroidTest :core-glass:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
             ./gradlew -PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
       - name: Upload Android emulator reports
         if: always()

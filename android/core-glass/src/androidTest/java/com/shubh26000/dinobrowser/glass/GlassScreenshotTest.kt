@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -64,7 +65,15 @@ class GlassScreenshotTest {
                     theme.value = scheme
                     quality.value = GlassQuality(tier, intensity = 0, privateMode = privateMode, motion = false)
                 }
-                val pixels = compose.onNodeWithTag("sample").captureToImage().toPixelMap()
+                val surface = compose.onNodeWithTag("sample")
+                val capture = try {
+                    surface.captureToImage()
+                } catch (_: ComposeTimeoutException) {
+                    // Compose's forced redraw can time out on a loaded emulator.
+                    compose.waitForIdle()
+                    surface.captureToImage()
+                }
+                val pixels = capture.toPixelMap()
                 val fg = foreground.get().toArgb().toLong() and 0xffffffffL
                 for (fraction in listOf(.11f, .24f, .37f, .5f, .63f, .76f, .89f)) {
                     val pixel = pixels[(pixels.width * fraction).toInt(), pixels.height / 2].toArgb().toLong() and 0xffffffffL
