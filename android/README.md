@@ -2,11 +2,11 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
-## Dino Glass development build
+## Dino Glass 0.6.4 preview
 
-- **Browser controls.** Classic uses a bottom dock with Home, Bookmarks, New tab, Tabs, and Menu. Choose Classic, Bottom, or Compact under **Settings → Appearance**. Long-press the address capsule to move it.
-- **Dino Menu.** New tab, history, downloads, bookmarks, tabs, and Settings appear as an action list. Back, Forward, Share, and Reload stay within reach at the bottom. Expand **Quick controls** to see the customizable tiles.
-- **Tabs and start page.** Pages animate to and from their tab cards, and new tabs expand from the add button. Search, group, bookmark, or close multiple tabs and switch to the isolated Private profile from the tray. Add a pinned shortcut directly on the start page.
+- **Browser controls.** Classic uses a slim bottom dock with Home, Bookmarks, Search, Tabs, and Menu. Tap Bookmarks on a website to save it, or long-press to open the library. Choose Classic, Bottom, or Compact under **Settings → Appearance**.
+- **Dino Menu.** The floating glass panel groups common actions and keeps Back, Forward, Share, and Reload in its footer. The search button, **Quick controls**, and **More actions** open the rest.
+- **Tabs and start page.** Pages animate to and from their tab cards. Each card has a menu for pinning, grouping, and selecting. The start page defaults to Desert Dusk, with optional shortcuts and widgets under **Customize** and Settings.
 - **Shields.** Choose Standard, Aggressive, or Off, block scripts on a specific site, or use **Forget this site** on supported WebView versions to clear site storage, cache, cookies and history.
 - **Settings.** Browse four clusters, use the search field, or customize the quick settings. Set **Glass intensity** or **Reduce glass** in Appearance or Dino Menu.
 
@@ -20,7 +20,7 @@ The compact dock samples the page after scrolling settles. Dino Menu, Shields, a
     <th>Tab tray</th>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/dino-glass-start.png"><img src="docs/screenshots/dino-glass-start.png" width="185" alt="Dino Glass start page with Alpine Lake wallpaper and the new bottom dock"></a></td>
+    <td><a href="docs/screenshots/dino-glass-start.png"><img src="docs/screenshots/dino-glass-start.png" width="185" alt="Dino Glass start page with Desert Dusk wallpaper and the slim bottom dock"></a></td>
     <td><a href="docs/screenshots/dino-glass-menu.png"><img src="docs/screenshots/dino-glass-menu.png" width="185" alt="Dino Menu showing the action list and fixed page controls"></a></td>
     <td><a href="docs/screenshots/dino-glass-settings.png"><img src="docs/screenshots/dino-glass-settings.png" width="185" alt="Dino Settings showing search and grouped settings with icons"></a></td>
     <td><a href="docs/screenshots/dino-glass-tabs.png"><img src="docs/screenshots/dino-glass-tabs.png" width="185" alt="Dino tab tray showing Regular and Private, tab search and tab actions"></a></td>
@@ -31,20 +31,20 @@ The compact dock samples the page after scrolling settles. Dino Menu, Shields, a
 
 ## Download the public Android preview
 
-[**Download Dino for Android 0.6.3**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.3/Dino-Browser-Android-0.6.3-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.3) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.3/Dino-Browser-Android-0.6.3-preview.apk.sha256)
+[**Download Dino for Android 0.6.4**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.4/Dino-Browser-Android-0.6.4-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.4) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.4/Dino-Browser-Android-0.6.4-preview.apk.sha256)
 
 Existing public Android preview installs can use **Updates → Check for updates**. The updated app appears in the Android launcher as **Dino Preview**.
 
-This preview is a debug APK for Android 8.0 and newer. It installs as `com.shubh26000.dinobrowser.android.debug` and uses the Android debug signing certificate. Install it manually from the release. A future production APK will use its own package identity and signing key, so back up any preview data you want to move.
+This preview is a debug APK for Android 8.0 and newer. It uses the same package and certificate as the previous public previews, so it updates in place.
 
-For 0.5.0, 15 unit tests, six connected tests on Android 16.1 with WebView 158, and Android lint for both variants passed. See [manual QA](MANUAL_QA.md) for the tested flows and outstanding physical-device checks.
+For 0.6.4, 21 unit tests, 12 instrumented tests on Android 16.1 with WebView 158, and GitHub debug lint passed locally. See [manual QA](MANUAL_QA.md) for the physical-device checks.
 
 ## Build and run
 
 1. Open the `android/` folder in Android Studio.
 2. Use JDK 21 and install Android SDK 37.2 and Build Tools 37.0.0 in SDK Manager.
 3. Select the `githubDebug` or `playDebug` build variant in the **Build Variants** panel.
-4. Run `app` on an Android 8.0 or newer device with WebView 110 or newer. The debug package ends in `.debug` so it can coexist with the earlier Dino preview.
+4. Run `app` on an Android 8.0 or newer device with WebView 110 or newer. The debug package ends in `.debug`.
 
 ```powershell
 cd android
@@ -103,7 +103,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 ## Releases
 
-The public 0.6.3 preview uses `android-v0.6.3` so the installed 0.5.0 updater can discover it. It ships a debug APK with the same package and certificate as the 0.5.0 preview, its checksum, and `latest.json`. The 0.5.0 manual download is archived under `android-preview-v0.5.0`.
+Public previews 0.6.3 and 0.6.4 use the installed updater’s Android tag format. Each ships a debug APK with the same package and certificate as the 0.5.0 preview, its checksum, and `latest.json`. The 0.6.3 release on the original Android-only repository brings those older installs onto the unified GitHub feed.
 
 The [Android release workflow](../.github/workflows/android-release.yml) uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The Android updater selects signed Android release tags from the shared repository. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
 

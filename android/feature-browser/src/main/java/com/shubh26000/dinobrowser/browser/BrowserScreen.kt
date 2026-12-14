@@ -236,6 +236,7 @@ private fun BrowserWindow(
     var editing by remember { mutableStateOf(false) }
     var address by remember { mutableStateOf(TextFieldValue("")) }
     var overlay by rememberSaveable { mutableStateOf<BrowserOverlay?>(null) }
+    var groupFromMenu by rememberSaveable { mutableStateOf<String?>(null) }
     var detent by rememberSaveable { mutableStateOf(Detent.Half) }
     var targetSetting by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmCloseOthers by remember { mutableStateOf(false) }
@@ -595,6 +596,10 @@ private fun BrowserWindow(
         dockInset,
         rtl
     )
+    val menuWallpaper = wallpaperImage(preferences.wallpaper).takeIf {
+        overlay == BrowserOverlay.Panel && tab.atHome && !privateMode && glassQuality.tier != GlassTier.Solid
+    }
+    val wallpaperBackdrop = rememberWallpaperGlass(menuWallpaper)
     val fullDockClearance = browserDockHeight + browserDockGap * 2
     val showChrome = if (glassQuality.motion) fadeIn(tween(150)) else EnterTransition.None
     val hideChrome = if (glassQuality.motion) fadeOut(tween(150)) else ExitTransition.None
@@ -757,7 +762,7 @@ private fun BrowserWindow(
         action()
     }
     fun navigatePage(target: BrowserPage) {
-        if (privateMode && target in setOf(BrowserPage.History, BrowserPage.Bookmarks, BrowserPage.Downloads)) return
+        if (privateMode && target in setOf(BrowserPage.Bookmarks, BrowserPage.Downloads)) return
         overlay = null
         if (target == BrowserPage.Tabs) {
             viewTabs()
@@ -840,6 +845,10 @@ private fun BrowserWindow(
                 R.string.panel_navigate,
                 listOf(
                     ControlAction(R.string.panel_newtab, Glyph.Add, closeThen { newTabFrom(menuAnchor) }, shortcut = "Ctrl+T"),
+                    ControlAction(R.string.panel_group_current, Glyph.Tabs, {
+                        groupFromMenu = tab.id
+                        navigatePage(BrowserPage.Tabs)
+                    }),
                     ControlAction(R.string.panel_recent, Glyph.Tabs, { navigatePage(BrowserPage.Tabs) }),
                     ControlAction(R.string.panel_reopen, Glyph.Reload, closeThen { if (!tabs.undoClose()) notice(context.getString(R.string.panel_no_reopen)) }, tabs.canReopen),
                     ControlAction(R.string.panel_desktop_site, Glyph.Globe, ::requestDesktop, hasSite)
@@ -866,6 +875,7 @@ private fun BrowserWindow(
                             ControlAction(R.string.panel_source, Glyph.Globe, closeThen(::pageSource)),
                             ControlAction(R.string.panel_home_shortcut, Glyph.Home, closeThen(::pageShortcut), activity != null),
                             ControlAction(R.string.panel_info, Glyph.Shield, { overlay = BrowserOverlay.Shields }),
+                            ControlAction(R.string.panel_sound, Glyph.Speaker, { overlay = BrowserOverlay.Sound }, soundAvailable),
                             ControlAction(if (bookmark) R.string.panel_remove_bookmark else R.string.panel_add_bookmark, Glyph.Bookmark, closeThen(::setBookmark), shortcut = "Ctrl+D"),
                             ControlAction(R.string.panel_bookmark_folder, Glyph.Bookmark, closeThen { folder = "" }, !bookmark)
                         )
@@ -897,7 +907,7 @@ private fun BrowserWindow(
             group
         } else {
             when (group.title) {
-                R.string.panel_library -> null
+                R.string.panel_library -> group.copy(actions = group.actions.filter { it.title == R.string.panel_history })
                 R.string.panel_this_page -> group.copy(
                     actions = group.actions.filter {
                         it.title in setOf(R.string.panel_share, R.string.panel_find, R.string.panel_info)
@@ -924,14 +934,19 @@ private fun BrowserWindow(
             hasSite
         ),
         ToolbarSlot.NewTab to ControlAction(R.string.panel_newtab, Glyph.Add, ::newTab, detail = { overlay = BrowserOverlay.NewTab }),
+        ToolbarSlot.Search to ControlAction(R.string.panel_search_web, Glyph.Search, ::edit, detail = ::newTab),
         ToolbarSlot.Home to ControlAction(R.string.panel_start, Glyph.Home, tabs::home, detail = { overlay = BrowserOverlay.Toolbar }),
-        ToolbarSlot.Bookmark to ControlAction(
-            R.string.panel_bookmarks,
-            Glyph.Bookmark,
-            { navigatePage(BrowserPage.Bookmarks) },
-            !privateMode,
-            detail = if (hasSite && !privateMode) ::setBookmark else null
-        ),
+        ToolbarSlot.Bookmark to if (hasSite) {
+            ControlAction(
+                if (bookmark) R.string.panel_remove_bookmark else R.string.panel_add_bookmark,
+                Glyph.Bookmark,
+                ::setBookmark,
+                !privateMode,
+                detail = { navigatePage(BrowserPage.Bookmarks) }
+            )
+        } else {
+            ControlAction(R.string.panel_bookmarks, Glyph.Bookmark, { navigatePage(BrowserPage.Bookmarks) }, !privateMode)
+        },
         ToolbarSlot.Share to ControlAction(R.string.panel_share, Glyph.Share, ::pageShare, hasSite),
         ToolbarSlot.Shields to ControlAction(R.string.panel_shields, Glyph.Shield, { overlay = BrowserOverlay.Shields }, hasSite),
         ToolbarSlot.Sound to ControlAction(R.string.panel_sound, Glyph.Speaker, { overlay = BrowserOverlay.Sound }, hasSite && soundAvailable),
@@ -1076,7 +1091,9 @@ private fun BrowserWindow(
                 }
             },
             topBar = {
-                if (page != BrowserPage.Browser) {
+                if (page == BrowserPage.Settings) {
+                    Unit
+                } else if (page != BrowserPage.Browser) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DinoIconButton(Glyph.Back, "Return to browser") { dismissBack() }
                         Text(page.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -1099,7 +1116,12 @@ private fun BrowserWindow(
                         }
                     }
                 } else if (preferences.layout == BrowserLayout.Classic) {
-                    GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 4.dp), tint = chrome) { toolbar(false) }
+                    GlassSurface(
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        tint = chrome,
+                        rimStrength = .50f
+                    ) { toolbar(false) }
                 }
             },
             bottomBar = {
@@ -1234,7 +1256,9 @@ private fun BrowserWindow(
                         null
                     },
                     history = { historyOffsets(true) },
-                    activeCard = { cardBounds = it }
+                    activeCard = { cardBounds = it },
+                    groupTab = groupFromMenu,
+                    consumeGroupTab = { groupFromMenu = null }
                 )
                 BrowserPage.Settings -> SettingsScreen(
                     preferences,
@@ -1248,24 +1272,38 @@ private fun BrowserWindow(
                     defaultBrowser = alreadyDefault,
                     updateAvailable = advanced.updateReady,
                     webViewVersion = WebStartup.providerVersion(context),
-                    blocked = tabs.blockedRequests.collectAsState().value
+                    blocked = tabs.blockedRequests.collectAsState().value,
+                    close = { page = BrowserPage.Browser }
                 )
-                else -> LibraryScreen(
-                    page, data, downloads, ::open,
-                    { launchAction { library?.deleteBookmark(it.id) } },
-                    { launchAction { library?.deleteVisit(it) } },
-                    { from, until -> launchAction { library?.deleteVisits(from, until) } },
-                    { action, id ->
-                        launchAction {
-                            when (action) {
-                                0 -> actions.openDownload(id)
-                                1 -> actions.shareDownload(id)
-                                2 -> actions.deleteDownload(id)
-                            }
+                else -> if (privateMode && page == BrowserPage.History) {
+                    Box(body, contentAlignment = Alignment.Center) {
+                        Column(
+                            Modifier.padding(DinoMetrics.gutter),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            DinoGlyph(Glyph.Shield, MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.private_history_empty), style = MaterialTheme.typography.titleMedium)
                         }
-                    },
-                    body
-                )
+                    }
+                } else {
+                    LibraryScreen(
+                        page, data, downloads, ::open,
+                        { launchAction { library?.deleteBookmark(it.id) } },
+                        { launchAction { library?.deleteVisit(it) } },
+                        { from, until -> launchAction { library?.deleteVisits(from, until) } },
+                        { action, id ->
+                            launchAction {
+                                when (action) {
+                                    0 -> actions.openDownload(id)
+                                    1 -> actions.shareDownload(id)
+                                    2 -> actions.deleteDownload(id)
+                                }
+                            }
+                        },
+                        body
+                    )
+                }
             }
         }
         val transition = morph
@@ -1309,16 +1347,14 @@ private fun BrowserWindow(
         }
         BrowserOverlay.Presets -> if (!privateMode) PresetPanel(preferences, detectedOutput, siteSound.bands.takeIf { hasSite }, ::updatePreferences, ::closePanel)
         BrowserOverlay.Panel -> {
-            val stats by tab.visit.collectAsState()
             BrowserControlPanel(
-                preferences, pageUrl, tab.favicon, policy, stats, tab.muted, soundAvailable,
+                preferences, pageUrl,
                 downloads, detent, { detent = it }, tileControls, groups, quickMenuActions, ::updatePreferences,
                 { overlay = BrowserOverlay.MenuEditor }, tab.textZoom, ::changeZoom, closeThen { zoom = true },
-                { overlay = BrowserOverlay.Shields }, { overlay = BrowserOverlay.Sound }, { overlay = BrowserOverlay.Tiles },
+                { overlay = BrowserOverlay.Tiles },
                 { path -> settings(path) }, useDefault, ::closePanel, anchor = menuAnchor,
-                secure = pageUrl?.startsWith("https:") == true && tab.error == null && tab.progress == 100,
                 privateMode = privateMode, hasUpdates = advanced.updateScreen != null, offerUpdate = if (advanced.updateReady) ({ overlay = BrowserOverlay.Updates }) else null,
-                backdrop = modalBackdrop
+                backdrop = modalBackdrop ?: wallpaperBackdrop
             )
         }
         BrowserOverlay.Toolbar, BrowserOverlay.Tiles -> PanelEditor(overlay == BrowserOverlay.Toolbar, preferences, ::updatePreferences, ::closePanel)
@@ -1580,7 +1616,7 @@ private fun AddressBar(
             DinoIconButton(Glyph.Close, "Close address editing", onClick = close)
         } else {
             Row(
-                Modifier.weight(1f).heightIn(min = if (condensed) 48.dp else GlassTokens.address).clip(GlassTokens.capsule)
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(GlassTokens.capsule)
                     .combinedClickable(
                         onClickLabel = if (collapsed) "Expand browser controls" else "Edit address",
                         onLongClickLabel = "Move address bar",
@@ -1598,7 +1634,12 @@ private fun AddressBar(
                         DinoGlyph(if (url == null) Glyph.Search else Glyph.Globe, MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                Text(url?.let { if (fullAddress) it else Uri.parse(it).host } ?: "Search or enter address", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    url?.let { if (fullAddress) it else Uri.parse(it).host } ?: if (googleSearch) "Search Google or enter address" else "Search or enter address",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
             if (shields != null && count == null) DinoIconButton(Glyph.Shield, "Site information and Shields", onClick = shields)
             if (count != null) {

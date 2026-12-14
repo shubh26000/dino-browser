@@ -19,7 +19,6 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -84,7 +83,7 @@ class BrowserNavigationTest {
             ).assertIsDisplayed()
             open(base + "/first?utm_source=compose")
             awaitPage(firstPage)
-            panelAction("Bookmark page")
+            compose.onNodeWithContentDescription("Bookmark page").performClick()
             compose.waitUntil(10_000) {
                 compose.activity.library.state.value.let { value ->
                     (value as? LibraryState.Ready)?.data?.bookmarks?.any { it.title == firstPage } == true
@@ -171,9 +170,13 @@ class BrowserNavigationTest {
             runBlocking {
                 library.changePreferences { it.withLayout(BrowserLayout.Classic).copy(toolbar = ToolbarSlot.default, tiles = PanelTile.default) }
             }
+            compose.onNodeWithContentDescription("Start page").performClick()
             compose.onNodeWithContentDescription("Bookmarks").assertIsDisplayed()
-            compose.onNodeWithContentDescription("New tab").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Search the web").assertIsDisplayed().performClick()
+            compose.onNode(hasSetTextAction()).assertIsDisplayed()
+            compose.onNodeWithContentDescription("Close address editing").performClick()
             compose.onNodeWithContentDescription("Browser menu").performClick()
+            compose.onNode(hasSetTextAction()).assertDoesNotExist()
             compose.onNodeWithText("New tab").assertIsDisplayed()
             compose.onNodeWithText("History").assertIsDisplayed()
             compose.onNodeWithText("Downloads").assertIsDisplayed()
@@ -301,7 +304,7 @@ class BrowserNavigationTest {
     private fun hasSampledGlass(): Boolean = compose.onAllNodesWithTag("sampled-glass", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun tapTabCard(title: String) {
-        // The card's center can land on one of its nested Pin, Group, or Select buttons.
+        // Tap the title area, clear of the card's close and options buttons.
         compose.onNodeWithText(title).performTouchInput { click(Offset(width * .4f, 22.dp.toPx())) }
     }
 
@@ -339,20 +342,16 @@ class BrowserNavigationTest {
         val original = (library.state.value as LibraryState.Ready).data.preferences
         try {
             runBlocking { library.changePreferences { it.copy(restoreTabs = true) } }
-            compose.onNodeWithContentDescription("New tab").performClick()
+            compose.onNodeWithContentDescription("Browser menu").performClick()
+            compose.onNodeWithText("New tab").performClick()
             compose.onNodeWithText("Customize").performClick()
             compose.onNodeWithText("Alpine Lake").assertIsDisplayed().performClick()
             compose.waitUntil(8_000) {
                 (library.state.value as LibraryState.Ready).data.preferences.wallpaper == StartWallpaper.AlpineLake
             }
             compose.onNodeWithText("Done").performClick()
-            compose.onNode(
-                SemanticsMatcher("tab count") { node ->
-                    node.config.getOrNull(SemanticsProperties.ContentDescription)
-                        ?.any { it.matches(Regex("[0-9]+ tabs?")) } == true
-                }
-            ).performClick()
-            compose.onAllNodesWithText("Group")[0].performClick()
+            compose.onNodeWithContentDescription("Browser menu").performClick()
+            compose.onNodeWithText("Group this tab").performClick()
             compose.onNode(hasSetTextAction()).performTextReplacement("Dino QA Research")
             compose.onNodeWithText("Save group").performClick()
             compose.onNodeWithText("Dino QA Research").assertIsDisplayed()
@@ -367,6 +366,7 @@ class BrowserNavigationTest {
     private fun panelAction(label: String, search: String = label) {
         val viewport = pageViewport()
         compose.onNodeWithContentDescription("Browser menu").performClick()
+        compose.onNodeWithContentDescription("Search commands").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement(search)
         if (viewport != null) assertEquals(viewport, pageViewport())
         compose.onNode(hasText(label) and !hasSetTextAction()).performClick()

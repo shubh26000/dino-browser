@@ -46,6 +46,12 @@
     <string name="panel_history">History</string>
     <string name="panel_bookmarks">Bookmarks</string>
     <string name="panel_settings">Settings</string>
+    <string name="panel_search_web">Search the web</string>
+    <string name="panel_search_commands">Search commands</string>
+    <string name="panel_more_actions">More actions</string>
+    <string name="panel_fewer_actions">Fewer actions</string>
+    <string name="panel_group_current">Group this tab</string>
+    <string name="private_history_empty">Private pages stay out of browsing history</string>
     <string name="panel_gestures">Gestures</string>
     <string name="panel_about">About Dino</string>
     <string name="panel_exit">Exit</string>

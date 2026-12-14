@@ -167,6 +167,7 @@ fun GlassSurface(
     engine: GlassEngine? = null,
     tint: Color = Color.Unspecified,
     backdrop: GlassBackdrop? = null,
+    rimStrength: Float = 1f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val quality = LocalGlassQuality.current
@@ -196,8 +197,8 @@ fun GlassSurface(
     }
     val text = Color(material.foreground)
     val scheme = MaterialTheme.colorScheme
-    val rim = remember(text) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = .44f), text.copy(alpha = .12f), text.copy(alpha = .26f)))
+    val rim = remember(text, rimStrength) {
+        Brush.linearGradient(listOf(Color.White.copy(alpha = .44f * rimStrength), text.copy(alpha = .12f * rimStrength), text.copy(alpha = .26f * rimStrength)))
     }
     val optics = engine?.effect(Modifier, shape, requested, quality.intensity) ?: Modifier
     val frosted = sample?.let {

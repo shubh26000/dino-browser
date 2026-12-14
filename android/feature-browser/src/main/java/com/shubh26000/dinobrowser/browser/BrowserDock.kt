@@ -32,9 +32,9 @@ import com.shubh26000.dinobrowser.glass.LocalGlassQuality
 import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.Glyph
 
-internal val browserDockHeight = 56.dp
+internal val browserDockHeight = 50.dp
 internal val browserDockGap = 4.dp
-internal val browserDockInset = 4.dp
+internal val browserDockInset = 10.dp
 
 @Composable
 internal fun BrowserDock(
@@ -54,20 +54,21 @@ internal fun BrowserDock(
     )
     BoxWithConstraints(Modifier.fillMaxWidth().height(browserDockHeight)) {
         val size = browserDockHeight + (maxWidth - browserDockHeight).coerceAtLeast(0.dp) * expansion.coerceIn(0f, 1f)
-        val corners = 28.dp - 10.dp * expansion.coerceIn(0f, 1f)
+        val corners = 25.dp - 8.dp * expansion.coerceIn(0f, 1f)
         GlassSurface(
             Modifier.align(Alignment.CenterEnd).width(size).height(browserDockHeight),
             shape = RoundedCornerShape(corners),
             engine = engine,
             variant = variant,
             tint = tint,
+            rimStrength = .52f,
             backdrop = backdrop.takeIf { collapsed && expansion <= .08f }
         ) {
             if (quality.tier != GlassTier.Solid) {
                 val accent = MaterialTheme.colorScheme.primary
                 Box(
                     Modifier.matchParentSize().background(
-                        Brush.linearGradient(listOf(accent.copy(alpha = .16f), Color.Transparent, accent.copy(alpha = .06f)))
+                        Brush.verticalGradient(listOf(accent.copy(alpha = .09f), Color.Transparent))
                     )
                 )
             }

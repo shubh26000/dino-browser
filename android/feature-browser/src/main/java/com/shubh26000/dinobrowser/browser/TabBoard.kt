@@ -3,6 +3,7 @@ package com.shubh26000.dinobrowser.browser
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -84,7 +87,9 @@ internal fun TabBoard(
     bookmark: ((List<WebTab>) -> Unit)?,
     forget: ((List<WebTab>) -> Unit)?,
     history: () -> Unit,
-    activeCard: (Rect) -> Unit
+    activeCard: (Rect) -> Unit,
+    groupTab: String? = null,
+    consumeGroupTab: () -> Unit = {}
 ) {
     var editing by remember { mutableStateOf<List<WebTab>?>(null) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
@@ -104,6 +109,12 @@ internal fun TabBoard(
         .groupBy { it.group }
     LaunchedEffect(focusedGroup) {
         if (focusedGroup != null) grid.scrollToItem(0)
+    }
+    LaunchedEffect(groupTab) {
+        if (groupTab != null) {
+            editing = tabs.tabs.firstOrNull { it.id == groupTab }?.let(::listOf)
+            consumeGroupTab()
+        }
     }
     Column(modifier) {
         if (switchMode != null) {
@@ -183,12 +194,36 @@ internal fun TabBoard(
                                 Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().height(72.dp), contentScale = ContentScale.Crop)
                             }
                         }
-                        Row {
-                            TextButton(onClick = { tab.pinned = !tab.pinned }) { Text(if (tab.pinned) "Unpin" else "Pin") }
-                            TextButton(onClick = { editing = listOf(tab) }) { Text("Group") }
+                        Row(Modifier.fillMaxWidth().padding(start = DinoMetrics.compact), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                when {
+                                    tab == tabs.active -> "Current tab"
+                                    tab.pinned -> "Pinned"
+                                    else -> tab.url?.let(::siteHost).orEmpty()
+                                },
+                                Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Box {
+                                var menuOpen by remember { mutableStateOf(false) }
+                                DinoIconButton(Glyph.Menu, "Options for " + tab.title) { menuOpen = true }
+                                DropdownMenu(menuOpen, { menuOpen = false }) {
+                                    DropdownMenuItem(text = { Text(if (tab.pinned) "Unpin" else "Pin") }, onClick = {
+                                        menuOpen = false
+                                        tab.pinned = !tab.pinned
+                                    })
+                                    DropdownMenuItem(text = { Text("Group") }, onClick = {
+                                        menuOpen = false
+                                        editing = listOf(tab)
+                                    })
+                                    DropdownMenuItem(text = { Text(if (tab.id in selectedIds) "Deselect" else "Select") }, onClick = {
+                                        menuOpen = false
+                                        toggle(tab)
+                                    })
+                                }
+                            }
                         }
-                        TextButton(onClick = { toggle(tab) }) { Text(if (tab.id in selectedIds) "Deselect" else "Select") }
-                        if (tab == tabs.active) Text("Current tab", modifier = Modifier.padding(DinoMetrics.compact))
                     }
                 }
             }

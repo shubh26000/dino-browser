@@ -29,15 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import com.shubh26000.dinobrowser.data.BrowserData
 import com.shubh26000.dinobrowser.data.MAX_SHORTCUTS
 import com.shubh26000.dinobrowser.data.SearchEngine
@@ -75,6 +72,7 @@ internal fun BrowserStart(
     val foreground = if (wallpaper == null) Color(palette.text) else Color.White
     val engine = rememberGlassEngine()
     val variant = if (wallpaper == null) GlassVariant.Regular else GlassVariant.Clear
+    val footerClearance = if (dock == null) 0.dp else browserDockHeight + browserDockGap * 2
     var newShortcut by remember { mutableStateOf<Shortcut?>(null) }
     val time by produceState(LocalDateTime.now(), data.preferences.showSeconds) {
         while (true) {
@@ -95,27 +93,20 @@ internal fun BrowserStart(
         Box(engine?.source(Modifier.matchParentSize()) ?: Modifier.matchParentSize()) {
             wallpaper?.let { photo ->
                 Image(painterResource(photo), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = GlassTokens.MEDIA_DIM)))
+                Box(
+                    Modifier.matchParentSize().background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = .34f)))
+                    )
+                )
             } ?: Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(palette.raised), Color(palette.background)))))
         }
         Column(
             Modifier.fillMaxWidth().widthIn(max = 560.dp)
-                .padding(bottom = if (dock == null) 0.dp else browserDockHeight + browserDockGap * 2)
+                .padding(bottom = footerClearance + 48.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(DinoMetrics.screenMargin),
             verticalArrangement = Arrangement.spacedBy(DinoMetrics.gutter)
         ) {
-            Row(
-                Modifier.background(if (wallpaper == null) Color.Transparent else Color.Black.copy(alpha = .56f), GlassTokens.capsule).padding(start = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)
-            ) {
-                val context = LocalContext.current
-                val icon = remember(context) { context.applicationInfo.loadIcon(context.packageManager).toBitmap(96, 96).asImageBitmap() }
-                Image(icon, contentDescription = null, modifier = Modifier.size(36.dp))
-                Text("Dino Browser", color = foreground, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = customize) { Text("Customize", color = foreground) }
-            }
             val sites = data.shortcuts ?: defaultShortcuts
             if (data.preferences.showShortcuts) {
                 val add = if (editShortcuts != null && sites.size < MAX_SHORTCUTS) listOf(null) else emptyList()
@@ -189,6 +180,32 @@ internal fun BrowserStart(
                     FilledTonalButton(onClick = { open(visit.url) }) { Text("Recent · " + visit.title, maxLines = 1) }
                 }
             }
+        }
+        Row(
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth()
+                .padding(start = 16.dp, end = 12.dp, bottom = footerClearance + 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                wallpaperCredit(data.preferences.wallpaper)?.let { credit ->
+                    Text(
+                        "Photo by $credit",
+                        Modifier.background(Color.Black.copy(alpha = .36f), GlassTokens.capsule).padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            TextButton(
+                onClick = customize,
+                modifier = Modifier.background(
+                    if (wallpaper == null) Color.Transparent else Color.Black.copy(alpha = .36f),
+                    GlassTokens.capsule
+                )
+            ) { Text("Customize", color = foreground) }
         }
         if (dock != null) {
             Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = browserDockInset, vertical = browserDockGap)) {

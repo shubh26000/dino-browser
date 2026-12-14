@@ -47,6 +47,15 @@ internal fun wallpaperImage(wallpaper: StartWallpaper): Int? = when (wallpaper) 
 
 internal val wallpaperLabels = listOf("Dino theme", "Alpine Lake", "Forest Falls", "Desert Dusk", "Milky Way", "Pacific Coast")
 
+internal fun wallpaperCredit(wallpaper: StartWallpaper): String? = when (wallpaper) {
+    StartWallpaper.Theme -> null
+    StartWallpaper.AlpineLake -> "Gregg M. Erickson"
+    StartWallpaper.Waterfall -> "Basile Morin"
+    StartWallpaper.DesertDusk -> "Z3lvs"
+    StartWallpaper.MilkyWay -> "Anna Cirimele / NPS"
+    StartWallpaper.PacificCoast -> "David Iliff"
+}
+
 @Composable
 internal fun StartCustomization(
     data: BrowserData,
@@ -81,7 +90,8 @@ internal fun StartCustomization(
                     "Photo credits: Gregg M. Erickson, Basile Morin, Z3lvs, Anna Cirimele / NPS, and David Iliff.",
                     modifier = Modifier.padding(vertical = DinoMetrics.compact)
                 )
-                FilterChip(data.preferences.startWidgets, { preferences { it.copy(startWidgets = !it.startWidgets) } }, { Text("Start page widgets") })
+                FilterChip(data.preferences.showShortcuts, { preferences { it.copy(showShortcuts = !it.showShortcuts) } }, { Text("Show shortcuts") })
+                FilterChip(data.preferences.startWidgets, { preferences { it.copy(startWidgets = !it.startWidgets) } }, { Text("Show privacy activity") })
                 SettingsHeading("Shortcuts")
                 Row {
                     Button(enabled = saved.size < MAX_SHORTCUTS, onClick = { editing = Shortcut(UUID.randomUUID().toString(), "", "") }) { Text("Add shortcut") }

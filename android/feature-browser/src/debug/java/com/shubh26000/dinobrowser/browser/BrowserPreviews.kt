@@ -52,10 +52,9 @@ private fun PreviewControlPanel(theme: BrowserTheme, private: Boolean = false) {
     }
     DinoTheme(theme, private) {
         BrowserControlPanel(
-            p, "https://example.com/", null, ShieldPolicy.resolve(p), ShieldStats(blocked = 4),
-            false, true, emptyList(), Detent.Half, {}, tiles,
+            p, "https://example.com/", emptyList(), Detent.Half, {}, tiles,
             listOf(ActionGroup(R.string.panel_browser, mockActions)), mockActions, {}, {}, 100,
-            {}, {}, {}, {}, {}, {}, null, {}
+            {}, {}, {}, {}, null, {}
         )
     }
 }

@@ -1,14 +1,12 @@
 package com.shubh26000.dinobrowser.browser
 
 import android.app.DownloadManager
-import android.graphics.Bitmap
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +47,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -72,11 +69,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -114,6 +110,7 @@ import com.shubh26000.dinobrowser.glass.GlassSurface
 import com.shubh26000.dinobrowser.glass.GlassTokens
 import com.shubh26000.dinobrowser.glass.LocalGlassQuality
 import com.shubh26000.dinobrowser.ui.DinoGlyph
+import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import com.shubh26000.dinobrowser.ui.Glyph
 import kotlin.math.abs
@@ -148,6 +145,7 @@ internal fun ToolbarSlot.title() = when (this) {
     ToolbarSlot.Forward -> R.string.panel_forward
     ToolbarSlot.Reload -> R.string.panel_reload
     ToolbarSlot.NewTab -> R.string.panel_newtab
+    ToolbarSlot.Search -> R.string.panel_search_web
     ToolbarSlot.Home -> R.string.panel_start
     ToolbarSlot.Bookmark -> R.string.panel_add_bookmark
     ToolbarSlot.Share -> R.string.panel_share
@@ -163,6 +161,7 @@ internal fun ToolbarSlot.glyph() = when (this) {
     ToolbarSlot.Forward -> Glyph.Forward
     ToolbarSlot.Reload -> Glyph.Reload
     ToolbarSlot.NewTab -> Glyph.Add
+    ToolbarSlot.Search -> Glyph.Search
     ToolbarSlot.Home -> Glyph.Home
     ToolbarSlot.Bookmark -> Glyph.Bookmark
     ToolbarSlot.Share -> Glyph.Share
@@ -216,7 +215,7 @@ internal fun ControlToolbar(
     val direction = LocalLayoutDirection.current
     val slots = if (compact) listOf(ToolbarSlot.Back, ToolbarSlot.Tabs, ToolbarSlot.Menu) else preferences.toolbar
     var lastUsed by rememberSaveable { mutableStateOf<ToolbarSlot?>(null) }
-    val focusSlot = if (menuOpen) ToolbarSlot.Menu else lastUsed ?: ToolbarSlot.NewTab
+    val focusSlot = if (menuOpen) ToolbarSlot.Menu else lastUsed
     BoxWithConstraints(
         modifier.height(if (dock) browserDockHeight else GlassTokens.toolbar).pointerInput(preferences.haptic) {
             detectTapGestures(onLongPress = {
@@ -251,14 +250,13 @@ internal fun ControlToolbar(
         if (dock && lens >= 0) {
             val slotWidth = maxWidth / slots.size
             val offset by animateDpAsState(
-                slotWidth * lens + 3.dp,
+                slotWidth * lens + (slotWidth - 42.dp).coerceAtLeast(0.dp) / 2,
                 if (LocalGlassQuality.current.motion) spring(.86f, 540f) else snap(),
                 label = "browser dock highlight"
             )
             Box(
-                Modifier.align(Alignment.CenterStart).offset(x = offset).width((slotWidth - 6.dp).coerceAtLeast(0.dp)).height(44.dp)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = .16f), GlassTokens.capsule)
-                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .18f), GlassTokens.capsule)
+                Modifier.align(Alignment.CenterStart).offset(x = offset).width(slotWidth.coerceAtMost(42.dp)).height(36.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = .12f), GlassTokens.capsule)
             )
         }
         Row(Modifier.fillMaxWidth().align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
@@ -282,9 +280,9 @@ internal fun ControlToolbar(
                     ) {
                         if (slot == ToolbarSlot.Tabs) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                                color = MaterialTheme.colorScheme.surfaceVariant
+                                shape = RoundedCornerShape(5.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .64f)),
+                                color = Color.Transparent
                             ) {
                                 Text(
                                     if (count > 99) "99+" else count.toString(),
@@ -346,6 +344,7 @@ internal fun OverlaySurface(
     anchor: Rect? = null,
     docked: Boolean = false,
     backdrop: com.shubh26000.dinobrowser.glass.GlassBackdrop? = null,
+    headerAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val config = LocalConfiguration.current
@@ -378,7 +377,7 @@ internal fun OverlaySurface(
                 } else if (side) {
                     maxHeight
                 } else {
-                    val fraction = if (dockedPhone && detent == Detent.Half) .82f else detent.fraction
+                    val fraction = if (dockedPhone && detent == Detent.Half) .78f else detent.fraction
                     (maxHeight * fraction).coerceAtMost((maxHeight - aboveDock).coerceAtLeast(0.dp))
                 }
                 val height by animateDpAsState(wanted, if (motion == MotionMode.System) spring(stiffness = 370f) else tween(0), label = "panel height")
@@ -396,7 +395,7 @@ internal fun OverlaySurface(
                 } else if (side) {
                     Modifier.width(360.dp)
                 } else if (dockedPhone) {
-                    Modifier.width((maxWidth * if (density.fontScale >= 1.5f) .94f else .82f).coerceAtLeast(252.dp).coerceAtMost((maxWidth - 12.dp).coerceAtLeast(0.dp)))
+                    Modifier.width((maxWidth * if (density.fontScale >= 1.5f) .94f else .76f).coerceAtLeast(260.dp).coerceAtMost((maxWidth - 12.dp).coerceAtLeast(0.dp)))
                 } else {
                     Modifier.fillMaxWidth()
                 }
@@ -430,6 +429,7 @@ internal fun OverlaySurface(
                             }
                         }.semantics { paneTitle = title },
                     backdrop = backdrop,
+                    rimStrength = if (docked) .58f else 1f,
                     shape = when {
                         side -> RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
                         dockedPhone -> RoundedCornerShape(24.dp)
@@ -437,7 +437,7 @@ internal fun OverlaySurface(
                     }
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        if (!wide && !side) {
+                        if (!wide && !side && !docked) {
                             val activeDetent by rememberUpdatedState(detent)
                             val select by rememberUpdatedState(onDetent)
                             val close by rememberUpdatedState(dismiss)
@@ -471,9 +471,14 @@ internal fun OverlaySurface(
                             Text(
                                 title,
                                 Modifier.weight(1f).focusRequester(focus).focusable().semantics { heading() },
-                                style = MaterialTheme.typography.titleLarge
+                                style = if (docked) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
                             )
-                            TextButton(onClick = dismiss) { Text(stringResource(R.string.panel_done)) }
+                            headerAction?.invoke()
+                            if (docked) {
+                                DinoIconButton(Glyph.Close, stringResource(R.string.panel_done), onClick = dismiss)
+                            } else {
+                                TextButton(onClick = dismiss) { Text(stringResource(R.string.panel_done)) }
+                            }
                         }
                         content()
                     }
@@ -487,11 +492,6 @@ internal fun OverlaySurface(
 internal fun BrowserControlPanel(
     p: Preferences,
     url: String?,
-    favicon: Bitmap?,
-    shield: ShieldPolicy,
-    stats: ShieldStats,
-    muted: Boolean,
-    muteSupported: Boolean,
     downloads: List<Download>,
     detent: Detent,
     setDetent: (Detent) -> Unit,
@@ -503,27 +503,27 @@ internal fun BrowserControlPanel(
     zoom: Int,
     changeZoom: (Int) -> Unit,
     zoomDetails: () -> Unit,
-    shields: () -> Unit,
-    sound: () -> Unit,
     editTiles: () -> Unit,
     resolve: (String) -> Unit,
     offerDefault: (() -> Unit)?,
     dismiss: () -> Unit,
     anchor: Rect? = null,
-    secure: Boolean = false,
     privateMode: Boolean = false,
     hasUpdates: Boolean = false,
     offerUpdate: (() -> Unit)? = null,
     backdrop: com.shubh26000.dinobrowser.glass.GlassBackdrop? = null
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var hidden by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var hideBanner by rememberSaveable { mutableStateOf(false) }
     var showControls by rememberSaveable { mutableStateOf(false) }
+    var showMore by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val density = LocalDensity.current
-    val wide = LocalConfiguration.current.screenWidthDp >= 600 || LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    val keyHints = LocalConfiguration.current.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS
+    val config = LocalConfiguration.current
+    val keyHints = config.screenWidthDp >= 600 &&
+        config.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY &&
+        config.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO
     val activeDownloads = downloads.filter { it.status in setOf(DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED) }
     val debug = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
     val selected = remember(query, context, hasUpdates, privateMode, debug) {
@@ -534,7 +534,6 @@ internal fun BrowserControlPanel(
         }
     }
     val allActions = groups.flatMap { it.actions }.distinctBy { it.menuId(context) }
-    val shownGroups = groups.map { group -> group.copy(actions = group.actions.filterNot { it.menuId(context) in p.hiddenMenuActions }) }
     val pinned = if (p.smartMenuOrder && !privateMode) {
         (p.pinnedMenuActions + p.menuActionCounts.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key }).distinct().take(6)
     } else {
@@ -543,6 +542,7 @@ internal fun BrowserControlPanel(
     val primary = listOf(
         R.string.panel_newtab,
         R.string.private_new,
+        R.string.panel_group_current,
         R.string.panel_history,
         R.string.panel_downloads,
         R.string.panel_bookmarks,
@@ -551,6 +551,9 @@ internal fun BrowserControlPanel(
     ).mapNotNull { title -> allActions.firstOrNull { it.title == title && it.menuId(context) !in p.hiddenMenuActions } }
         .filterNot { it in pinned }
     val mainActionIds = (pinned + primary).mapTo(mutableSetOf()) { it.menuId(context) }
+    val remaining = allActions.filter { it.menuId(context) !in mainActionIds && it.menuId(context) !in p.hiddenMenuActions }
+    val siteActions = remaining.filter { it.title in setOf(R.string.panel_find, R.string.panel_desktop_site, R.string.panel_sound) && it.available }
+    val extraActions = remaining.filterNot { it in siteActions }
     fun run(action: ControlAction): ControlAction = action.copy(action = {
         if (p.smartMenuOrder && !privateMode) {
             val id = action.menuId(context)
@@ -564,49 +567,33 @@ internal fun BrowserControlPanel(
     }
     val scroll = rememberLazyListState()
     LaunchedEffect(query) { scroll.scrollToItem(0) }
-    OverlaySurface(stringResource(R.string.panel), p, detent, setDetent, dismiss, anchor = anchor, docked = true, backdrop = backdrop) {
-        if (privateMode) SettingsHeading(stringResource(R.string.private_banner))
-        val siteHeader: @Composable () -> Unit = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter), verticalAlignment = Alignment.CenterVertically) {
-                favicon?.let { Image(it.asImageBitmap(), null, Modifier.padding(end = 8.dp).size(20.dp)) }
-                Column(Modifier.weight(1f)) {
-                    Text(siteHost(url) ?: stringResource(R.string.panel_newtab), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        stringResource(
-                            if (url == null) {
-                                R.string.panel_dino
-                            } else if (secure) {
-                                R.string.panel_secure
-                            } else {
-                                R.string.panel_insecure
-                            }
-                        ),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-                if (url != null) {
-                    AssistChip(onClick = shields, label = {
-                        Text(stringResource(if (shield.enabled) R.string.panel_blocked else R.string.panel_off, stats.blocked))
-                    }, leadingIcon = { DinoGlyph(Glyph.Shield, MaterialTheme.colorScheme.primary) })
-                    if (muteSupported) {
-                        TextButton(onClick = sound) {
-                            Text(stringResource(if (muted) R.string.panel_muted_state else R.string.panel_sound))
-                        }
-                    }
-                }
+    OverlaySurface(
+        stringResource(R.string.panel), p, detent, setDetent, dismiss, anchor = anchor, docked = true, backdrop = backdrop,
+        headerAction = {
+            DinoIconButton(if (searchOpen) Glyph.Back else Glyph.Search, stringResource(R.string.panel_search_commands)) {
+                searchOpen = !searchOpen
+                query = ""
+                setDetent(if (searchOpen) Detent.Full else Detent.Half)
             }
         }
-        OutlinedTextField(
-            query,
-            { query = it },
-            singleLine = true,
-            label = { Text(stringResource(R.string.panel_search)) },
-            shape = GlassTokens.capsule,
-            leadingIcon = { DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.primary) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).onFocusChanged {
-                if (it.isFocused && !wide) setDetent(Detent.Full)
+    ) {
+        if (privateMode) SettingsHeading(stringResource(R.string.private_banner))
+        if (searchOpen) {
+            val focusSearch = remember { FocusRequester() }
+            val keyboard = LocalSoftwareKeyboardController.current
+            LaunchedEffect(Unit) {
+                focusSearch.requestFocus()
+                keyboard?.show()
             }
-        )
+            OutlinedTextField(
+                query,
+                { query = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.panel_search)) },
+                shape = GlassTokens.capsule,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).focusRequester(focusSearch)
+            )
+        }
         LazyColumn(Modifier.weight(1f), state = scroll, contentPadding = PaddingValues(bottom = 6.dp)) {
             if (query.isNotBlank()) {
                 items(matchingActions, key = { "action-" + it.title }) { PanelRow(run(it), keyHints) }
@@ -628,7 +615,7 @@ internal fun BrowserControlPanel(
                     }
                     PanelRow(run(it), keyHints)
                 }
-                if (url != null) item { siteHeader() }
+                items(siteActions, key = { "site-" + it.title }) { PanelRow(run(it), keyHints) }
                 if (offerUpdate != null && !hideBanner) {
                     item {
                         ListItem(
@@ -649,14 +636,6 @@ internal fun BrowserControlPanel(
                             },
                             trailingContent = { TextButton(onClick = { hideBanner = true }) { Text(stringResource(R.string.panel_hide)) } }
                         ) { Text(stringResource(R.string.panel_download_progress) + " · " + download.title) }
-                    }
-                } else if (offerDefault != null && !hideBanner) {
-                    item {
-                        ListItem(
-                            modifier = Modifier.clickable(onClick = offerDefault),
-                            supportingContent = { Text(stringResource(R.string.panel_role_tip)) },
-                            trailingContent = { TextButton(onClick = { hideBanner = true }) { Text(stringResource(R.string.panel_hide)) } }
-                        ) { Text(stringResource(R.string.panel_role)) }
                     }
                 }
                 item {
@@ -688,7 +667,7 @@ internal fun BrowserControlPanel(
                         })
                         if (tiles.size > 2) MenuTiles(tiles, p, density.fontScale)
                     }
-                    if (url != null && (detent != Detent.Peek || wide)) {
+                    if (url != null) {
                         item {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.compact),
@@ -703,24 +682,20 @@ internal fun BrowserControlPanel(
                         }
                     }
                 }
-                shownGroups.map { group -> group.copy(actions = group.actions.filterNot { it.menuId(context) in mainActionIds }) }
-                    .filter { it.actions.isNotEmpty() }.forEach { group ->
-                        item {
-                            ListItem(
-                                modifier = Modifier.clickable {
-                                    hidden = ArrayList(if (group.title in hidden) hidden - group.title else hidden + group.title)
-                                },
-                                trailingContent = { Text(if (group.title in hidden) "+" else "⌄") }
-                            ) {
-                                Text(stringResource(group.title), Modifier.semantics { heading() })
-                            }
-                        }
-                        if (group.title !in hidden) items(group.actions) { PanelRow(run(it), keyHints) }
-                    }
-                item { TextButton(onClick = editMenu, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.glass_custom_menu)) } }
+                item {
+                    PanelRow(
+                        ControlAction(if (showMore) R.string.panel_fewer_actions else R.string.panel_more_actions, Glyph.Menu, { showMore = !showMore }),
+                        false
+                    )
+                }
+                if (showMore) {
+                    items(extraActions, key = { "extra-" + it.title }) { PanelRow(run(it), keyHints) }
+                    if (offerDefault != null) item { PanelRow(ControlAction(R.string.panel_role, Glyph.Globe, offerDefault), false) }
+                    item { TextButton(onClick = editMenu, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.glass_custom_menu)) } }
+                }
             }
         }
-        if (query.isBlank()) {
+        if (!searchOpen) {
             HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = .36f))
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 topActions.forEach { action ->
@@ -769,7 +744,12 @@ private fun PanelRow(action: ControlAction, keyHints: Boolean) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         DinoGlyph(action.icon, MaterialTheme.colorScheme.primary.copy(alpha = if (action.available) 1f else .5f))
-        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (action.available) 1f else .5f))
+        Text(
+            label,
+            Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (action.available) 1f else .5f),
+            style = MaterialTheme.typography.bodyMedium
+        )
         if (keyHints && action.shortcut != null) Text(action.shortcut, style = MaterialTheme.typography.labelSmall)
     }
 }

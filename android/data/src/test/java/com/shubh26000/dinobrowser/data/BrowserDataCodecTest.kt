@@ -60,13 +60,28 @@ class BrowserDataCodecTest {
     fun migratesOnlyTheOldDefaultDockAndPreservesExplicitChoices() {
         val previous = """{"schema":3,"preferences":{"toolbar":["Back","Forward","NewTab","Tabs","Menu"]}}""".toByteArray()
         val custom = """{"schema":3,"preferences":{"toolbar":["Back","Sound","NewTab","Tabs","Menu"]}}""".toByteArray()
+        val previousDock = """{"schema":3,"preferences":{"toolbarLayoutRevision":2,"toolbar":["Home","Bookmark","NewTab","Tabs","Menu"]}}""".toByteArray()
         assertEquals(ToolbarSlot.default, BrowserDataCodec.decode(previous).preferences.toolbar)
+        assertEquals(ToolbarSlot.default, BrowserDataCodec.decode(previousDock).preferences.toolbar)
         assertEquals(
             listOf(ToolbarSlot.Back, ToolbarSlot.Sound, ToolbarSlot.NewTab, ToolbarSlot.Tabs, ToolbarSlot.Menu),
             BrowserDataCodec.decode(custom).preferences.toolbar
         )
         val chosen = BrowserData(preferences = Preferences(toolbar = ToolbarSlot.legacyDefault))
         assertEquals(chosen, BrowserDataCodec.decode(BrowserDataCodec.encode(chosen)))
+    }
+
+    @Test
+    fun stockStartPageBecomesWallpaperOnlyAndCustomizedStartPageSurvives() {
+        val previous = """{"schema":3,"preferences":{"wallpaper":"Theme","showClock":true,"showSearchBox":true,"showShortcuts":true,"startWidgets":true}}""".toByteArray()
+        val minimal = BrowserDataCodec.decode(previous).preferences
+        assertEquals(StartWallpaper.DesertDusk, minimal.wallpaper)
+        assertFalse(minimal.showClock || minimal.showSearchBox || minimal.showShortcuts || minimal.startWidgets)
+        val customized = """{"schema":3,"preferences":{"wallpaper":"Waterfall","showClock":true,"showSearchBox":false,"showShortcuts":true,"startWidgets":false}}""".toByteArray()
+        val restored = BrowserDataCodec.decode(customized).preferences
+        assertEquals(StartWallpaper.Waterfall, restored.wallpaper)
+        assertTrue(restored.showClock && restored.showShortcuts)
+        assertFalse(restored.showSearchBox || restored.startWidgets)
     }
 
     @Test

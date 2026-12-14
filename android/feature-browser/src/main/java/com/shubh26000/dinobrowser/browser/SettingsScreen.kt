@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -39,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -67,6 +69,7 @@ import com.shubh26000.dinobrowser.glass.GlassToggle
 import com.shubh26000.dinobrowser.glass.GlassTokens
 import com.shubh26000.dinobrowser.glass.LocalGlassQuality
 import com.shubh26000.dinobrowser.ui.DinoGlyph
+import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import com.shubh26000.dinobrowser.ui.Glyph
 import kotlinx.coroutines.delay
@@ -85,7 +88,8 @@ internal fun SettingsScreen(
     defaultBrowser: Boolean = false,
     updateAvailable: Boolean = false,
     webViewVersion: Int = 0,
-    blocked: Int = 0
+    blocked: Int = 0,
+    close: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -101,6 +105,7 @@ internal fun SettingsScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var recent by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var modified by rememberSaveable { mutableStateOf(false) }
+    var showSettingsTools by rememberSaveable { mutableStateOf(false) }
     var highlight by remember { mutableStateOf<String?>(null) }
     var choice by remember { mutableStateOf<Setting?>(null) }
     var reset by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -143,7 +148,7 @@ internal fun SettingsScreen(
             highlight = null
         }
     }
-    BackHandler(enabled = section != null || searching || modified) {
+    fun backToOverview() {
         query = ""
         if (!searching) {
             section = null
@@ -152,6 +157,7 @@ internal fun SettingsScreen(
         searching = false
         modified = false
     }
+    BackHandler(enabled = !sectionList, onBack = ::backToOverview)
 
     fun select(next: String) {
         section = next
@@ -176,8 +182,20 @@ internal fun SettingsScreen(
             }
         }
     ) {
+        Row(
+            Modifier.fillMaxWidth().padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!sectionList) DinoIconButton(Glyph.Back, "Back to settings", onClick = ::backToOverview)
+            Text(
+                "Settings",
+                Modifier.weight(1f).padding(start = if (sectionList) 18.dp else 0.dp),
+                style = MaterialTheme.typography.titleLarge
+            )
+            DinoIconButton(Glyph.Close, "Return to browser", onClick = close)
+        }
         if (searching) {
-            GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 4.dp), shape = GlassTokens.sheet) {
+            GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 4.dp), shape = RoundedCornerShape(16.dp), rimStrength = .55f) {
                 OutlinedTextField(
                     query,
                     { query = it },
@@ -199,17 +217,14 @@ internal fun SettingsScreen(
                 leading = { DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.primary) }
             )
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter), horizontalArrangement = Arrangement.SpaceBetween) {
-            FilterChip(modified, { modified = !modified }, { Text(stringResource(R.string.panel_modified)) })
-            if (section != null && !searching) {
-                TextButton(onClick = {
-                    section = null
-                    highlight = null
-                    modified = false
-                }) { Text("All settings") }
-                TextButton(onClick = {
-                    reset = { change { p -> all.filter { it.group == section }.fold(p) { acc, row -> row.reset(acc) } } }
-                }) { Text(stringResource(R.string.panel_reset_section)) }
+        if (!sectionList) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter), horizontalArrangement = Arrangement.SpaceBetween) {
+                FilterChip(modified, { modified = !modified }, { Text(stringResource(R.string.panel_modified)) })
+                if (section != null && !searching) {
+                    TextButton(onClick = {
+                        reset = { change { p -> all.filter { it.group == section }.fold(p) { acc, row -> row.reset(acc) } } }
+                    }) { Text(stringResource(R.string.panel_reset_section)) }
+                }
             }
         }
         Row(Modifier.weight(1f)) {
@@ -234,7 +249,7 @@ internal fun SettingsScreen(
                         if (available.isNotEmpty()) {
                             item {
                                 SettingsHeading(cluster)
-                                Card(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp), shape = GlassTokens.sheet) {
+                                Card(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp), shape = RoundedCornerShape(16.dp)) {
                                     available.forEachIndexed { index, id ->
                                         if (index > 0) HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp))
                                         val entries = all.filter { it.group == id }
@@ -243,7 +258,11 @@ internal fun SettingsScreen(
                                                 reset = { change { p -> entries.fold(p) { previous, entry -> entry.reset(previous) } } }
                                             }),
                                             leadingContent = { SettingsGroupIcon(id) },
-                                            supportingContent = { Text(settingsSummary(id, preferences, entries, lookup), maxLines = 2) },
+                                            supportingContent = if (id in setOf("shields", "general", "appearance", "start-page")) {
+                                                { Text(settingsSummary(id, preferences, entries, lookup), maxLines = 1) }
+                                            } else {
+                                                null
+                                            },
                                             trailingContent = { Text("›") }
                                         ) { Text(lookup(sections.getValue(id))) }
                                     }
@@ -252,8 +271,14 @@ internal fun SettingsScreen(
                         }
                     }
                     item {
-                        SettingsQuickControls(preferences, change, ::select)
-                        if (!privateMode) SettingsCheckup(defaultBrowser, updateAvailable, webViewVersion, preferences, command)
+                        TextButton(onClick = { showSettingsTools = !showSettingsTools }, modifier = Modifier.padding(horizontal = GlassTokens.margin)) {
+                            Text(if (showSettingsTools) "Hide settings tools" else "More settings tools")
+                        }
+                        if (showSettingsTools) {
+                            TextButton(onClick = { modified = true }) { Text(stringResource(R.string.panel_modified)) }
+                            SettingsQuickControls(preferences, change, ::select)
+                            if (!privateMode) SettingsCheckup(defaultBrowser, updateAvailable, webViewVersion, preferences, command)
+                        }
                     }
                 } else {
                     item {

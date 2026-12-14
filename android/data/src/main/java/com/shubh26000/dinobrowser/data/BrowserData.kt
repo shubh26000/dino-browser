@@ -27,6 +27,7 @@ enum class ToolbarSlot {
     Forward,
     Reload,
     NewTab,
+    Search,
     Home,
     Bookmark,
     Share,
@@ -37,7 +38,8 @@ enum class ToolbarSlot {
     Menu;
 
     companion object {
-        val default = listOf(Home, Bookmark, NewTab, Tabs, Menu)
+        val default = listOf(Home, Bookmark, Search, Tabs, Menu)
+        internal val previousDefault = listOf(Home, Bookmark, NewTab, Tabs, Menu)
         internal val legacyDefault = listOf(Back, Forward, NewTab, Tabs, Menu)
         fun normalize(items: List<ToolbarSlot>): List<ToolbarSlot> = items.distinct()
             .takeIf { it.size == 5 && Tabs in it && Menu in it } ?: default
@@ -100,14 +102,14 @@ data class Preferences(
     val suggestions: Boolean = true,
     val fullAddress: Boolean = false,
     val externalNewTab: Boolean = true,
-    val showClock: Boolean = true,
+    val showClock: Boolean = false,
     val showDate: Boolean = true,
     val clock24: Boolean = false,
     val showSeconds: Boolean = false,
-    val showSearchBox: Boolean = true,
-    val showShortcuts: Boolean = true,
-    val wallpaper: StartWallpaper = StartWallpaper.Theme,
-    val startWidgets: Boolean = true,
+    val showSearchBox: Boolean = false,
+    val showShortcuts: Boolean = false,
+    val wallpaper: StartWallpaper = StartWallpaper.DesertDusk,
+    val startWidgets: Boolean = false,
     val haptic: Boolean = true,
     val swipePanel: Boolean = true,
     val swipeTabs: Boolean = true,
@@ -119,7 +121,7 @@ data class Preferences(
     val pullRefresh: Boolean = false,
     val keyboardShortcuts: Boolean = true,
     val tintSystemBars: Boolean = true,
-    val hideToolbars: Boolean = true,
+    val hideToolbars: Boolean = false,
     val securePrivate: Boolean = true,
     val closePrivateOnLeave: Boolean = false,
     val privateNotification: Boolean = true,

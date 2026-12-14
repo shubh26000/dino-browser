@@ -80,7 +80,8 @@ internal object BrowserDataCodec {
                 put("defaultZoom", data.preferences.defaultZoom)
                 put("motion", data.preferences.motion.name)
                 put("toolbar", JSONArray(data.preferences.toolbar.map { it.name }))
-                put("toolbarLayoutRevision", 2)
+                put("toolbarLayoutRevision", 3)
+                put("startPageLayoutRevision", 2)
                 put("tiles", JSONArray(data.preferences.tiles.map { it.name }))
                 put("compactChrome", data.preferences.compactChrome)
                 put("glassIntensity", data.preferences.glassIntensity)
@@ -170,6 +171,14 @@ internal object BrowserDataCodec {
         if (rawVersion < 0) throw JSONException("Invalid Dino library schema.")
         // Schema 0 stored preferences directly in the root object.
         val prefs = if (rawVersion == 0) state else state.getJSONObject("preferences")
+        val dockRevision = prefs.optInt("toolbarLayoutRevision")
+        val storedToolbar = prefs.names<ToolbarSlot>("toolbar")
+        val stockToolbar = storedToolbar == null ||
+            (dockRevision < 2 && storedToolbar == ToolbarSlot.legacyDefault) ||
+            (dockRevision < 3 && storedToolbar == ToolbarSlot.previousDefault)
+        val previousStartDefaults = prefs.optInt("startPageLayoutRevision") < 2 &&
+            !state.has("shortcuts") &&
+            listOf("showClock", "showSearchBox", "showShortcuts", "startWidgets").all { prefs.flag(it, true) }
         return BrowserData(
             preferences = Preferences(
                 engine = choice(prefs.text("engine", 32), SearchEngine.Google),
@@ -182,14 +191,16 @@ internal object BrowserDataCodec {
                 suggestions = prefs.flag("suggestions", true),
                 fullAddress = prefs.flag("fullAddress", false),
                 externalNewTab = prefs.flag("externalNewTab", true),
-                showClock = prefs.flag("showClock", true),
+                showClock = !previousStartDefaults && prefs.flag("showClock", false),
                 showDate = prefs.flag("showDate", true),
                 clock24 = prefs.flag("clock24", false),
                 showSeconds = prefs.flag("showSeconds", false),
-                showSearchBox = prefs.flag("showSearchBox", true),
-                showShortcuts = prefs.flag("showShortcuts", true),
-                wallpaper = choice(prefs.text("wallpaper", 32), StartWallpaper.Theme),
-                startWidgets = prefs.flag("startWidgets", true),
+                showSearchBox = !previousStartDefaults && prefs.flag("showSearchBox", false),
+                showShortcuts = !previousStartDefaults && prefs.flag("showShortcuts", state.has("shortcuts")),
+                wallpaper = choice(prefs.text("wallpaper", 32), StartWallpaper.DesertDusk).let {
+                    if (previousStartDefaults && it == StartWallpaper.Theme) StartWallpaper.DesertDusk else it
+                },
+                startWidgets = !previousStartDefaults && prefs.flag("startWidgets", false),
                 pageGestures = prefs.flag("pageGestures", true),
                 invertGestures = prefs.flag("invertGestures"),
                 gestureDistance = prefs.optInt("gestureDistance", 72).coerceIn(36, 144),
@@ -213,7 +224,7 @@ internal object BrowserDataCodec {
                 swipeTabs = prefs.flag("swipeTabs", true),
                 keyboardShortcuts = prefs.flag("keyboardShortcuts", true),
                 tintSystemBars = prefs.flag("tintSystemBars", true),
-                hideToolbars = prefs.flag("hideToolbars", true),
+                hideToolbars = !(stockToolbar && dockRevision < 3) && prefs.flag("hideToolbars", false),
                 securePrivate = prefs.flag("securePrivate", true),
                 closePrivateOnLeave = prefs.flag("closePrivateOnLeave", false),
                 privateNotification = prefs.flag("privateNotification", true),
@@ -239,11 +250,7 @@ internal object BrowserDataCodec {
                 zoomEnabled = prefs.flag("zoomEnabled", true),
                 defaultZoom = prefs.optInt("defaultZoom", 100).coerceIn(50, 300),
                 motion = choice(prefs.text("motion", 32), MotionMode.System),
-                toolbar = ToolbarSlot.normalize(
-                    prefs.names<ToolbarSlot>("toolbar")
-                        ?.takeUnless { prefs.optInt("toolbarLayoutRevision") < 2 && it == ToolbarSlot.legacyDefault }
-                        ?: ToolbarSlot.default
-                ),
+                toolbar = if (stockToolbar) ToolbarSlot.default else ToolbarSlot.normalize(storedToolbar.orEmpty()),
                 tiles = prefs.names<PanelTile>("tiles") ?: PanelTile.default,
                 sites = readSites(prefs.optJSONObject("sites")),
                 compactChrome = prefs.flag("compactChrome", false),

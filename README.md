@@ -5,7 +5,7 @@
   <p>
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
     ·
-    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.3/Dino-Browser-Android-0.6.3-preview.apk"><strong>📱 Download Android 0.6.3 preview</strong></a>
+    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.4/Dino-Browser-Android-0.6.4-preview.apk"><strong>📱 Download Android 0.6.4 preview</strong></a>
   </p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI status"></a>
@@ -27,14 +27,14 @@
   <thead>
     <tr>
       <th>🖥️ Windows 2.0.2</th>
-      <th>📱 Android Dino Glass development build</th>
+      <th>📱 Android 0.6.4 preview</th>
     </tr>
   </thead>
   <tbody>
     <tr><th colspan="2" align="left">🎨 Start page</th></tr>
     <tr>
       <td align="center" valign="top"><a href="docs/screenshots/windows-start-page.png"><img src="docs/screenshots/windows-start-page.png" width="660" alt="Dino Browser on Windows showing the Forest Falls start page, address bar, shortcuts, and privacy activity widget"></a></td>
-      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-start.png"><img src="android/docs/screenshots/dino-glass-start.png" width="190" alt="Dino Glass on Android showing Alpine Lake, shortcut tiles, and the five-button bottom dock"></a></td>
+      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-start.png"><img src="android/docs/screenshots/dino-glass-start.png" width="190" alt="Dino Glass on Android showing Desert Dusk, an address field, and the slim bottom dock"></a></td>
     </tr>
     <tr><th colspan="2" align="left">⚙️ Settings</th></tr>
     <tr>
@@ -49,14 +49,14 @@
   </tbody>
 </table>
 
-Click a screenshot to view it at full size. The start pages use the Forest Falls wallpaper by Basile Morin. [Photo credit and license](assets/wallpapers/CREDITS.md).
+Click a screenshot to view it at full size. [Windows wallpaper credits](assets/wallpapers/CREDITS.md) · [Android wallpaper credits](android/WALLPAPER_CREDITS.md).
 
 ## Install
 
 | Edition | Current download | Setup |
 | --- | --- | --- |
 | **Windows** · Electron and Chromium | [2.0.4 release](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.4) | Run the `.exe` installer. In-app updates install when you restart or close Dino. |
-| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.3 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.3) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.3/Dino-Browser-Android-0.6.3-preview.apk.sha256) | Install on Android 8.0 or newer, or use **Check for updates** in the existing public Android preview. |
+| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.4 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.4) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.4/Dino-Browser-Android-0.6.4-preview.apk.sha256) | Install on Android 8.0 or newer, or use **Check for updates** in the existing public Android preview. |
 
 **Windows updates.** Dino checks for updates in the background when **Check for updates automatically** is enabled in **Settings → Privacy and security**. You can also check immediately under **Settings → About**. When an update is ready, close Dino or choose **Restart to update**. Dino saves your open tabs and restores them on the first launch after the update.
 
@@ -121,6 +121,7 @@ Temporary site storage is the default on both editions. Protected media and stre
 
 | Build | Highlights |
 | --- | --- |
+| [0.6.4 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.4) | Wallpaper-first start page, slim dock with Search, frosted popover menu, and simpler Settings and tab cards. |
 | [0.6.3 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.3) | Full-width bottom dock, action-first Dino Menu, icon shortcuts, and in-app updating from the public Android preview. |
 | 0.6.2 development build | Dino Glass refresh, collapsing browser dock, frosted website overlays, tab card transitions, and searchable grouped Settings. |
 | [0.5.0 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-preview-v0.5.0) | Public debug preview with wallpaper selection, tab groups, gesture calibration, Sound profiles, picture-in-picture, filter lists, and diagnostics. |
@@ -160,7 +161,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Channel | Tag | Notes |
 | --- | --- | --- |
 | Windows | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
-| Android preview | `android-v0.6.3` | Uses the same certificate and package as the 0.5.0 preview. The older manual-download preview is archived under `android-preview-v0.5.0`. |
+| Android preview | `android-v0.6.4` | The debug APK, checksum, and update manifest support in-app updating from previous public previews. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
 The Windows 2.0.4 installer is unsigned. See the [Windows release workflow](.github/workflows/release-windows.yml) for publisher verification on signed builds.
