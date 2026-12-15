@@ -32,7 +32,7 @@ jobs:
           packages: 'platform-tools platforms;android-37.2 build-tools;37.0.0'
       - name: Style, lint, tests and packages
         run: |
-          ./gradlew ktlintCheck testDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug \
+          ./gradlew --stacktrace --max-workers=2 ktlintCheck testDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug \
             :app:assembleGithubDebug :app:assemblePlayDebug :app:assembleGithubRelease :app:bundlePlayRelease
 
   emulator:
@@ -48,6 +48,10 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools emulator platforms;android-37.2 build-tools;37.0.0'
+      - name: Build instrumentation APKs
+        run: |
+          ./gradlew --no-daemon --stacktrace --max-workers=2 :data:assembleDebugAndroidTest \
+            :core-glass:assembleDebugAndroidTest :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -60,11 +64,12 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: false
+          emulator-options: '-no-window -gpu swiftshader -feature -Vulkan -no-snapshot -no-audio -no-boot-anim'
           working-directory: ./android
           script: |
             adb shell dumpsys webviewupdate
-            ./gradlew --continue :data:connectedDebugAndroidTest :core-glass:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
-            ./gradlew -PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+            ./gradlew --stacktrace --max-workers=2 --continue :data:connectedDebugAndroidTest :core-glass:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
+            ./gradlew --stacktrace --max-workers=2 -PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
       - name: Upload Android emulator reports
         if: always()
         uses: actions/upload-artifact@v4
