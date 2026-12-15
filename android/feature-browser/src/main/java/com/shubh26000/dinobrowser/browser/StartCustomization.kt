@@ -78,18 +78,22 @@ internal fun wallpaperImage(wallpaper: StartWallpaper): Int? = when (wallpaper) 
     StartWallpaper.PacificCoast -> R.drawable.wallpaper_pacific_coast
     StartWallpaper.Aurora -> R.drawable.wallpaper_aurora
     StartWallpaper.Canyon -> R.drawable.wallpaper_canyon
+    StartWallpaper.RedwoodMist -> R.drawable.wallpaper_redwood_mist
 }
 
-internal val wallpaperLabels = listOf("Dino theme", "Alpine Lake", "Forest Falls", "Desert Dusk", "Milky Way", "Pacific Coast", "Aurora Lake", "Sandstone Light")
+internal val wallpaperLabels = listOf(
+    "Dino theme", "Alpine Lake", "Forest Falls", "Desert Dusk", "Milky Way", "Pacific Coast", "Aurora Lake", "Sandstone Light", "Redwood Mist"
+)
+
+private val wallpaperGallery = listOf(StartWallpaper.RedwoodMist) + StartWallpaper.entries.filterNot { it == StartWallpaper.RedwoodMist }
 
 internal fun wallpaperCredit(wallpaper: StartWallpaper): String? = when (wallpaper) {
-    StartWallpaper.Theme -> null
+    StartWallpaper.Theme, StartWallpaper.Aurora, StartWallpaper.Canyon, StartWallpaper.RedwoodMist -> null
     StartWallpaper.AlpineLake -> "Gregg M. Erickson"
     StartWallpaper.Waterfall -> "Basile Morin"
     StartWallpaper.DesertDusk -> "Z3lvs"
     StartWallpaper.MilkyWay -> "Anna Cirimele / NPS"
     StartWallpaper.PacificCoast -> "David Iliff"
-    StartWallpaper.Aurora, StartWallpaper.Canyon -> "Dino artwork"
 }
 
 private data class WallpaperSize(val resource: Int, val sample: Int)
@@ -156,11 +160,12 @@ internal fun StartCustomization(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(StartWallpaper.entries, key = StartWallpaper::name) { wallpaper ->
+                items(wallpaperGallery, key = StartWallpaper::name) { wallpaper ->
                     WallpaperTile(wallpaper, prefs.wallpaper == wallpaper) { preferences { it.copy(wallpaper = wallpaper) } }
                 }
             }
-            wallpaperCredit(prefs.wallpaper)?.let {
+            val credit = wallpaperCredit(prefs.wallpaper) ?: "Dino artwork".takeUnless { prefs.wallpaper == StartWallpaper.Theme }
+            credit?.let {
                 Text(
                     it,
                     Modifier.padding(horizontal = DinoMetrics.gutter, vertical = 8.dp),
@@ -206,7 +211,7 @@ private fun WallpaperTile(wallpaper: StartWallpaper, selected: Boolean, choose: 
     val shape = RoundedCornerShape(18.dp)
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.fillMaxWidth().aspectRatio(1.28f).clip(shape)
+        Modifier.fillMaxWidth().aspectRatio(1.14f).clip(shape)
             .border(if (selected) 2.dp else 0.5.dp, if (selected) colors.primary else colors.outlineVariant, shape)
             .selectable(selected, role = Role.RadioButton, onClick = choose)
     ) {

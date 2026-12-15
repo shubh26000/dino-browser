@@ -403,7 +403,7 @@ internal fun OverlaySurface(
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 val density = LocalDensity.current
                 val dockedPhone = docked && !wide && !side
-                val aboveDock = if (dockedPhone && WindowInsets.ime.getBottom(density) == 0) browserDockHeight + browserDockGap + 4.dp else 8.dp
+                val aboveDock = if (dockedPhone && WindowInsets.ime.getBottom(density) == 0) browserDockHeight + floatingDockGap + 4.dp else 8.dp
                 val wanted = if (wide) {
                     maxHeight * .80f
                 } else if (side) {

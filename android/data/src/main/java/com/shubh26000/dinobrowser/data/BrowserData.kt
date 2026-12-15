@@ -72,7 +72,9 @@ enum class PanelTile {
 enum class MotionMode { System, Reduced, Off }
 enum class BrowserLayout { Classic, Bottom, Compact }
 enum class ShieldsLevel { Standard, Aggressive, Off }
-enum class StartWallpaper { Theme, AlpineLake, Waterfall, DesertDusk, MilkyWay, PacificCoast, Aurora, Canyon }
+enum class StartWallpaper { Theme, AlpineLake, Waterfall, DesertDusk, MilkyWay, PacificCoast, Aurora, Canyon, RedwoodMist }
+
+internal val defaultStartWallpaper = StartWallpaper.RedwoodMist
 enum class SoundOutput { Auto, Speakers, Headphones }
 
 data class SitePreferences(
@@ -102,13 +104,13 @@ data class Preferences(
     val suggestions: Boolean = true,
     val fullAddress: Boolean = false,
     val externalNewTab: Boolean = true,
-    val showClock: Boolean = false,
+    val showClock: Boolean = true,
     val showDate: Boolean = true,
     val clock24: Boolean = false,
     val showSeconds: Boolean = false,
     val showSearchBox: Boolean = false,
-    val showShortcuts: Boolean = false,
-    val wallpaper: StartWallpaper = StartWallpaper.DesertDusk,
+    val showShortcuts: Boolean = true,
+    val wallpaper: StartWallpaper = defaultStartWallpaper,
     val startWidgets: Boolean = false,
     val haptic: Boolean = true,
     val swipePanel: Boolean = true,

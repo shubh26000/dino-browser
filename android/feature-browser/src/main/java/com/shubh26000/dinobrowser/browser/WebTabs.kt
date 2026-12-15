@@ -94,6 +94,7 @@ internal class WebTab(val id: String = UUID.randomUUID().toString()) {
     var mobileAgent: String? = null
     var scroll = 0
     var siteColor by mutableStateOf<Int?>(null)
+    var siteColorRequest = 0L
     var chromeHidden by mutableStateOf(false)
     var toolbarScrollDelta = 0
     var lastToolbarScroll by androidx.compose.runtime.mutableLongStateOf(0L)
@@ -416,7 +417,8 @@ internal class WebTabs(
     private fun beginNavigation(tab: WebTab, url: String): String {
         if (tab == active) denyMedia()
         updateSite(tab, url, getPreferences())
-        tab.siteColor = null
+        tab.siteColorRequest++
+        tab.favicon = null
         tab.thumbnail = null
         tab.console.clear()
         tab.chromeHidden = false
@@ -453,6 +455,28 @@ internal class WebTabs(
                 },
             null
         )
+    }
+
+    private fun readSiteColor(tab: WebTab, view: WebView, url: String) {
+        if (privateProfile != null || tab.web !== view || tab.url != url || tab.error != null) return
+        if (tab.policy.blockScripts) {
+            tab.siteColor = null
+            return
+        }
+        val request = ++tab.siteColorRequest
+        view.evaluateJavascript(readPageColorScript) { value ->
+            if (tab.siteColorRequest == request &&
+                tab.web === view &&
+                tab.url == url &&
+                view.url == url &&
+                tab.error == null &&
+                !tab.policy.blockScripts
+            ) {
+                val rgb = value?.takeIf { it.length == 9 && it.startsWith("\"#") && it.endsWith('"') }
+                    ?.substring(2, 8)?.toIntOrNull(16)
+                tab.siteColor = rgb?.or(0xff000000.toInt())
+            }
+        }
     }
 
     private fun toSaved(tab: WebTab): SavedTab = SavedTab(tab.id, tab.url.takeUnless { tab.atHome }, tab.title, tab.pinned, tab.lastUsed, tab.group)
@@ -508,7 +532,8 @@ internal class WebTabs(
                 tab.lastToolbarScroll = android.os.SystemClock.uptimeMillis()
                 val accumulated = tab.toolbarScrollDelta
                 tab.toolbarScrollDelta = if ((accumulated > 0) == (delta > 0)) accumulated + delta else delta
-                if (y < threshold || tab.toolbarScrollDelta < -threshold || !web.canScrollVertically(1)) {
+                val revealInlineToolbar = context.resources.configuration.usesInlineBrowserToolbar && !web.canScrollVertically(1)
+                if (y < threshold || tab.toolbarScrollDelta < -threshold || revealInlineToolbar) {
                     tab.chromeHidden = false
                     tab.toolbarScrollDelta = 0
                 } else if (tab.toolbarScrollDelta > threshold) {
@@ -573,8 +598,20 @@ internal class WebTabs(
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             if (tab.web != view || !isWebAddress(url)) return
+            val changed = tab.url != url && tab.progress == 100 && !isReload && privateProfile == null
             tab.url = url
             refreshHistory(tab, view)
+            if (changed) {
+                // Client-side routes can update their styles after changing the URL.
+                val request = tab.siteColorRequest
+                view.postDelayed({
+                    if (request == tab.siteColorRequest) readSiteColor(tab, view, url)
+                }, 180)
+            }
+        }
+
+        override fun onPageCommitVisible(view: WebView, url: String) {
+            readSiteColor(tab, view, url)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
@@ -585,16 +622,7 @@ internal class WebTabs(
             if (tab.error == null) {
                 tab.title = view.title?.takeIf(String::isNotBlank) ?: url
                 onVisit(url, tab.title)
-                if (!tab.policy.blockScripts) {
-                    view.evaluateJavascript(
-                        """(function(){const t=[...document.querySelectorAll('meta[name="theme-color"]')].find(e=>!e.media||matchMedia(e.media).matches);return t?t.content:''})()"""
-                    ) { value ->
-                        if (tab.web == view && tab.url == url) {
-                            val hex = value.trim('"').takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }
-                            if (hex != null) tab.siteColor = android.graphics.Color.parseColor(hex)
-                        }
-                    }
-                }
+                readSiteColor(tab, view, url)
             }
             if (tab.scroll > 0) {
                 view.scrollTo(0, tab.scroll)
@@ -693,6 +721,8 @@ internal class WebTabs(
     }
 
     private fun fail(tab: WebTab, error: String) {
+        tab.siteColorRequest++
+        tab.siteColor = null
         tab.error = error
         tab.progress = 100
     }

@@ -65,7 +65,7 @@
     <string name="pref_appearance_haptics_summary">Give a short vibration when a toolbar long-press is recognized.</string>
     <string name="pref_appearance_haptics_words">vibration tick accessibility</string>
     <string name="pref_appearance_site_colors_title">Match browser colors to site</string>
-    <string name="pref_appearance_site_colors_summary">Blend supported website theme colors into the chrome.</string>
+    <string name="pref_appearance_site_colors_summary">Blend website and start page wallpaper colors into the browser controls.</string>
     <string name="pref_appearance_site_colors_words">adaptive tint website colors</string>
     <string name="pref_appearance_system_bars_title">Tint status and navigation bars</string>
     <string name="pref_appearance_system_bars_summary">Extend the browser chrome color into Android system insets.</string>

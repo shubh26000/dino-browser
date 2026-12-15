@@ -24,6 +24,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
+internal data class WebDockArea(
+    val height: Int,
+    val sideInset: Int,
+    val bottomInset: Int,
+    val collapsed: Boolean,
+    val rtl: Boolean
+)
+
 @Composable
 internal fun rememberWallpaperGlass(resource: Int?): GlassBackdrop? {
     if (resource == null) return null
@@ -50,21 +58,18 @@ internal fun rememberWallpaperGlass(resource: Int?): GlassBackdrop? {
 internal fun rememberWebGlass(
     tab: WebTab,
     enabled: Boolean,
-    frozen: Boolean,
-    dockSize: Int,
-    dockGap: Int,
-    rtl: Boolean
+    dock: WebDockArea? = null
 ): GlassBackdrop? {
     val web = tab.web
-    var sample by remember(tab.id, tab.url, web, enabled, frozen, dockSize, dockGap, rtl) { mutableStateOf<GlassBackdrop?>(null) }
-    LaunchedEffect(tab, tab.url, web, enabled, frozen, dockSize, dockGap, rtl) {
+    var sample by remember(tab.id, tab.url, web, enabled) { mutableStateOf<GlassBackdrop?>(null) }
+    LaunchedEffect(tab, tab.url, web, enabled, dock) {
         if (!enabled || web == null) return@LaunchedEffect
-        if (frozen) {
-            sample = readWebGlass(tab, web, true, dockSize, dockGap, rtl)
+        if (dock == null) {
+            sample = readWebGlass(tab, web, null)
         } else {
             snapshotFlow { tab.lastToolbarScroll }.collectLatest { event ->
                 delay((170 - (SystemClock.uptimeMillis() - event)).coerceAtLeast(0))
-                sample = readWebGlass(tab, web, false, dockSize, dockGap, rtl)
+                sample = readWebGlass(tab, web, dock)
             }
         }
     }
@@ -74,25 +79,30 @@ internal fun rememberWebGlass(
 private suspend fun readWebGlass(
     tab: WebTab,
     web: android.webkit.WebView,
-    frozen: Boolean,
-    dockSize: Int,
-    dockGap: Int,
-    rtl: Boolean
+    dock: WebDockArea?
 ): GlassBackdrop? {
-    // Let Compose apply the new viewport before sampling.
+    // Allow the hosted view to finish layout before reading the glass backdrop.
     withFrameNanos { }
-    if (tab.web !== web || !web.isAttachedToWindow || web.width <= dockSize + dockGap || web.height <= dockSize + dockGap) {
+    if (tab.web !== web || !web.isAttachedToWindow || web.width <= 0 || web.height <= 0) {
         return null
     }
-    val area = if (frozen) {
+    val area = if (dock == null) {
         Rect(0, 0, web.width, web.height)
     } else {
-        val left = if (rtl) dockGap else web.width - dockGap - dockSize
-        Rect(left, web.height - dockSize, left + dockSize, web.height)
+        val width = web.width - dock.sideInset * 2
+        val bottom = web.height - dock.bottomInset
+        if (width <= 0 || bottom < dock.height) return null
+        val lensWidth = if (dock.collapsed) dock.height.coerceAtMost(width) else width
+        val left = if (dock.rtl) dock.sideInset else web.width - dock.sideInset - lensWidth
+        Rect(left, bottom - dock.height, left + lensWidth, bottom)
     }
     // A tiny source throws away text and fine detail before it enters Compose.
-    val width = if (frozen) 24 else 6
-    val height = if (frozen) (width * area.height() / area.width()).coerceIn(8, 42) else 6
+    val width = when {
+        dock == null -> 24
+        dock.collapsed -> 6
+        else -> 18
+    }
+    val height = (width * area.height() / area.width()).coerceIn(if (dock == null) 8 else 3, 42)
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val drawn = runCatching {
         Canvas(bitmap).apply {

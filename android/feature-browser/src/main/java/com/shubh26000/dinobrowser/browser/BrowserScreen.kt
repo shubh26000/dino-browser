@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.DownloadManager
 import android.app.role.RoleManager
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.view.View
@@ -13,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
@@ -21,6 +23,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -55,7 +58,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -89,7 +91,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -106,6 +108,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -124,6 +127,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.shubh26000.dinobrowser.data.BrowserData
 import com.shubh26000.dinobrowser.data.BrowserLayout
 import com.shubh26000.dinobrowser.data.BrowserRepository
+import com.shubh26000.dinobrowser.data.BrowserTheme
 import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.PanelTile
 import com.shubh26000.dinobrowser.data.Preferences
@@ -572,24 +576,24 @@ private fun BrowserWindow(
     }
     val palette = LocalDinoPalette.current
     val uiConfiguration = LocalConfiguration.current
-    val inlineToolbar = uiConfiguration.screenWidthDp >= 600 || uiConfiguration.screenWidthDp > uiConfiguration.screenHeightDp
+    val inlineToolbar = uiConfiguration.usesInlineBrowserToolbar
     val shouldCollapse = preferences.hideToolbars && tab.chromeHidden && !tab.atHome && !editing && overlay == null
     val collapsed = shouldCollapse
-    var roomyViewport by remember(tab.id) { mutableStateOf(false) }
-    LaunchedEffect(tab.id, shouldCollapse) {
-        if (shouldCollapse) {
-            delay(175)
-            while (android.os.SystemClock.uptimeMillis() - tab.lastToolbarScroll < 155) delay(80)
-        }
-        roomyViewport = shouldCollapse
-    }
     val compactLayout = !inlineToolbar && preferences.layout == BrowserLayout.Compact
     val wallpaperDock = tab.atHome && !privateMode && !inlineToolbar && preferences.layout == BrowserLayout.Classic
-    val overlayPageDock = !inlineToolbar && !wallpaperDock && preferences.layout == BrowserLayout.Classic && !editing
+    val classicFloatingDock = !inlineToolbar && !wallpaperDock && preferences.layout == BrowserLayout.Classic && !editing
+    val floatingBottomControls = !inlineToolbar && preferences.layout != BrowserLayout.Classic && pageUrl != null && tab.error == null
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val dockPixels = with(density) { browserDockHeight.roundToPx() }
-    val dockInset = with(density) { browserDockInset.roundToPx() }
+    val dockArea = with(density) {
+        WebDockArea(
+            browserDockHeight.roundToPx(),
+            browserDockInset.roundToPx(),
+            floatingDockGap.roundToPx(),
+            shouldCollapse && !compactLayout,
+            rtl
+        )
+    }
     val canSampleWeb = !privateMode &&
         glassQuality.tier != GlassTier.Solid &&
         page == BrowserPage.Browser &&
@@ -597,29 +601,41 @@ private fun BrowserWindow(
         pageUrl != null &&
         tab.progress == 100 &&
         tab.error == null
-    val dockBackdrop = rememberWebGlass(tab, canSampleWeb && overlayPageDock && roomyViewport && shouldCollapse, false, dockPixels, dockInset, rtl)
+    val dockBackdrop = rememberWebGlass(tab, canSampleWeb && overlay == null && (classicFloatingDock || floatingBottomControls), dockArea)
     val modalBackdrop = rememberWebGlass(
         tab,
-        canSampleWeb && (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Shields || overlay == BrowserOverlay.Sound),
-        true,
-        dockPixels,
-        dockInset,
-        rtl
+        canSampleWeb && (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Shields || overlay == BrowserOverlay.Sound)
     )
-    val menuWallpaper = wallpaperImage(preferences.wallpaper).takeIf {
-        (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Start) && tab.atHome && !privateMode && glassQuality.tier != GlassTier.Solid
+    val matchColors = !privateMode && preferences.matchSiteColors && preferences.theme != BrowserTheme.HighContrast
+    val wallpaper = wallpaperImage(preferences.wallpaper).takeIf { page == BrowserPage.Browser && tab.atHome && !privateMode }
+    val wallpaperBackdrop = rememberWallpaperGlass(
+        wallpaper.takeIf {
+            matchColors || (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Start) && glassQuality.tier != GlassTier.Solid
+        }
+    )
+    val snackbarClearance = when {
+        floatingBottomControls && !compactLayout && !editing -> browserDockHeight + DinoMetrics.addressHeight + floatingDockGap * 2
+        floatingBottomControls || classicFloatingDock -> browserDockHeight + floatingDockGap * 2
+        wallpaperDock -> browserDockHeight + browserDockGap * 2
+        else -> 0.dp
     }
-    val wallpaperBackdrop = rememberWallpaperGlass(menuWallpaper)
-    val fullDockClearance = browserDockHeight + browserDockGap * 2
     val motionMode = LocalDinoMotion.current
     val fadeDuration = DinoMotion.duration(motionMode, 135)
     val showChrome = if (fadeDuration > 0) fadeIn(tween(fadeDuration, easing = DinoMotion.enter)) else EnterTransition.None
     val hideChrome = if (fadeDuration > 0) fadeOut(tween(fadeDuration, easing = DinoMotion.exit)) else ExitTransition.None
-    val themeTarget = tab.siteColor?.takeIf { data.preferences.matchSiteColors && pageUrl != null }
+    val host = siteHost(pageUrl)
+    val site = preferences.sites[host] ?: SitePreferences()
+    val policy = ShieldPolicy.resolve(preferences, site)
+    val themeTarget = when {
+        !matchColors || page != BrowserPage.Browser -> null
+        tab.atHome -> wallpaperBackdrop?.tone
+        tab.error == null && !policy.blockScripts -> tab.siteColor?.let { Color(it) }
+        else -> null
+    }
     val chrome by animateColorAsState(
-        themeTarget?.let { lerp(Color(palette.surface), Color(it), .15f) } ?: Color(palette.surface),
-        tween(DinoMotion.duration(motionMode, DinoMetrics.CHROME_MILLIS), easing = DinoMotion.standard),
-        label = "site chrome"
+        browserChromeTint(palette, themeTarget),
+        tween(DinoMotion.duration(motionMode, 420, 120), easing = DinoMotion.standard),
+        label = "browser surface tint"
     )
 
     fun expandControls() {
@@ -628,20 +644,29 @@ private fun BrowserWindow(
     }
     val toolbar: @Composable (Boolean) -> Unit = { compact ->
         Column {
-            AddressBar(
-                pageUrl, tab.title, tab.progress, editing, address, focus, ::edit,
-                { submit(address.text.toString()) }, ::doneEditing, tabs::reload, preferences.fullAddress,
-                googleSearch = preferences.engine == SearchEngine.Google,
-                switchPosition = {
-                    updatePreferences { it.withLayout(if (it.layout == BrowserLayout.Classic) BrowserLayout.Bottom else BrowserLayout.Classic) }
-                },
-                shields = if (pageUrl != null) ({ overlay = BrowserOverlay.Shields }) else null,
-                condensed = compact || (collapsed && preferences.layout != BrowserLayout.Classic),
-                collapsed = collapsed && preferences.layout != BrowserLayout.Classic,
-                count = if (compact && !editing) tabs.tabs.size else null,
-                viewTabs = ::viewTabs,
-                expand = ::expandControls
-            )
+            Box(Modifier.testTag("browser-address-surface")) {
+                AddressBar(
+                    pageUrl, tab.title, tab.progress, editing, address, focus, ::edit,
+                    { submit(address.text.toString()) }, ::doneEditing, tabs::reload, preferences.fullAddress,
+                    googleSearch = preferences.engine == SearchEngine.Google,
+                    favicon = tab.favicon.takeIf { !privateMode && !tab.atHome && tab.error == null },
+                    switchPosition = {
+                        updatePreferences { it.withLayout(if (it.layout == BrowserLayout.Classic) BrowserLayout.Bottom else BrowserLayout.Classic) }
+                    },
+                    shields = if (pageUrl != null) ({ overlay = BrowserOverlay.Shields }) else null,
+                    condensed = compact || (collapsed && preferences.layout != BrowserLayout.Classic),
+                    collapsed = collapsed && preferences.layout != BrowserLayout.Classic,
+                    count = if (compact && !editing) tabs.tabs.size else null,
+                    viewTabs = ::viewTabs,
+                    expand = ::expandControls
+                )
+                PageLoadLine(
+                    tab.id,
+                    tab.progress,
+                    !editing && !tab.atHome && tab.progress < 100,
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
+                )
+            }
             if (editing) {
                 val suggestionHistory = remember(data.bookmarks, data.history) {
                     data.bookmarks.map { it.title to it.url } + data.history.take(60).map { it.title to it.url }
@@ -682,14 +707,9 @@ private fun BrowserWindow(
                     }
                 }
             }
-            if (tab.progress < 100 && !tab.atHome) {
-                LinearProgressIndicator(progress = { tab.progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp))
-            }
         }
     }
 
-    val host = siteHost(pageUrl)
-    val site = preferences.sites[host] ?: SitePreferences()
     val transientSound = remember { androidx.compose.runtime.mutableStateMapOf<String, SitePreferences>() }
     val siteSound = if (preferences.rememberEqualizer) {
         site
@@ -739,7 +759,6 @@ private fun BrowserWindow(
             previewBands = null
         }
     }
-    val policy = ShieldPolicy.resolve(preferences, site)
     val hasSite = host != null
     val canUsePage = pageUrl != null && tab.web != null
     val activeDownload = downloads.any { item ->
@@ -1002,6 +1021,49 @@ private fun BrowserWindow(
             controls(it, true)
         }
     }
+    val floatingDock: @Composable () -> Unit = {
+        BrowserDock(shouldCollapse, ::expandControls, chrome, null, GlassVariant.Regular, dockBackdrop) { controls(it, true) }
+    }
+    val bottomControls: @Composable (Modifier) -> Unit = { modifier ->
+        Column(
+            modifier.padding(
+                start = if (floatingBottomControls) browserDockInset else GlassTokens.margin,
+                end = if (floatingBottomControls) browserDockInset else GlassTokens.margin,
+                top = browserDockGap,
+                bottom = if (floatingBottomControls) floatingDockGap else browserDockGap
+            ),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (compactLayout && !editing) {
+                GlassSurface(Modifier.height(browserDockHeight), tint = chrome, backdrop = dockBackdrop) {
+                    Row(
+                        Modifier.fillMaxWidth().pointerInput(preferences.swipePanel) {
+                            var drag = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { drag = 0f },
+                                onDragEnd = {
+                                    if (preferences.swipePanel && drag < -44.dp.toPx()) viewTabs()
+                                }
+                            ) { change, delta ->
+                                change.consume()
+                                drag += delta
+                            }
+                        },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DinoIconButton(Glyph.Back, "Back", enabled = !tab.atHome) { tabs.back() }
+                        Box(Modifier.weight(1f)) { toolbar(true) }
+                        DinoIconButton(Glyph.Menu, "Browser menu", onClick = ::openPanel)
+                    }
+                }
+            } else {
+                GlassSurface(tint = chrome) { toolbar(false) }
+                AnimatedVisibility(!editing, enter = showChrome, exit = hideChrome) {
+                    if (floatingBottomControls) floatingDock() else dockContent(null, GlassVariant.Regular)
+                }
+            }
+        }
+    }
 
     fun flag(value: Boolean) = context.getString(if (value) R.string.panel_on else R.string.panel_off)
     val tileControls = preferences.tiles.map { tile ->
@@ -1101,7 +1163,7 @@ private fun BrowserWindow(
                     }
                 },
             snackbarHost = {
-                SnackbarHost(snackbar, Modifier.padding(bottom = if (page == BrowserPage.Browser && (overlayPageDock || wallpaperDock)) fullDockClearance else 0.dp)) {
+                SnackbarHost(snackbar, Modifier.padding(bottom = if (page == BrowserPage.Browser) snackbarClearance else 0.dp)) {
                     GlassSnackbar(it)
                 }
             },
@@ -1135,37 +1197,8 @@ private fun BrowserWindow(
                 }
             },
             bottomBar = {
-                if (page == BrowserPage.Browser && !inlineToolbar && preferences.layout != BrowserLayout.Classic) {
-                    Column(Modifier.padding(horizontal = GlassTokens.margin, vertical = browserDockGap), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        if (compactLayout && !editing) {
-                            GlassSurface(tint = chrome) {
-                                Row(
-                                    Modifier.fillMaxWidth().pointerInput(preferences.swipePanel) {
-                                        var drag = 0f
-                                        detectVerticalDragGestures(
-                                            onDragStart = { drag = 0f },
-                                            onDragEnd = {
-                                                if (preferences.swipePanel && drag < -44.dp.toPx()) viewTabs()
-                                            }
-                                        ) { change, delta ->
-                                            change.consume()
-                                            drag += delta
-                                        }
-                                    },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    DinoIconButton(Glyph.Back, "Back", enabled = !tab.atHome) { tabs.back() }
-                                    Box(Modifier.weight(1f)) { toolbar(true) }
-                                    DinoIconButton(Glyph.Menu, "Browser menu", onClick = ::openPanel)
-                                }
-                            }
-                        } else {
-                            GlassSurface(tint = chrome) { toolbar(false) }
-                            AnimatedVisibility(!editing, enter = showChrome, exit = hideChrome) {
-                                dockContent(null, GlassVariant.Regular)
-                            }
-                        }
-                    }
+                if (page == BrowserPage.Browser && !inlineToolbar && preferences.layout != BrowserLayout.Classic && !floatingBottomControls) {
+                    bottomControls(Modifier)
                 }
             }
         ) { insets ->
@@ -1177,13 +1210,8 @@ private fun BrowserWindow(
             }
             when (page) {
                 BrowserPage.Browser -> Box(body) {
-                    // The dock animates immediately. Resize the WebView only after a downward fling settles.
-                    val clearance = when {
-                        !overlayPageDock -> 0.dp
-                        roomyViewport && shouldCollapse -> browserDockGap
-                        else -> fullDockClearance
-                    }
-                    Column(Modifier.fillMaxSize().padding(bottom = clearance).onGloballyPositioned { browserBounds = it.boundsInWindow() }) {
+                    // Floating controls are siblings of the page so their motion never reflows the WebView.
+                    Column(Modifier.fillMaxSize().onGloballyPositioned { browserBounds = it.boundsInWindow() }) {
                         if (findQuery != null) {
                             GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 4.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1224,12 +1252,15 @@ private fun BrowserWindow(
                             tab.error != null -> PageMessage("This page couldn’t load", tab.error.orEmpty(), "Reload page", tabs::reload)
                             else -> Box(Modifier.fillMaxSize()) {
                                 HostedView(tab.web, Modifier.fillMaxSize())
-                                if (collapsed) {
+                                val topEdge = preferences.layout == BrowserLayout.Classic
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = collapsed,
+                                    modifier = Modifier.align(if (topEdge) Alignment.TopCenter else Alignment.BottomCenter),
+                                    enter = showChrome,
+                                    exit = hideChrome
+                                ) {
                                     ScrollEdgeEffect(
-                                        top = preferences.layout == BrowserLayout.Classic,
-                                        modifier = Modifier.align(
-                                            if (preferences.layout == BrowserLayout.Classic) Alignment.TopCenter else Alignment.BottomCenter
-                                        ),
+                                        top = topEdge,
                                         tint = chrome
                                     )
                                 }
@@ -1241,10 +1272,12 @@ private fun BrowserWindow(
                             }
                         }
                     }
-                    if (overlayPageDock) {
-                        Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = browserDockInset, vertical = browserDockGap)) {
-                            BrowserDock(shouldCollapse, ::expandControls, chrome, null, GlassVariant.Regular, dockBackdrop) { controls(it, true) }
+                    if (classicFloatingDock) {
+                        Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = browserDockInset).padding(bottom = floatingDockGap)) {
+                            floatingDock()
                         }
+                    } else if (floatingBottomControls) {
+                        bottomControls(Modifier.align(Alignment.BottomCenter))
                     }
                 }
                 BrowserPage.Tabs -> TabBoard(
@@ -1255,6 +1288,7 @@ private fun BrowserWindow(
                     wallpaper = preferences.wallpaper,
                     confirmCloseMany = preferences.confirmCloseMany,
                     privateMode = privateMode,
+                    matchSiteColors = matchColors,
                     switchMode = if (privateMode && activity != null) {
                         (
                             {
@@ -1610,6 +1644,7 @@ private fun AddressBar(
     reload: () -> Unit,
     fullAddress: Boolean,
     googleSearch: Boolean,
+    favicon: Bitmap?,
     switchPosition: () -> Unit,
     shields: (() -> Unit)?,
     condensed: Boolean,
@@ -1653,6 +1688,14 @@ private fun AddressBar(
             DinoIconButton(Glyph.Forward, "Go", onClick = go)
             DinoIconButton(Glyph.Close, "Close address editing", onClick = close)
         } else {
+            val ink = MaterialTheme.colorScheme.onSurface
+            val addressPlate = if (condensed) {
+                Modifier
+            } else {
+                Modifier.padding(vertical = 3.dp)
+                    .background(ink.copy(alpha = .055f), GlassTokens.capsule)
+                    .border(.5.dp, ink.copy(alpha = .11f), GlassTokens.capsule)
+            }
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(GlassTokens.capsule)
                     .combinedClickable(
@@ -1661,6 +1704,7 @@ private fun AddressBar(
                         onClick = if (collapsed) expand else edit,
                         onLongClick = switchPosition
                     )
+                    .then(addressPlate)
                     .padding(horizontal = if (condensed) 6.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)
@@ -1669,7 +1713,20 @@ private fun AddressBar(
                     if (url == null && googleSearch) {
                         Image(painterResource(R.drawable.google_search), contentDescription = null, modifier = Modifier.size(22.dp))
                     } else {
-                        DinoGlyph(if (url == null) Glyph.Search else Glyph.Globe, MaterialTheme.colorScheme.onSurface)
+                        Crossfade(
+                            targetState = favicon,
+                            modifier = Modifier.size(24.dp),
+                            animationSpec = tween(DinoMotion.duration(LocalDinoMotion.current, 155)),
+                            label = "site icon"
+                        ) { icon ->
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                if (icon == null) {
+                                    DinoGlyph(if (url == null) Glyph.Search else Glyph.Globe, MaterialTheme.colorScheme.onSurface)
+                                } else {
+                                    Image(remember(icon) { icon.asImageBitmap() }, contentDescription = null, modifier = Modifier.size(19.dp))
+                                }
+                            }
+                        }
                     }
                 }
                 Text(

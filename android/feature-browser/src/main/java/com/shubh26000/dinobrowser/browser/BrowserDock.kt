@@ -1,5 +1,6 @@
 package com.shubh26000.dinobrowser.browser
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -47,6 +48,10 @@ import kotlin.math.roundToInt
 internal val browserDockHeight = 50.dp
 internal val browserDockGap = 4.dp
 internal val browserDockInset = 10.dp
+internal val floatingDockGap = 10.dp
+
+internal val Configuration.usesInlineBrowserToolbar: Boolean
+    get() = screenWidthDp >= 600 || screenWidthDp > screenHeightDp
 
 @Composable
 internal fun BrowserDock(
@@ -66,7 +71,6 @@ internal fun BrowserDock(
         label = "browser dock width"
     )
     val controlsVisible by remember { derivedStateOf { expansion >= .8f } }
-    val compactLens by remember { derivedStateOf { expansion <= .05f } }
     BoxWithConstraints(Modifier.fillMaxWidth().height(browserDockHeight)) {
         val available = maxWidth
         val shape = remember(available) {
@@ -74,7 +78,7 @@ internal fun BrowserDock(
                 override fun toPx(shapeSize: Size, density: Density): Float = with(density) {
                     val span = (available - browserDockHeight).toPx().coerceAtLeast(1f)
                     val proportion = ((shapeSize.width - browserDockHeight.toPx()) / span).coerceIn(0f, 1f)
-                    lerp(25.dp.toPx(), 17.dp.toPx(), proportion)
+                    lerp(25.dp.toPx(), 22.dp.toPx(), proportion)
                 }
             })
         }
@@ -90,14 +94,19 @@ internal fun BrowserDock(
             engine = engine,
             variant = variant,
             tint = tint,
-            rimStrength = .52f,
-            backdrop = backdrop.takeIf { collapsed && compactLens }
+            rimStrength = .68f,
+            backdrop = backdrop
         ) {
             if (quality.tier != GlassTier.Solid) {
                 val accent = MaterialTheme.colorScheme.primary
                 Box(
                     Modifier.matchParentSize().background(
-                        Brush.verticalGradient(listOf(accent.copy(alpha = .09f), Color.Transparent))
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = .12f),
+                            .42f to accent.copy(alpha = .045f),
+                            .8f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = .08f)
+                        )
                     )
                 )
             }

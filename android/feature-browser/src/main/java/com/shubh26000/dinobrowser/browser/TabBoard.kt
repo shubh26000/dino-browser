@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,6 +80,7 @@ import com.shubh26000.dinobrowser.ui.DinoMetrics
 import com.shubh26000.dinobrowser.ui.DinoMotion
 import com.shubh26000.dinobrowser.ui.Glyph
 import com.shubh26000.dinobrowser.ui.LocalDinoMotion
+import com.shubh26000.dinobrowser.ui.LocalDinoPalette
 
 @Composable
 internal fun TabStrip(tabs: WebTabs, select: (WebTab) -> Unit, newTab: (Rect?) -> Unit) {
@@ -109,6 +111,7 @@ internal fun TabBoard(
     wallpaper: StartWallpaper,
     confirmCloseMany: Boolean,
     privateMode: Boolean,
+    matchSiteColors: Boolean,
     switchMode: (() -> Unit)?,
     newTab: (Rect?) -> Unit,
     done: () -> Unit,
@@ -130,6 +133,7 @@ internal fun TabBoard(
     val motion = LocalGlassQuality.current.motion
     val motionMode = LocalDinoMotion.current
     val colors = MaterialTheme.colorScheme
+    val palette = LocalDinoPalette.current
     val keyboard = LocalSoftwareKeyboardController.current
     val wide = LocalConfiguration.current.screenWidthDp >= 620
     var actionsOpen by remember { mutableStateOf(false) }
@@ -235,8 +239,14 @@ internal fun TabBoard(
                     val active = tab == tabs.active
                     val marked = tab.id in selectedIds
                     val shape = RoundedCornerShape(20.dp)
+                    val siteTone = tab.siteColor
+                        ?.takeIf { matchSiteColors && active && !marked && !tab.atHome && tab.error == null && !tab.policy.blockScripts }
                     val fill by animateColorAsState(
-                        if (active || marked) colors.primaryContainer else colors.surfaceVariant,
+                        when {
+                            siteTone != null -> browserChromeTint(palette, Color(siteTone))
+                            active || marked -> colors.primaryContainer
+                            else -> colors.surfaceVariant
+                        },
                         tween(DinoMotion.duration(motionMode, 170), easing = DinoMotion.standard),
                         label = "tab selection"
                     )

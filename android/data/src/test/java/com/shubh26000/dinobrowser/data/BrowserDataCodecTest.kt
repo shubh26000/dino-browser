@@ -83,13 +83,29 @@ class BrowserDataCodecTest {
     fun stockStartPageBecomesWallpaperOnlyAndCustomizedStartPageSurvives() {
         val previous = """{"schema":3,"preferences":{"wallpaper":"Theme","showClock":true,"showSearchBox":true,"showShortcuts":true,"startWidgets":true}}""".toByteArray()
         val minimal = BrowserDataCodec.decode(previous).preferences
-        assertEquals(StartWallpaper.DesertDusk, minimal.wallpaper)
+        assertEquals(StartWallpaper.RedwoodMist, minimal.wallpaper)
         assertFalse(minimal.showClock || minimal.showSearchBox || minimal.showShortcuts || minimal.startWidgets)
         val customized = """{"schema":3,"preferences":{"wallpaper":"Waterfall","showClock":true,"showSearchBox":false,"showShortcuts":true,"startWidgets":false}}""".toByteArray()
         val restored = BrowserDataCodec.decode(customized).preferences
         assertEquals(StartWallpaper.Waterfall, restored.wallpaper)
         assertTrue(restored.showClock && restored.showShortcuts)
         assertFalse(restored.showSearchBox || restored.startWidgets)
+    }
+
+    @Test
+    fun redwoodIsTheDefaultAndTheOldStockWallpaperMigratesOnce() {
+        assertEquals(StartWallpaper.RedwoodMist, BrowserData().preferences.wallpaper)
+        val missing = """{"schema":3,"preferences":{}}""".toByteArray()
+        assertEquals(StartWallpaper.RedwoodMist, BrowserDataCodec.decode(missing).preferences.wallpaper)
+        val stock = """{"schema":3,"preferences":{"startPageLayoutRevision":2,"wallpaper":"DesertDusk","showClock":false,"showSearchBox":false,"showShortcuts":false,"startWidgets":false}}"""
+        val migrated = BrowserDataCodec.decode(stock.toByteArray()).preferences
+        assertEquals(StartWallpaper.RedwoodMist, migrated.wallpaper)
+        assertFalse(migrated.showClock || migrated.showSearchBox || migrated.showShortcuts || migrated.startWidgets)
+
+        val customized = stock.replace("\"showClock\":false", "\"showClock\":true")
+        assertEquals(StartWallpaper.DesertDusk, BrowserDataCodec.decode(customized.toByteArray()).preferences.wallpaper)
+        val pickedAfterUpgrade = BrowserData(preferences = migrated.copy(wallpaper = StartWallpaper.DesertDusk))
+        assertEquals(pickedAfterUpgrade, BrowserDataCodec.decode(BrowserDataCodec.encode(pickedAfterUpgrade)))
     }
 
     @Test

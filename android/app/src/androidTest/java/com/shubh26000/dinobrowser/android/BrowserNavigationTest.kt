@@ -5,20 +5,25 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -31,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.webkit.WebViewFeature
 import com.shubh26000.dinobrowser.data.BrowserLayout
+import com.shubh26000.dinobrowser.data.BrowserTheme
 import com.shubh26000.dinobrowser.data.LibraryState
 import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.PanelTile
@@ -38,12 +44,15 @@ import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -103,6 +112,72 @@ class BrowserNavigationTest {
             awaitPage(firstPage)
             panelAction("Remove bookmark")
         }
+    }
+
+    @Test
+    fun toolbarBlendsPageColorsAndKeepsItsHeightDuringNavigation() {
+        MockWebServer().use { server ->
+            val finishNavigation = CountDownLatch(1)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val html = when (request.path) {
+                        "/warm" -> """<meta name="theme-color" content="#f70"><title>Dino Warm</title><body style="background:blue">Warm</body>"""
+                        "/cool" -> {
+                            finishNavigation.await(20, TimeUnit.SECONDS)
+                            """<title>Dino Cool</title><body style="background:rgb(0,85,255)">Cool</body>"""
+                        }
+                        else -> return MockResponse().setResponseCode(404)
+                    }
+                    return MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody("<!doctype html>$html")
+                }
+            }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            val base = "http://127.0.0.1:${server.port}"
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            val library = compose.activity.library
+            val original = (library.state.value as LibraryState.Ready).data.preferences
+            try {
+                runBlocking {
+                    library.changePreferences {
+                        it.withLayout(BrowserLayout.Classic).copy(theme = BrowserTheme.Dark, matchSiteColors = true, motion = MotionMode.System)
+                    }
+                }
+                open("$base/warm")
+                awaitPage("Dino Warm")
+                compose.waitUntil(8_000) { toolbarTone().let { it.red > it.blue + .08f } }
+                val warm = toolbarTone()
+                val viewport = pageViewport()
+
+                open("$base/cool")
+                compose.waitUntil(8_000) {
+                    compose.onAllNodesWithContentDescription("Stop loading").fetchSemanticsNodes().isNotEmpty()
+                }
+                assertEquals(warm, toolbarTone())
+                assertEquals(viewport, pageViewport())
+
+                finishNavigation.countDown()
+                awaitPage("Dino Cool")
+                compose.waitUntil(8_000) { toolbarTone().let { it.blue > it.red + .08f } }
+                assertEquals(viewport, pageViewport())
+
+                runBlocking { library.changePreferences { it.copy(matchSiteColors = false) } }
+                compose.waitUntil(8_000) { toolbarTone().let { it.blue - it.red < .06f } }
+            } finally {
+                finishNavigation.countDown()
+                runBlocking {
+                    library.changePreferences {
+                        it.withLayout(original.layout).copy(theme = original.theme, matchSiteColors = original.matchSiteColors, motion = original.motion)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun toolbarTone(): Color {
+        val image = compose.onNodeWithTag("browser-address-surface").captureToImage().toPixelMap()
+        return image[image.width * 3 / 5, image.height * 3 / 4]
     }
 
     @Test
@@ -190,7 +265,7 @@ class BrowserNavigationTest {
     }
 
     @Test
-    fun bottomDockCompactsOnScrollAndCanBeExpanded() {
+    fun floatingDockCompactsAndExpandsWithoutResizingThePage() {
         MockWebServer().use { server ->
             val title = "Dino Dock Fixture"
             server.enqueue(
@@ -207,20 +282,29 @@ class BrowserNavigationTest {
                 runBlocking { library.changePreferences { it.withLayout(BrowserLayout.Classic).copy(hideToolbars = true, reduceGlass = false) } }
                 open("http://127.0.0.1:${server.port}/dock")
                 awaitPage(title)
-                val expandedHeight = checkNotNull(pageViewport()).second
+                val viewport = checkNotNull(pageViewport())
+                assertToolbarFloatsOverPage("Browser menu")
+                compose.waitUntil(8_000) { hasSampledGlass() }
                 compose.runOnIdle {
                     checkNotNull(findWebView(compose.activity.window.decorView)).scrollTo(0, 900)
                 }
                 compose.waitUntil(8_000) {
                     compose.onAllNodesWithContentDescription("Expand browser controls").fetchSemanticsNodes().isNotEmpty()
                 }
-                compose.waitUntil(8_000) { (pageViewport()?.second ?: 0) > expandedHeight }
-                compose.waitUntil(8_000) { hasSampledGlass() }
+                assertToolbarFloatsOverPage("Expand browser controls")
+                assertEquals(viewport, pageViewport())
+                compose.runOnIdle {
+                    val web = checkNotNull(findWebView(compose.activity.window.decorView))
+                    web.scrollTo(0, 100_000)
+                    assertTrue("The test reached the bottom of the website", !web.canScrollVertically(1))
+                }
+                compose.onNodeWithContentDescription("Expand browser controls").assertIsDisplayed()
+                assertEquals(viewport, pageViewport())
                 compose.onNodeWithContentDescription("Expand browser controls").performClick()
                 compose.waitUntil(8_000) {
                     compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
                 }
-                val viewport = pageViewport()
+                assertEquals(viewport, pageViewport())
                 compose.onNodeWithContentDescription("Browser menu").performClick()
                 compose.onNodeWithText("Dino Menu").assertIsDisplayed()
                 compose.waitUntil(8_000) { hasSampledGlass() }
@@ -232,6 +316,54 @@ class BrowserNavigationTest {
                 runBlocking { library.changePreferences { it.withLayout(original.layout).copy(hideToolbars = original.hideToolbars, reduceGlass = original.reduceGlass) } }
             }
         }
+    }
+
+    @Test
+    fun bottomAndCompactLayoutsKeepThePageBehindTheirToolbars() {
+        MockWebServer().use { server ->
+            val title = "Dino Bottom Toolbar Fixture"
+            server.enqueue(
+                MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody("<!doctype html><title>$title</title><body style='min-height:3000px'>$title</body>")
+            )
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            val library = compose.activity.library
+            val original = (library.state.value as LibraryState.Ready).data.preferences.layout
+            try {
+                runBlocking { library.changePreferences { it.withLayout(BrowserLayout.Classic) } }
+                open("http://127.0.0.1:${server.port}/bottom")
+                awaitPage(title)
+                val classicViewport = checkNotNull(pageViewport())
+                for (layout in listOf(BrowserLayout.Bottom, BrowserLayout.Compact)) {
+                    runBlocking { library.changePreferences { it.withLayout(layout) } }
+                    assertToolbarFloatsOverPage("Browser menu")
+                    val viewport = checkNotNull(pageViewport())
+                    assertTrue("$layout should expose the page above the bottom controls too", viewport.second > classicViewport.second)
+                    compose.onNodeWithContentDescription("Browser menu").performClick()
+                    compose.waitUntil(8_000) { compose.onNodeWithText("Dino Menu").isDisplayed() }
+                    assertEquals(viewport, pageViewport())
+                    compose.onNodeWithContentDescription("Done").performClick()
+                    compose.waitUntil(8_000) { compose.onAllNodesWithText("Dino Menu").fetchSemanticsNodes().isEmpty() }
+                    assertEquals(viewport, pageViewport())
+                }
+            } finally {
+                runBlocking { library.changePreferences { it.withLayout(original) } }
+            }
+        }
+    }
+
+    private fun assertToolbarFloatsOverPage(label: String) {
+        val controls = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInWindow
+        val pageBottom = compose.runOnIdle {
+            val view = checkNotNull(findWebView(compose.activity.window.decorView))
+            val location = IntArray(2).also(view::getLocationInWindow)
+            location[1] + view.height
+        }
+        val maximumGap = with(compose.density) { 32.dp.toPx() }
+        assertTrue("$label should float just above the bottom of the web viewport", pageBottom - controls.bottom in 1f..maximumGap)
     }
 
     @Test

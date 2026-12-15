@@ -7,6 +7,8 @@ import org.json.JSONObject
 internal class NewerBrowserDataException : IllegalStateException("A newer Dino version wrote this library.")
 
 internal object BrowserDataCodec {
+    private val startPageWidgets = listOf("showClock", "showSearchBox", "showShortcuts", "startWidgets")
+
     fun encode(data: BrowserData): ByteArray = JSONObject().apply {
         put("schema", 3)
         put(
@@ -81,7 +83,7 @@ internal object BrowserDataCodec {
                 put("motion", data.preferences.motion.name)
                 put("toolbar", JSONArray(data.preferences.toolbar.map { it.name }))
                 put("toolbarLayoutRevision", 4)
-                put("startPageLayoutRevision", 2)
+                put("startPageLayoutRevision", 3)
                 put("tiles", JSONArray(data.preferences.tiles.map { it.name }))
                 put("compactChrome", data.preferences.compactChrome)
                 put("glassIntensity", data.preferences.glassIntensity)
@@ -176,9 +178,23 @@ internal object BrowserDataCodec {
         val stockToolbar = storedToolbar == null ||
             (dockRevision < 2 && storedToolbar == ToolbarSlot.legacyDefault) ||
             (dockRevision < 3 && storedToolbar == ToolbarSlot.previousDefault)
-        val previousStartDefaults = prefs.optInt("startPageLayoutRevision") < 2 &&
+        val startPageRevision = prefs.optInt("startPageLayoutRevision")
+        val savedWallpaper = choice(prefs.text("wallpaper", 32), defaultStartWallpaper)
+        val previousStartDefaults = startPageRevision < 2 &&
             !state.has("shortcuts") &&
-            listOf("showClock", "showSearchBox", "showShortcuts", "startWidgets").all { prefs.flag(it, true) }
+            startPageWidgets.all { prefs.flag(it, true) }
+        val previousStockWallpaper = startPageRevision == 2 &&
+            savedWallpaper == StartWallpaper.DesertDusk &&
+            !state.has("shortcuts") &&
+            startPageWidgets.none { prefs.flag(it) } &&
+            prefs.flag("showDate", true) &&
+            !prefs.flag("clock24") &&
+            !prefs.flag("showSeconds")
+        val wallpaper = if (previousStockWallpaper || (previousStartDefaults && savedWallpaper == StartWallpaper.Theme)) {
+            defaultStartWallpaper
+        } else {
+            savedWallpaper
+        }
         return BrowserData(
             preferences = Preferences(
                 engine = choice(prefs.text("engine", 32), SearchEngine.Google),
@@ -197,9 +213,7 @@ internal object BrowserDataCodec {
                 showSeconds = prefs.flag("showSeconds", false),
                 showSearchBox = !previousStartDefaults && prefs.flag("showSearchBox", false),
                 showShortcuts = !previousStartDefaults && prefs.flag("showShortcuts", state.has("shortcuts")),
-                wallpaper = choice(prefs.text("wallpaper", 32), StartWallpaper.DesertDusk).let {
-                    if (previousStartDefaults && it == StartWallpaper.Theme) StartWallpaper.DesertDusk else it
-                },
+                wallpaper = wallpaper,
                 startWidgets = !previousStartDefaults && prefs.flag("startWidgets", false),
                 pageGestures = prefs.flag("pageGestures", true),
                 invertGestures = prefs.flag("invertGestures"),
