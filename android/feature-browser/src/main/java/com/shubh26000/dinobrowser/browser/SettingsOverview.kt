@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +79,7 @@ internal fun SettingsCheckup(defaultBrowser: Boolean, updateAvailable: Boolean, 
     var dismissed by rememberSaveable { mutableStateOf(false) }
     if (dismissed) return
     val checks = listOf(defaultBrowser, webViewVersion >= 110, preferences.pageGestures, !updateAvailable)
-    Card(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp), shape = GlassTokens.sheet) {
+    SettingsGlassPanel(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp), optical = false) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(progress = { checks.count { it } / checks.size.toFloat() }, Modifier.size(32.dp))
@@ -121,7 +120,7 @@ internal fun SettingsQuickControls(preferences: Preferences, change: ((Preferenc
         }
     } else {
         val chips = shown - "intensity"
-        GlassSurface(Modifier.padding(horizontal = GlassTokens.margin), shape = GlassTokens.sheet) {
+        SettingsGlassPanel(Modifier.padding(horizontal = GlassTokens.margin), optical = false) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 chips.chunked(3).forEach { row ->
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -189,7 +188,7 @@ internal fun SettingsPreview(section: String, preferences: Preferences, blocked:
                 }
             }
         }
-        "shields", "sound" -> Card(Modifier.fillMaxWidth().padding(GlassTokens.margin), shape = GlassTokens.sheet) {
+        "shields", "sound" -> SettingsGlassPanel(Modifier.fillMaxWidth().padding(GlassTokens.margin), optical = false) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Text(if (section == "shields") "$blocked requests blocked this session" else "Equalizer · ${preferences.soundOutput.name}")
                 if (section == "sound") {

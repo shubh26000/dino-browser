@@ -5,7 +5,7 @@
   <p>
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
     ·
-    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.4/Dino-Browser-Android-0.6.4-preview.apk"><strong>📱 Download Android 0.6.4 preview</strong></a>
+    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.7/Dino-Browser-Android-0.6.7-preview.apk"><strong>📱 Download Android 0.6.7 preview</strong></a>
   </p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI status"></a>
@@ -27,7 +27,7 @@
   <thead>
     <tr>
       <th>🖥️ Windows 2.0.2</th>
-      <th>📱 Android 0.6.4 preview</th>
+      <th>📱 Android preview</th>
     </tr>
   </thead>
   <tbody>
@@ -39,7 +39,7 @@
     <tr><th colspan="2" align="left">⚙️ Settings</th></tr>
     <tr>
       <td align="center" valign="top"><a href="docs/screenshots/windows-settings.png"><img src="docs/screenshots/windows-settings.png" width="660" alt="Windows Settings showing searchable navigation, appearance themes, toolbar density, and accent colors"></a></td>
-      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-settings.png"><img src="android/docs/screenshots/dino-glass-settings.png" width="190" alt="Dino Glass Settings showing the search field and grouped settings with icons"></a></td>
+      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-settings.png"><img src="android/docs/screenshots/dino-glass-settings.png" width="190" alt="Dino Glass Settings showing a frosted search bar and translucent category cards"></a></td>
     </tr>
     <tr><th colspan="2" align="left">🎚️ Equalizer</th></tr>
     <tr>
@@ -56,7 +56,7 @@ Click a screenshot to view it at full size. [Windows wallpaper credits](assets/w
 | Edition | Current download | Setup |
 | --- | --- | --- |
 | **Windows** · Electron and Chromium | [2.0.4 release](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.4) | Run the `.exe` installer. In-app updates install when you restart or close Dino. |
-| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.4 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.4) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.4/Dino-Browser-Android-0.6.4-preview.apk.sha256) | Install on Android 8.0 or newer, or use **Check for updates** in the existing public Android preview. |
+| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.7 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.7) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.7/Dino-Browser-Android-0.6.7-preview.apk.sha256) | Install on Android 8.0 or newer, or open **Updates → Check for updates** in Dino Preview and follow Android’s install prompts. |
 
 **Windows updates.** Dino checks for updates in the background when **Check for updates automatically** is enabled in **Settings → Privacy and security**. You can also check immediately under **Settings → About**. When an update is ready, close Dino or choose **Restart to update**. Dino saves your open tabs and restores them on the first launch after the update.
 
@@ -107,7 +107,7 @@ Dino for Windows uses Electron and Chromium. Settings puts search and a section 
 
 ## Android
 
-Dino for Android uses Kotlin, Jetpack Compose, and Android WebView. The Dino Glass development build adds Classic, Bottom, and Compact layouts, a floating Dino Menu, grouped Settings, and animated tab transitions. See the screenshots and emulator checks in the [Android guide](android/README.md#dino-glass-development-build).
+Dino for Android uses Kotlin, Jetpack Compose, and Android WebView. The Dino Glass development build adds Classic, Bottom, and Compact layouts, a floating Dino Menu, grouped Settings, and animated tab transitions. See the screenshots and emulator checks in the [Android guide](android/README.md#dino-glass-067-preview).
 
 - 🎨 **Start page and appearance.** Open **Customize** to choose a bundled wallpaper, edit shortcuts, or toggle the Shields and recent-page widgets. Settings also includes themes, address-bar placement, and editable toolbar and Control Panel controls.
 - 🗂️ **Tabs and navigation.** Pin and group tabs, drag to reorder them, reopen closed tabs, and restore a saved session. Wide layouts include a tab strip. **Settings → Gestures → Run gesture setup** recommends a swipe distance after three practice swipes.
@@ -121,6 +121,7 @@ Temporary site storage is the default on both editions. Protected media and stre
 
 | Build | Highlights |
 | --- | --- |
+| [0.6.7 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.7) | Liquid glass in Android Settings, frosted detail panels, and light, dark, and reduced-glass appearances. |
 | 0.6.6 source preview | Tab preview transitions, drag-responsive sheets, smoother dock, Settings and wallpaper motion, and Reduced Motion and Off controls. Includes the wallpaper gallery, glass intensity fixes, and high-refresh support from local preview 0.6.5. |
 | [0.6.4 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.4) | Wallpaper-first start page, slim dock with Search, frosted popover menu, and simpler Settings and tab cards. |
 | [0.6.3 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.3) | Full-width bottom dock, action-first Dino Menu, icon shortcuts, and in-app updating from the public Android preview. |
@@ -162,7 +163,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Channel | Tag | Notes |
 | --- | --- | --- |
 | Windows | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
-| Android preview | `android-v0.6.4` | The debug APK, checksum, and update manifest support in-app updating from previous public previews. |
+| Android preview | `android-v0.6.7` | The debug APK, checksum, and update manifest support in-app updating from previous public previews. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
 The Windows 2.0.4 installer is unsigned. See the [Windows release workflow](.github/workflows/release-windows.yml) for publisher verification on signed builds.

@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,16 +22,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +52,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -60,9 +61,10 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.shubh26000.dinobrowser.data.BrowserTheme
 import com.shubh26000.dinobrowser.data.Preferences
+import com.shubh26000.dinobrowser.glass.GlassButton
 import com.shubh26000.dinobrowser.glass.GlassDialog
-import com.shubh26000.dinobrowser.glass.GlassSearch
 import com.shubh26000.dinobrowser.glass.GlassSlider
 import com.shubh26000.dinobrowser.glass.GlassSurface
 import com.shubh26000.dinobrowser.glass.GlassToggle
@@ -184,254 +186,300 @@ internal fun SettingsScreen(
         if (term.isNotEmpty()) recent = ArrayList((listOf(term) + recent).distinct().take(5))
     }
 
-    Column(
-        modifier.fillMaxSize().onPreviewKeyEvent { event ->
-            if (event.type == KeyEventType.KeyDown && event.key == Key.Slash && !searching) {
-                requestedSearch = true
-                searching = true
-                true
-            } else {
-                false
-            }
-        }
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (!sectionList) DinoIconButton(Glyph.Back, "Back to settings", onClick = ::backToOverview)
-            Text(
-                "Settings",
-                Modifier.weight(1f).padding(start = if (sectionList) 18.dp else 0.dp),
-                style = MaterialTheme.typography.titleLarge
-            )
-            DinoIconButton(Glyph.Close, "Return to browser", onClick = close)
-        }
-        if (searching) {
-            GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 4.dp), shape = RoundedCornerShape(16.dp), rimStrength = .55f) {
-                OutlinedTextField(
-                    query,
-                    { query = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.panel_search_settings)) },
-                    leadingIcon = { DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.primary) },
-                    shape = GlassTokens.capsule,
-                    modifier = Modifier.fillMaxWidth().padding(4.dp).focusRequester(searchFocus)
-                )
-            }
-        } else {
-            GlassSearch(
-                stringResource(R.string.panel_search_settings),
-                {
+    SettingsGlassScene(modifier.fillMaxSize(), highContrast = preferences.theme == BrowserTheme.HighContrast) {
+        Column(
+            Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Slash && !searching) {
                     requestedSearch = true
                     searching = true
-                },
-                Modifier.padding(horizontal = GlassTokens.margin, vertical = 6.dp),
-                leading = { DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.primary) }
-            )
-        }
-        if (!sectionList) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter), horizontalArrangement = Arrangement.SpaceBetween) {
-                FilterChip(modified, { modified = !modified }, { Text(stringResource(R.string.panel_modified)) })
-                if (section != null && !searching) {
-                    TextButton(onClick = {
-                        reset = { change { p -> all.filter { it.group == section }.fold(p) { acc, row -> row.reset(acc) } } }
-                    }) { Text(stringResource(R.string.panel_reset_section)) }
-                }
-            }
-        }
-        Row(Modifier.weight(1f)) {
-            if (wide && !searching && !modified) {
-                GlassSurface(Modifier.widthIn(max = 240.dp).weight(.34f).padding(6.dp), shape = GlassTokens.sheet) {
-                    LazyColumn {
-                        items(sections.keys.toList()) { id ->
-                            Text(
-                                lookup(sections.getValue(id)),
-                                Modifier.fillMaxWidth().clickable { select(id) }.padding(horizontal = 14.dp, vertical = 14.dp),
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
-                }
-                VerticalDivider()
-            }
-            LazyColumn(
-                Modifier.weight(1f).fillMaxHeight().revealDinoContent(
-                    Triple(section, searching, modified),
-                    distance = 8.dp,
-                    initialAlpha = .7f
-                ),
-                state = state
-            ) {
-                if (sectionList) {
-                    SettingsRegistry.clusters.forEach { (cluster, ids) ->
-                        val available = ids.filter { it in sections }
-                        if (available.isNotEmpty()) {
-                            item {
-                                SettingsHeading(cluster)
-                                Card(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp), shape = RoundedCornerShape(16.dp)) {
-                                    available.forEachIndexed { index, id ->
-                                        if (index > 0) HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp))
-                                        val entries = all.filter { it.group == id }
-                                        ListItem(
-                                            modifier = Modifier.combinedClickable(onClick = { select(id) }, onLongClick = {
-                                                reset = { change { p -> entries.fold(p) { previous, entry -> entry.reset(previous) } } }
-                                            }),
-                                            leadingContent = { SettingsGroupIcon(id) },
-                                            supportingContent = if (id in setOf("shields", "general", "appearance", "start-page")) {
-                                                { Text(settingsSummary(id, preferences, entries, lookup), maxLines = 1) }
-                                            } else {
-                                                null
-                                            },
-                                            trailingContent = { Text("›") }
-                                        ) { Text(lookup(sections.getValue(id))) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        TextButton(onClick = { showSettingsTools = !showSettingsTools }, modifier = Modifier.padding(horizontal = GlassTokens.margin)) {
-                            Text(if (showSettingsTools) "Hide settings tools" else "More settings tools")
-                        }
-                        if (showSettingsTools) {
-                            TextButton(onClick = { modified = true }) { Text(stringResource(R.string.panel_modified)) }
-                            SettingsQuickControls(preferences, change, ::select)
-                            if (!privateMode) SettingsCheckup(defaultBrowser, updateAvailable, webViewVersion, preferences, command)
-                        }
-                    }
+                    true
                 } else {
-                    item {
-                        SettingsHeading(if (searching) stringResource(R.string.panel_search_settings) else section?.let { lookup(SettingsRegistry.groups.getValue(it)) } ?: stringResource(R.string.panel_modified))
-                        if (!searching) {
-                            section?.let { SettingsPreview(it, preferences, blocked, command) }
-                            if (section == "appearance") {
-                                quality.reason?.let { Text("Glass is reduced because $it.", Modifier.padding(horizontal = DinoMetrics.gutter)) }
-                            }
-                            val anchors = rows.map(Setting::page).filter(String::isNotEmpty).distinct()
-                            if (anchors.size > 1) {
-                                GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 6.dp)) {
-                                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                                        anchors.forEach { anchor ->
-                                            TextButton(onClick = {
-                                                scope.launch { state.scrollToItem(rows.indexOfFirst { it.page == anchor } + 1) }
-                                            }) { Text(anchor) }
-                                        }
-                                    }
-                                }
-                            }
-                        } else if (query.isBlank()) {
-                            if (recent.isNotEmpty()) SettingsHeading(stringResource(R.string.panel_recent_searches))
-                            (recent + listOf("theme", "Shields", "Sound")).distinct().forEach { term ->
-                                TextButton(onClick = { query = term }) { Text(term) }
+                    false
+                }
+            }
+        ) {
+            SettingsGlassPanel(
+                Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 6.dp).testTag("settings-glass-header"),
+                shape = RoundedCornerShape(23.dp)
+            ) {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!sectionList) DinoIconButton(Glyph.Back, "Back to settings", onClick = ::backToOverview)
+                        Text(
+                            "Settings",
+                            Modifier.weight(1f).padding(start = if (sectionList) 18.dp else 0.dp),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        DinoIconButton(Glyph.Close, "Return to browser", onClick = close)
+                    }
+                    val inputInset = Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, bottom = 9.dp)
+                    if (searching) {
+                        OutlinedTextField(
+                            query,
+                            { query = it },
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.panel_search_settings)) },
+                            leadingIcon = { DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.primary) },
+                            shape = GlassTokens.capsule,
+                            modifier = inputInset.focusRequester(searchFocus)
+                        )
+                    } else {
+                        GlassButton(
+                            {
+                                requestedSearch = true
+                                searching = true
+                            },
+                            inputInset.background(MaterialTheme.colorScheme.onSurface.copy(alpha = .075f), GlassTokens.capsule)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.panel_search_settings), style = MaterialTheme.typography.bodyLarge)
                             }
                         }
                     }
-                    if (rows.isEmpty()) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
-                    items(rows, key = Setting::path) { entry ->
-                        val index = rows.indexOf(entry)
-                        if (!searching && entry.page.isNotEmpty() && (index == 0 || rows[index - 1].page != entry.page)) {
-                            SettingsHeading(entry.page)
-                        }
-                        val enabled = entry.enabled(preferences)
-                        val activate = {
-                            keepSearch()
-                            when (val c = entry.control) {
-                                is SettingControl.Toggle -> if (enabled) change { c.set(it, !c.get(it)) } else Unit
-                                is SettingControl.Choice -> {
-                                    keyboard?.hide()
-                                    choice = entry
-                                }
-                                is SettingControl.Command -> {
-                                    keyboard?.hide()
-                                    focusManager.clearFocus()
-                                    command(c.value)
-                                }
-                                is SettingControl.Range, SettingControl.Information -> Unit
+                }
+            }
+            if (!sectionList) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter), horizontalArrangement = Arrangement.SpaceBetween) {
+                    FilterChip(modified, { modified = !modified }, { Text(stringResource(R.string.panel_modified)) })
+                    if (section != null && !searching) {
+                        TextButton(onClick = {
+                            reset = { change { p -> all.filter { it.group == section }.fold(p) { acc, row -> row.reset(acc) } } }
+                        }) { Text(stringResource(R.string.panel_reset_section)) }
+                    }
+                }
+            }
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (wide && !searching && !modified) {
+                    SettingsGlassPanel(
+                        Modifier.widthIn(max = 240.dp).weight(.34f).padding(start = GlassTokens.margin, bottom = GlassTokens.margin),
+                        shape = RoundedCornerShape(22.dp),
+                        optical = false
+                    ) {
+                        LazyColumn {
+                            items(sections.keys.toList()) { id ->
+                                Text(
+                                    lookup(sections.getValue(id)),
+                                    Modifier.fillMaxWidth()
+                                        .background(if (id == section) MaterialTheme.colorScheme.onSurface.copy(alpha = .075f) else Color.Transparent)
+                                        .clickable { select(id) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
                             }
                         }
-                        val color = if (entry.path == highlight) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-                        ListItem(
-                            modifier = Modifier.background(color).then(
-                                if (entry.control == SettingControl.Information) {
-                                    Modifier
-                                } else {
-                                    Modifier.combinedClickable(
-                                        enabled = enabled,
-                                        onClick = activate,
-                                        onLongClick = if (entry.storageKey != null) ({ reset = { change(entry::reset) } }) else null
-                                    )
-                                }
-                            ),
-                            supportingContent = {
-                                if (searching) Text(SettingsRegistry.breadcrumb(entry, lookup), style = MaterialTheme.typography.labelSmall)
-                                Text(emphasize(lookup(entry.summary), query, MaterialTheme.colorScheme.primary))
-                                if (!enabled) Text(stringResource(R.string.panel_dependency))
-                            },
-                            trailingContent = {
-                                when (val c = entry.control) {
-                                    is SettingControl.Toggle -> GlassToggle(
-                                        c.get(preferences),
-                                        if (enabled) {
-                                            (
-                                                { value ->
-                                                    keepSearch()
-                                                    change { c.set(it, value) }
+                    }
+                }
+                val list: @Composable (Modifier) -> Unit = { listModifier ->
+                    LazyColumn(
+                        listModifier.revealDinoContent(
+                            Triple(section, searching, modified),
+                            distance = 8.dp,
+                            initialAlpha = .7f
+                        ),
+                        state = state,
+                        contentPadding = PaddingValues(bottom = 10.dp)
+                    ) {
+                        if (sectionList) {
+                            SettingsRegistry.clusters.forEach { (cluster, ids) ->
+                                val available = ids.filter { it in sections }
+                                if (available.isNotEmpty()) {
+                                    item {
+                                        SettingsHeading(cluster)
+                                        SettingsGlassPanel(
+                                            Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp),
+                                            shape = RoundedCornerShape(22.dp)
+                                        ) {
+                                            Column {
+                                                available.forEachIndexed { index, id ->
+                                                    if (index > 0) HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp))
+                                                    val entries = all.filter { it.group == id }
+                                                    ListItem(
+                                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                                        modifier = Modifier.combinedClickable(onClick = { select(id) }, onLongClick = {
+                                                            reset = { change { p -> entries.fold(p) { previous, entry -> entry.reset(previous) } } }
+                                                        }),
+                                                        leadingContent = { SettingsGroupIcon(id) },
+                                                        supportingContent = if (id in setOf("shields", "general", "appearance", "start-page")) {
+                                                            { Text(settingsSummary(id, preferences, entries, lookup), maxLines = 1) }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        trailingContent = { Text("›") }
+                                                    ) { Text(lookup(sections.getValue(id))) }
                                                 }
-                                                )
-                                        } else {
-                                            null
-                                        },
-                                        enabled = enabled
-                                    )
-                                    is SettingControl.Choice -> Text(c.options.first { it.selected(preferences) }.label)
-                                    SettingControl.Information -> Unit
-                                    is SettingControl.Command -> Text("›")
-                                    is SettingControl.Range -> if (entry.id != "glass-intensity") {
-                                        val unit = when (entry.storageKey) {
-                                            "gestureDistance" -> " dp"
-                                            "soundPreamp" -> " dB"
-                                            else -> "%"
+                                            }
                                         }
-                                        Text(c.get(preferences).toString() + unit)
                                     }
                                 }
                             }
-                        ) {
-                            val title = lookup(entry.accessibilityLabel)
-                            Column {
-                                Text(emphasize(title, query, MaterialTheme.colorScheme.primary))
-                                if (entry.modified(preferences)) Text("Modified", style = MaterialTheme.typography.labelSmall)
+                            item {
+                                TextButton(onClick = { showSettingsTools = !showSettingsTools }, modifier = Modifier.padding(horizontal = GlassTokens.margin)) {
+                                    Text(if (showSettingsTools) "Hide settings tools" else "More settings tools")
+                                }
+                                if (showSettingsTools) {
+                                    TextButton(onClick = { modified = true }) { Text(stringResource(R.string.panel_modified)) }
+                                    SettingsQuickControls(preferences, change, ::select)
+                                    if (!privateMode) SettingsCheckup(defaultBrowser, updateAvailable, webViewVersion, preferences, command)
+                                }
                             }
-                        }
-                        if (!enabled) {
-                            TextButton(
-                                onClick = {
-                                    val parent = when (entry.section) {
-                                        "start-page" -> "start-page/clock"
-                                        else -> "shields/enabled"
+                        } else {
+                            item {
+                                SettingsHeading(if (searching) stringResource(R.string.panel_search_settings) else section?.let { lookup(SettingsRegistry.groups.getValue(it)) } ?: stringResource(R.string.panel_modified))
+                                if (!searching) {
+                                    section?.let { SettingsPreview(it, preferences, blocked, command) }
+                                    if (section == "appearance") {
+                                        quality.reason?.let { Text("Glass is reduced because $it.", Modifier.padding(horizontal = DinoMetrics.gutter)) }
                                     }
-                                    onTarget(parent)
-                                },
-                                modifier = Modifier.padding(horizontal = DinoMetrics.gutter)
-                            ) { Text(stringResource(R.string.panel_unlock)) }
-                        }
-                        val range = entry.control as? SettingControl.Range
-                        if (range != null && entry.id == "glass-intensity") {
-                            GlassIntensityControl(preferences, change, Modifier.padding(horizontal = DinoMetrics.gutter))
-                        } else if (range != null && enabled) {
-                            var value by remember(entry.path, range.get(preferences)) { mutableFloatStateOf(range.get(preferences).toFloat()) }
-                            GlassSlider(
-                                value,
-                                { value = it },
-                                range = range.bounds.first.toFloat()..range.bounds.last.toFloat(),
-                                modifier = Modifier.padding(horizontal = DinoMetrics.gutter),
-                                finish = {
+                                    val anchors = rows.map(Setting::page).filter(String::isNotEmpty).distinct()
+                                    if (anchors.size > 1) {
+                                        GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 6.dp)) {
+                                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                                anchors.forEach { anchor ->
+                                                    TextButton(onClick = {
+                                                        scope.launch { state.scrollToItem(rows.indexOfFirst { it.page == anchor } + 1) }
+                                                    }) { Text(anchor) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (query.isBlank()) {
+                                    if (recent.isNotEmpty()) SettingsHeading(stringResource(R.string.panel_recent_searches))
+                                    (recent + listOf("theme", "Shields", "Sound")).distinct().forEach { term ->
+                                        TextButton(onClick = { query = term }) { Text(term) }
+                                    }
+                                }
+                            }
+                            if (rows.isEmpty()) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
+                            items(rows, key = Setting::path) { entry ->
+                                val index = rows.indexOf(entry)
+                                if (!searching && entry.page.isNotEmpty() && (index == 0 || rows[index - 1].page != entry.page)) {
+                                    SettingsHeading(entry.page)
+                                }
+                                val enabled = entry.enabled(preferences)
+                                val activate = {
                                     keepSearch()
-                                    change { range.set(it, value.toInt()) }
+                                    when (val c = entry.control) {
+                                        is SettingControl.Toggle -> if (enabled) change { c.set(it, !c.get(it)) } else Unit
+                                        is SettingControl.Choice -> {
+                                            keyboard?.hide()
+                                            choice = entry
+                                        }
+                                        is SettingControl.Command -> {
+                                            keyboard?.hide()
+                                            focusManager.clearFocus()
+                                            command(c.value)
+                                        }
+                                        is SettingControl.Range, SettingControl.Information -> Unit
+                                    }
                                 }
-                            )
+                                val color = if (entry.path == highlight) MaterialTheme.colorScheme.primary.copy(alpha = .12f) else Color.Transparent
+                                ListItem(
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    modifier = Modifier.background(color).then(
+                                        if (entry.control == SettingControl.Information) {
+                                            Modifier
+                                        } else {
+                                            Modifier.combinedClickable(
+                                                enabled = enabled,
+                                                onClick = activate,
+                                                onLongClick = if (entry.storageKey != null) ({ reset = { change(entry::reset) } }) else null
+                                            )
+                                        }
+                                    ),
+                                    supportingContent = {
+                                        if (searching) Text(SettingsRegistry.breadcrumb(entry, lookup), style = MaterialTheme.typography.labelSmall)
+                                        Text(emphasize(lookup(entry.summary), query, MaterialTheme.colorScheme.primary))
+                                        if (!enabled) Text(stringResource(R.string.panel_dependency))
+                                    },
+                                    trailingContent = {
+                                        when (val c = entry.control) {
+                                            is SettingControl.Toggle -> GlassToggle(
+                                                c.get(preferences),
+                                                if (enabled) {
+                                                    (
+                                                        { value ->
+                                                            keepSearch()
+                                                            change { c.set(it, value) }
+                                                        }
+                                                        )
+                                                } else {
+                                                    null
+                                                },
+                                                enabled = enabled
+                                            )
+                                            is SettingControl.Choice -> Text(c.options.first { it.selected(preferences) }.label)
+                                            SettingControl.Information -> Unit
+                                            is SettingControl.Command -> Text("›")
+                                            is SettingControl.Range -> if (entry.id != "glass-intensity") {
+                                                val unit = when (entry.storageKey) {
+                                                    "gestureDistance" -> " dp"
+                                                    "soundPreamp" -> " dB"
+                                                    else -> "%"
+                                                }
+                                                Text(c.get(preferences).toString() + unit)
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    val title = lookup(entry.accessibilityLabel)
+                                    Column {
+                                        Text(emphasize(title, query, MaterialTheme.colorScheme.primary))
+                                        if (entry.modified(preferences)) Text("Modified", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                if (!enabled) {
+                                    TextButton(
+                                        onClick = {
+                                            val parent = when (entry.section) {
+                                                "start-page" -> "start-page/clock"
+                                                else -> "shields/enabled"
+                                            }
+                                            onTarget(parent)
+                                        },
+                                        modifier = Modifier.padding(horizontal = DinoMetrics.gutter)
+                                    ) { Text(stringResource(R.string.panel_unlock)) }
+                                }
+                                val range = entry.control as? SettingControl.Range
+                                if (range != null && entry.id == "glass-intensity") {
+                                    GlassIntensityControl(preferences, change, Modifier.padding(horizontal = DinoMetrics.gutter))
+                                } else if (range != null && enabled) {
+                                    var value by remember(entry.path, range.get(preferences)) { mutableFloatStateOf(range.get(preferences).toFloat()) }
+                                    GlassSlider(
+                                        value,
+                                        { value = it },
+                                        range = range.bounds.first.toFloat()..range.bounds.last.toFloat(),
+                                        modifier = Modifier.padding(horizontal = DinoMetrics.gutter),
+                                        finish = {
+                                            keepSearch()
+                                            change { range.set(it, value.toInt()) }
+                                        }
+                                    )
+                                }
+                            }
                         }
+                    }
+                }
+                if (sectionList) {
+                    list(Modifier.weight(1f).fillMaxHeight())
+                } else {
+                    SettingsGlassPanel(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .padding(start = if (wide && !searching && !modified) 0.dp else GlassTokens.margin, end = GlassTokens.margin, bottom = GlassTokens.margin)
+                            .testTag("settings-glass-detail"),
+                        shape = RoundedCornerShape(24.dp),
+                        optical = false
+                    ) {
+                        list(Modifier.fillMaxSize())
                     }
                 }
             }
