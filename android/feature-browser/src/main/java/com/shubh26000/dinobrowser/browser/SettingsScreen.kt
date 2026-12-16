@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,7 +23,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -74,7 +76,6 @@ import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import com.shubh26000.dinobrowser.ui.Glyph
-import com.shubh26000.dinobrowser.ui.revealDinoContent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -91,7 +92,6 @@ internal fun SettingsScreen(
     defaultBrowser: Boolean = false,
     updateAvailable: Boolean = false,
     webViewVersion: Int = 0,
-    blocked: Int = 0,
     close: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -111,6 +111,7 @@ internal fun SettingsScreen(
     var recent by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var modified by rememberSaveable { mutableStateOf(false) }
     var showSettingsTools by rememberSaveable { mutableStateOf(false) }
+    var sectionActions by remember { mutableStateOf(false) }
     var highlight by remember { mutableStateOf<String?>(null) }
     var choice by remember { mutableStateOf<Setting?>(null) }
     var reset by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -124,7 +125,7 @@ internal fun SettingsScreen(
     val sections = SettingsRegistry.groups.filterKeys { section ->
         SettingsRegistry.entries.any { it.group == section && SettingsRegistry.visible(it, showUpdates, privateMode, debug) }
     }
-    val rows = all.filter { (section == null || searching || it.group == section) && (!modified || it.modified(preferences)) }
+    val rows = all.filter { (!searching || query.isNotBlank()) && (section == null || searching || it.group == section) && (!modified || it.modified(preferences)) }
         .let { if (searching || section == null) it else it.sortedBy(Setting::page) }
     val quality = LocalGlassQuality.current
     val scope = rememberCoroutineScope()
@@ -159,10 +160,11 @@ internal fun SettingsScreen(
         }
     }
     fun backToOverview() {
+        sectionActions = false
         keyboard?.hide()
         focusManager.clearFocus()
         query = ""
-        if (!searching) {
+        if (!searching && !modified) {
             section = null
             highlight = null
         }
@@ -172,6 +174,7 @@ internal fun SettingsScreen(
     BackHandler(enabled = !sectionList, onBack = ::backToOverview)
 
     fun select(next: String) {
+        sectionActions = false
         keyboard?.hide()
         focusManager.clearFocus()
         scope.launch { detailState.scrollToItem(0) }
@@ -209,10 +212,38 @@ internal fun SettingsScreen(
                     ) {
                         if (!sectionList) DinoIconButton(Glyph.Back, "Back to settings", onClick = ::backToOverview)
                         Text(
-                            "Settings",
+                            when {
+                                searching -> "Settings"
+                                modified -> stringResource(R.string.panel_modified)
+                                section != null -> lookup(sections.getValue(checkNotNull(section)))
+                                else -> "Settings"
+                            },
                             Modifier.weight(1f).padding(start = if (sectionList) 18.dp else 0.dp),
                             style = MaterialTheme.typography.titleLarge
                         )
+                        if (section != null && !searching) {
+                            Box {
+                                DinoIconButton(Glyph.Menu, "Section options") { sectionActions = true }
+                                DropdownMenu(sectionActions, { sectionActions = false }) {
+                                    PreferBrowserRefreshRate()
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.panel_modified)) },
+                                        onClick = {
+                                            sectionActions = false
+                                            modified = !modified
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.panel_reset_section)) },
+                                        onClick = {
+                                            sectionActions = false
+                                            val entries = all.filter { it.group == section }
+                                            reset = { change { p -> entries.fold(p) { acc, row -> row.reset(acc) } } }
+                                        }
+                                    )
+                                }
+                            }
+                        }
                         DinoIconButton(Glyph.Close, "Return to browser", onClick = close)
                     }
                     val inputInset = Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, bottom = 9.dp)
@@ -246,16 +277,6 @@ internal fun SettingsScreen(
                     }
                 }
             }
-            if (!sectionList) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter), horizontalArrangement = Arrangement.SpaceBetween) {
-                    FilterChip(modified, { modified = !modified }, { Text(stringResource(R.string.panel_modified)) })
-                    if (section != null && !searching) {
-                        TextButton(onClick = {
-                            reset = { change { p -> all.filter { it.group == section }.fold(p) { acc, row -> row.reset(acc) } } }
-                        }) { Text(stringResource(R.string.panel_reset_section)) }
-                    }
-                }
-            }
             Row(
                 Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -281,15 +302,21 @@ internal fun SettingsScreen(
                 }
                 val list: @Composable (Modifier) -> Unit = { listModifier ->
                     LazyColumn(
-                        listModifier.revealDinoContent(
-                            Triple(section, searching, modified),
-                            distance = 8.dp,
-                            initialAlpha = .7f
-                        ),
+                        listModifier,
                         state = state,
                         contentPadding = PaddingValues(bottom = 10.dp)
                     ) {
                         if (sectionList) {
+                            item(key = "settings-shortcuts") {
+                                SettingsShortcuts(
+                                    preferences,
+                                    showUpdates,
+                                    updateAvailable,
+                                    onEngine = { choice = SettingsRegistry.find("general/engine") },
+                                    onStart = { command(SettingCommand.Start) },
+                                    onUpdates = { command(SettingCommand.Updates) }
+                                )
+                            }
                             SettingsRegistry.clusters.forEach { (cluster, ids) ->
                                 val available = ids.filter { it in sections }
                                 if (available.isNotEmpty()) {
@@ -297,7 +324,8 @@ internal fun SettingsScreen(
                                         SettingsHeading(cluster)
                                         SettingsGlassPanel(
                                             Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp),
-                                            shape = RoundedCornerShape(22.dp)
+                                            shape = RoundedCornerShape(22.dp),
+                                            optical = false
                                         ) {
                                             Column {
                                                 available.forEachIndexed { index, id ->
@@ -309,7 +337,7 @@ internal fun SettingsScreen(
                                                             reset = { change { p -> entries.fold(p) { previous, entry -> entry.reset(previous) } } }
                                                         }),
                                                         leadingContent = { SettingsGroupIcon(id) },
-                                                        supportingContent = if (id in setOf("shields", "general", "appearance", "start-page")) {
+                                                        supportingContent = if (id in setOf("shields", "general", "appearance", "start-page", "tabs", "sound")) {
                                                             { Text(settingsSummary(id, preferences, entries, lookup), maxLines = 1) }
                                                         } else {
                                                             null
@@ -324,7 +352,7 @@ internal fun SettingsScreen(
                             }
                             item {
                                 TextButton(onClick = { showSettingsTools = !showSettingsTools }, modifier = Modifier.padding(horizontal = GlassTokens.margin)) {
-                                    Text(if (showSettingsTools) "Hide settings tools" else "More settings tools")
+                                    Text(if (showSettingsTools) "Hide settings tools" else "Settings tools")
                                 }
                                 if (showSettingsTools) {
                                     TextButton(onClick = { modified = true }) { Text(stringResource(R.string.panel_modified)) }
@@ -334,9 +362,7 @@ internal fun SettingsScreen(
                             }
                         } else {
                             item {
-                                SettingsHeading(if (searching) stringResource(R.string.panel_search_settings) else section?.let { lookup(SettingsRegistry.groups.getValue(it)) } ?: stringResource(R.string.panel_modified))
                                 if (!searching) {
-                                    section?.let { SettingsPreview(it, preferences, blocked, command) }
                                     if (section == "appearance") {
                                         quality.reason?.let { Text("Glass is reduced because $it.", Modifier.padding(horizontal = DinoMetrics.gutter)) }
                                     }
@@ -359,7 +385,7 @@ internal fun SettingsScreen(
                                     }
                                 }
                             }
-                            if (rows.isEmpty()) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
+                            if (rows.isEmpty() && (!searching || query.isNotBlank())) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
                             items(rows, key = Setting::path) { entry ->
                                 val index = rows.indexOf(entry)
                                 if (!searching && entry.page.isNotEmpty() && (index == 0 || rows[index - 1].page != entry.page)) {
@@ -491,6 +517,7 @@ internal fun SettingsScreen(
             dismiss = { choice = null },
             title = lookup(selected.title),
             body = {
+                PreferBrowserRefreshRate()
                 LazyColumn(Modifier.heightIn(max = 400.dp)) {
                     items(options) { option ->
                         ListItem(

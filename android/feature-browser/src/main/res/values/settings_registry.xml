@@ -1,4 +1,7 @@
 <resources>
+    <string name="address_search_engine">Search engine: %1$s</string>
+    <string name="address_choose_engine">Choose search engine</string>
+    <string name="address_search_hint">Search %1$s or enter address</string>
     <string name="pref_appearance_hide_toolbar_title">Hide toolbars on scroll</string>
     <string name="pref_appearance_hide_toolbar_summary">Give pages more space while you scroll down.</string>
     <string name="pref_appearance_hide_toolbar_words">scroll hide chrome toolbars fullscreen</string>

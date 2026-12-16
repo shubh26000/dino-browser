@@ -82,10 +82,10 @@ internal data class Setting(
 
 internal object SettingsRegistry {
     val clusters = linkedMapOf(
-        "Privacy" to listOf("shields", "site-settings", "storage"),
-        "Look and feel" to listOf("appearance", "start-page", "accessibility"),
-        "Browsing" to listOf("general", "tabs", "downloads", "gestures", "sound"),
-        "Advanced" to listOf("developer", "updates")
+        "Browsing" to listOf("general", "tabs", "start-page", "gestures"),
+        "Appearance and sound" to listOf("appearance", "sound", "accessibility"),
+        "Privacy and data" to listOf("shields", "site-settings", "downloads", "storage"),
+        "App" to listOf("updates", "developer")
     )
     val groups = linkedMapOf(
         "shields" to R.string.glass_group_privacy,

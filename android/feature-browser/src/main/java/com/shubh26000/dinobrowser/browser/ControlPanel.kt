@@ -382,6 +382,7 @@ internal fun OverlaySurface(
         }
     }
     Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        PreferBrowserRefreshRate()
         val dialogView = LocalView.current
         LaunchedEffect(dialogView) {
             withContext(Dispatchers.Main.immediate) {
@@ -628,6 +629,7 @@ internal fun BrowserControlPanel(
         it.menuId(context) !in p.hiddenMenuActions &&
             SettingsRegistry.relevance(query, context.getString(it.title), listOf(context.getString(it.title))) > 0
     }
+    val matchingSettings = selected.filter { setting -> matchingActions.none { it.title == setting.title } }
     val scroll = rememberLazyListState()
     LaunchedEffect(query) { scroll.scrollToItem(0) }
     OverlaySurface(
@@ -660,12 +662,12 @@ internal fun BrowserControlPanel(
         LazyColumn(Modifier.weight(1f), state = scroll, contentPadding = PaddingValues(bottom = 6.dp)) {
             if (query.isNotBlank()) {
                 items(matchingActions, key = { "action-" + it.title }) { PanelRow(run(it), keyHints) }
-                items(selected, key = { it.path }) { setting ->
+                items(matchingSettings, key = { it.path }) { setting ->
                     ListItem(modifier = Modifier.clickable { resolve(setting.path) }, supportingContent = {
                         Text(SettingsRegistry.breadcrumb(setting, context::getString))
                     }, trailingContent = { Text("›") }) { Text(stringResource(setting.title)) }
                 }
-                if (matchingActions.isEmpty() && selected.isEmpty()) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
+                if (matchingActions.isEmpty() && matchingSettings.isEmpty()) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
             } else {
                 if (url != null && zoom != 100) {
                     item(key = "reset-page-zoom") {

@@ -43,7 +43,6 @@ internal fun rememberDistributionActions(activity: MainActivity, preferences: Pr
         if (uri != null) scope.launch { updater.import(uri) }
     }
     val confirmer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
 
     fun suitableNetwork(): Boolean {
         if (!options.updatesWiFi) return true
@@ -84,6 +83,25 @@ internal fun rememberDistributionActions(activity: MainActivity, preferences: Pr
     return BrowserAdvancedActions(
         updateReady = state is UpdateState.Ready,
         updateScreen = { prepare ->
+            fun install(update: UpdateState.Ready) {
+                scope.launch {
+                    try {
+                        prepare(update.code)
+                        updater.install()
+                    } catch (error: Exception) {
+                        updater.failedInstall(error.message)
+                    }
+                }
+            }
+            val permissions = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+                if (activity.packageManager.canRequestPackageInstalls()) {
+                    (updater.state.value as? UpdateState.Ready)?.let(::install)
+                }
+            }
+            LaunchedEffect(updater) {
+                updater.restore()
+                updater.check()
+            }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(DinoMetrics.gutter)) {
                 val shown = state
                 Text(
@@ -95,7 +113,7 @@ internal fun rememberDistributionActions(activity: MainActivity, preferences: Pr
                         UpdateState.Installing -> stringResource(R.string.update_installing)
                         is UpdateState.Available -> stringResource(R.string.update_available, shown.release.version)
                         is UpdateState.Progress -> stringResource(R.string.update_downloaded, shown.percent)
-                        is UpdateState.Ready -> stringResource(R.string.update_staged, shown.version)
+                        is UpdateState.Ready -> stringResource(R.string.update_staged, shown.version.removeSuffix("-debug"))
                         is UpdateState.Failed -> shown.message
                     }
                 )
@@ -113,14 +131,7 @@ internal fun rememberDistributionActions(activity: MainActivity, preferences: Pr
                         if (!activity.packageManager.canRequestPackageInstalls()) {
                             permissions.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName)))
                         } else {
-                            scope.launch {
-                                try {
-                                    prepare(shown.code)
-                                    updater.install()
-                                } catch (error: Exception) {
-                                    updater.failedInstall(error.message)
-                                }
-                            }
+                            install(shown)
                         }
                     }) { Text(stringResource(R.string.update_restart)) }
                 }

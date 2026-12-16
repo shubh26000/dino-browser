@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -40,6 +41,7 @@ import com.shubh26000.dinobrowser.data.BrowserTheme
 import com.shubh26000.dinobrowser.data.LibraryState
 import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.PanelTile
+import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 import java.net.InetAddress
@@ -314,9 +316,15 @@ class BrowserNavigationTest {
         val original = (library.state.value as LibraryState.Ready).data.preferences
         try {
             runBlocking {
-                library.changePreferences { it.withLayout(BrowserLayout.Classic).copy(toolbar = ToolbarSlot.default, tiles = PanelTile.default) }
+                library.changePreferences {
+                    it.withLayout(BrowserLayout.Classic).copy(toolbar = ToolbarSlot.default, tiles = PanelTile.default, engine = SearchEngine.Google)
+                }
             }
             compose.onNodeWithContentDescription("Start page").performClick()
+            compose.onNodeWithContentDescription("Search engine: Google").performTouchInput { longClick() }
+            compose.onNodeWithText("DuckDuckGo").performClick()
+            compose.waitUntil(8_000) { (library.state.value as LibraryState.Ready).data.preferences.engine == SearchEngine.DuckDuckGo }
+            compose.onNodeWithText("Search DuckDuckGo or enter address").assertIsDisplayed()
             compose.onNodeWithContentDescription("Bookmarks").assertIsDisplayed()
             compose.onNodeWithContentDescription("Search the web").assertIsDisplayed().performClick()
             compose.onNode(hasSetTextAction()).assertIsDisplayed()
@@ -329,8 +337,17 @@ class BrowserNavigationTest {
             compose.onNode(hasScrollAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Settings"))
             compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
             compose.onNodeWithText("Search settings").assertIsDisplayed()
+            compose.onNodeWithText("Customize start page").assertIsDisplayed()
+            if (BuildConfig.FLAVOR == "github") {
+                compose.onNodeWithText("Updates").assertIsDisplayed().performClick()
+                compose.onNodeWithText("Choose a signed APK").assertIsDisplayed()
+            }
         } finally {
-            runBlocking { library.changePreferences { it.withLayout(original.layout).copy(toolbar = original.toolbar, tiles = original.tiles) } }
+            runBlocking {
+                library.changePreferences {
+                    it.withLayout(original.layout).copy(toolbar = original.toolbar, tiles = original.tiles, engine = original.engine)
+                }
+            }
         }
     }
 

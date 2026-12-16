@@ -38,6 +38,19 @@ class BrowserDataCodecTest {
     @get:Rule val folder = TemporaryFolder()
 
     @Test
+    fun upgradeResetsOldZoomAndKeepsOtherSiteSettings() {
+        val legacy = """
+            {"schema":3,"preferences":{"defaultZoom":200,"sites":{"example.com":{"zoom":175,"blockScripts":true}}}}
+        """.trimIndent().toByteArray()
+        val migrated = BrowserDataCodec.decode(legacy).preferences
+        assertEquals(100, migrated.defaultZoom)
+        assertEquals(SitePreferences(blockScripts = true), migrated.sites.getValue("example.com"))
+
+        val chosen = BrowserData(preferences = migrated.copy(defaultZoom = 125, sites = mapOf("example.com" to SitePreferences(zoom = 90))))
+        assertEquals(chosen, BrowserDataCodec.decode(BrowserDataCodec.encode(chosen)))
+    }
+
+    @Test
     fun scrollCollapseReturnsForTheStockPreviewDockAndKeepsNewExplicitChoices() {
         val stock = """{"schema":3,"preferences":{"toolbarLayoutRevision":3,"toolbar":["Home","Bookmark","Search","Tabs","Menu"],"hideToolbars":false}}""".toByteArray()
         val optedOut = """{"schema":3,"preferences":{"toolbarLayoutRevision":4,"toolbar":["Home","Bookmark","Search","Tabs","Menu"],"hideToolbars":false}}""".toByteArray()

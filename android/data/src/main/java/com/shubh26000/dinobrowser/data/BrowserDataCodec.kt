@@ -80,6 +80,7 @@ internal object BrowserDataCodec {
                 put("askDownloads", data.preferences.askDownloads)
                 put("zoomEnabled", data.preferences.zoomEnabled)
                 put("defaultZoom", data.preferences.defaultZoom)
+                put("pageZoomRevision", 1)
                 put("motion", data.preferences.motion.name)
                 put("toolbar", JSONArray(data.preferences.toolbar.map { it.name }))
                 put("toolbarLayoutRevision", 4)
@@ -173,6 +174,7 @@ internal object BrowserDataCodec {
         if (rawVersion < 0) throw JSONException("Invalid Dino library schema.")
         // Schema 0 stored preferences directly in the root object.
         val prefs = if (rawVersion == 0) state else state.getJSONObject("preferences")
+        val hasPageZoom = prefs.optInt("pageZoomRevision") >= 1
         val dockRevision = prefs.optInt("toolbarLayoutRevision")
         val storedToolbar = prefs.names<ToolbarSlot>("toolbar")
         val stockToolbar = storedToolbar == null ||
@@ -262,11 +264,11 @@ internal object BrowserDataCodec {
                 showDownloadNotifications = prefs.flag("showDownloadNotifications", true),
                 askDownloads = prefs.flag("askDownloads", false),
                 zoomEnabled = prefs.flag("zoomEnabled", true),
-                defaultZoom = prefs.optInt("defaultZoom", 100).coerceIn(50, 300),
+                defaultZoom = if (hasPageZoom) prefs.optInt("defaultZoom", 100).coerceIn(50, 300) else 100,
                 motion = choice(prefs.text("motion", 32), MotionMode.System),
                 toolbar = if (stockToolbar) ToolbarSlot.default else ToolbarSlot.normalize(storedToolbar.orEmpty()),
                 tiles = prefs.names<PanelTile>("tiles") ?: PanelTile.default,
-                sites = readSites(prefs.optJSONObject("sites")),
+                sites = readSites(prefs.optJSONObject("sites"), hasPageZoom),
                 compactChrome = prefs.flag("compactChrome", false),
                 glassIntensity = prefs.optInt("glassIntensity", 50).coerceIn(0, 100),
                 reduceGlass = prefs.flag("reduceGlass", false),
@@ -335,7 +337,7 @@ internal object BrowserDataCodec {
         }
     }
 
-    private fun readSites(sites: JSONObject?): Map<String, SitePreferences> = buildMap {
+    private fun readSites(sites: JSONObject?, hasPageZoom: Boolean): Map<String, SitePreferences> = buildMap {
         if (sites == null) return@buildMap
         for (host in sites.keys().asSequence().take(250)) {
             if (host.isBlank() || host.length > 253 || !isWebAddress("https://$host/")) continue
@@ -350,7 +352,7 @@ internal object BrowserDataCodec {
                     https = rule.opt("https") as? Boolean,
                     thirdPartyCookies = rule.opt("thirdPartyCookies") as? Boolean,
                     desktop = rule.opt("desktop") as? Boolean,
-                    zoom = (rule.opt("zoom") as? Int)?.takeIf { it in 50..300 },
+                    zoom = (rule.opt("zoom") as? Int)?.takeIf { hasPageZoom && it in 50..300 },
                     muted = rule.flag("muted"),
                     equalizer = rule.flag("equalizer"),
                     bands = List(10) { index -> (rule.optJSONArray("bands")?.opt(index) as? Int ?: 0).coerceIn(-12, 12) },

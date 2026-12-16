@@ -150,7 +150,6 @@ internal class WebTabs(
 
     fun select(tab: WebTab) {
         if (active != tab) denyMedia()
-        if (active != tab && privateProfile == null) captureThumbnail(active)
         clearFind()
         active = tab
         tab.lastUsed = System.currentTimeMillis()
@@ -636,11 +635,6 @@ internal class WebTabs(
             if (tab.scroll > 0) {
                 view.scrollTo(0, tab.scroll)
                 tab.scroll = 0
-            }
-            if (privateProfile == null && tab == active && tab.error == null) {
-                view.postDelayed({
-                    if (tab == active && tab.web === view && tab.url == url && tab.thumbnail == null) captureThumbnail(tab)
-                }, 250)
             }
         }
 

@@ -14,7 +14,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
@@ -108,7 +107,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -158,6 +156,7 @@ import com.shubh26000.dinobrowser.ui.revealDinoContent
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 
@@ -445,7 +444,6 @@ private fun BrowserWindow(
         if (page == BrowserPage.Tabs) return
         doneEditing()
         val origin = browserBounds?.takeUnless { tab.atHome || tab.error != null || privateMode } ?: tabsAnchor
-        if (!privateMode) tabs.captureThumbnail(tab)
         cardBounds = null
         boardBounds = null
         morph = if (glassQuality.motion) origin?.let { TabMorph(it, tab.thumbnail, opensBoard = true) } else null
@@ -575,6 +573,22 @@ private fun BrowserWindow(
         return
     }
     val palette = LocalDinoPalette.current
+    val readyToCapture = !privateMode &&
+        page == BrowserPage.Browser &&
+        overlay == null &&
+        !editing &&
+        morph == null &&
+        !tab.atHome &&
+        tab.progress == 100 &&
+        tab.error == null
+    LaunchedEffect(tab, tab.web, tab.url, readyToCapture) {
+        if (!readyToCapture) return@LaunchedEffect
+        snapshotFlow { tab.lastToolbarScroll }.collectLatest {
+            // Refresh the cached tab card while the page is idle instead of drawing during a tab animation.
+            delay(550)
+            if (tabs.active === tab) tabs.captureThumbnail(tab)
+        }
+    }
     val uiConfiguration = LocalConfiguration.current
     val inlineToolbar = uiConfiguration.usesInlineBrowserToolbar
     val shouldCollapse = preferences.hideToolbars && tab.chromeHidden && !tab.atHome && !editing && overlay == null
@@ -649,7 +663,8 @@ private fun BrowserWindow(
                 AddressBar(
                     pageUrl, tab.title, tab.progress, editing, address, focus, ::edit,
                     { submit(address.text.toString()) }, ::doneEditing, tabs::reload, preferences.fullAddress,
-                    googleSearch = preferences.engine == SearchEngine.Google,
+                    searchEngine = preferences.engine,
+                    selectSearchEngine = { engine -> updatePreferences { it.copy(engine = engine) } },
                     favicon = tab.favicon.takeIf { !privateMode && !tab.atHome && tab.error == null },
                     switchPosition = {
                         updatePreferences { it.withLayout(if (it.layout == BrowserLayout.Classic) BrowserLayout.Bottom else BrowserLayout.Classic) }
@@ -1331,7 +1346,6 @@ private fun BrowserWindow(
                     defaultBrowser = alreadyDefault,
                     updateAvailable = advanced.updateReady,
                     webViewVersion = WebStartup.providerVersion(context),
-                    blocked = tabs.blockedRequests.collectAsState().value,
                     close = { page = BrowserPage.Browser }
                 )
                 else -> if (privateMode && page == BrowserPage.History) {
@@ -1661,7 +1675,8 @@ private fun AddressBar(
     close: () -> Unit,
     reload: () -> Unit,
     fullAddress: Boolean,
-    googleSearch: Boolean,
+    searchEngine: SearchEngine,
+    selectSearchEngine: (SearchEngine) -> Unit,
     favicon: Bitmap?,
     switchPosition: () -> Unit,
     shields: (() -> Unit)?,
@@ -1707,6 +1722,12 @@ private fun AddressBar(
             DinoIconButton(Glyph.Close, "Close address editing", onClick = close)
         } else {
             val ink = MaterialTheme.colorScheme.onSurface
+            val showEngine = url == null && !collapsed
+            val leadingInset = when {
+                showEngine -> 2.dp
+                condensed -> 6.dp
+                else -> 10.dp
+            }
             val addressPlate = if (condensed) {
                 Modifier
             } else {
@@ -1723,32 +1744,23 @@ private fun AddressBar(
                         onLongClick = switchPosition
                     )
                     .then(addressPlate)
-                    .padding(horizontal = if (condensed) 6.dp else 10.dp),
+                    .padding(start = leadingInset, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)
+                horizontalArrangement = Arrangement.spacedBy(if (showEngine) 4.dp else DinoMetrics.compact)
             ) {
-                if (!condensed) {
-                    if (url == null && googleSearch) {
-                        Image(painterResource(R.drawable.google_search), contentDescription = null, modifier = Modifier.size(22.dp))
-                    } else {
-                        Crossfade(
-                            targetState = favicon,
-                            modifier = Modifier.size(24.dp),
-                            animationSpec = tween(DinoMotion.duration(LocalDinoMotion.current, 155)),
-                            label = "site icon"
-                        ) { icon ->
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                if (icon == null) {
-                                    DinoGlyph(if (url == null) Glyph.Search else Glyph.Globe, MaterialTheme.colorScheme.onSurface)
-                                } else {
-                                    Image(remember(icon) { icon.asImageBitmap() }, contentDescription = null, modifier = Modifier.size(19.dp))
-                                }
-                            }
+                if (showEngine) {
+                    AddressSearchEngine(searchEngine, edit, selectSearchEngine)
+                } else if (!condensed) {
+                    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                        if (favicon == null) {
+                            DinoGlyph(Glyph.Globe, ink)
+                        } else {
+                            Image(remember(favicon) { favicon.asImageBitmap() }, contentDescription = null, modifier = Modifier.size(19.dp))
                         }
                     }
                 }
                 Text(
-                    url?.let { if (fullAddress) it else Uri.parse(it).host } ?: if (googleSearch) "Search Google or enter address" else "Search or enter address",
+                    url?.let { if (fullAddress) it else Uri.parse(it).host } ?: stringResource(R.string.address_search_hint, searchEngine.label),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium

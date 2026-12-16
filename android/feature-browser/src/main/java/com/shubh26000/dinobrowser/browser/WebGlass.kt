@@ -64,6 +64,8 @@ internal fun rememberWebGlass(
     LaunchedEffect(tab, tab.url, web, enabled, dock) {
         if (!enabled || web == null) return@LaunchedEffect
         if (dock == null) {
+            // Keep the opening animation clear of WebView's synchronous software draw.
+            delay(280)
             sample = readWebGlass(tab, web, null)
         } else {
             snapshotFlow { tab.lastToolbarScroll }.collectLatest { event ->

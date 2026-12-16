@@ -1,21 +1,22 @@
 package com.shubh26000.dinobrowser.browser
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,23 +27,55 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.shubh26000.dinobrowser.data.BrowserLayout
 import com.shubh26000.dinobrowser.data.Preferences
-import com.shubh26000.dinobrowser.glass.GlassSurface
 import com.shubh26000.dinobrowser.glass.GlassTokens
-import com.shubh26000.dinobrowser.glass.rememberGlassEngine
 import com.shubh26000.dinobrowser.ui.DinoGlyph
-import com.shubh26000.dinobrowser.ui.DinoMetrics
 import com.shubh26000.dinobrowser.ui.Glyph
-import com.shubh26000.dinobrowser.ui.LocalDinoPalette
 
+@Composable
+internal fun SettingsShortcuts(
+    preferences: Preferences,
+    showUpdates: Boolean,
+    updateAvailable: Boolean,
+    onEngine: () -> Unit,
+    onStart: () -> Unit,
+    onUpdates: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val rowColors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    SettingsGlassPanel(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 6.dp), optical = false) {
+        Column {
+            if (showUpdates) {
+                ListItem(
+                    modifier = Modifier.clickable(onClick = onUpdates),
+                    colors = ListItemDefaults.colors(containerColor = colors.primaryContainer.copy(alpha = .42f)),
+                    leadingContent = { SettingsGroupIcon("updates") },
+                    trailingContent = { Text("›") },
+                    supportingContent = {
+                        Text(stringResource(if (updateAvailable) R.string.browser_update_ready else R.string.extra_updates_check_title))
+                    }
+                ) { Text(stringResource(R.string.extra_section_updates)) }
+            }
+            ListItem(
+                modifier = Modifier.clickable(onClick = onEngine),
+                colors = rowColors,
+                leadingContent = { SearchEngineMark(preferences.engine) },
+                trailingContent = { Text(preferences.engine.label) }
+            ) { Text(stringResource(R.string.pref_general_engine_title)) }
+            HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp), color = colors.outlineVariant.copy(alpha = .55f))
+            ListItem(
+                modifier = Modifier.clickable(onClick = onStart),
+                colors = rowColors,
+                leadingContent = { SettingsGroupIcon("start-page") },
+                trailingContent = { Text("›") }
+            ) { Text(stringResource(R.string.rev_start_customize)) }
+        }
+    }
+}
 internal fun settingsSummary(id: String, preferences: Preferences, entries: List<Setting>, resolve: (Int) -> String): String = when (id) {
     "general" -> "Search with ${preferences.engine.label} · " + if (preferences.suggestions) "Suggestions on" else "Suggestions off"
     "appearance" -> "${preferences.theme.title} · ${preferences.layout.name} · ${preferences.glassIntensity}% glass"
@@ -154,54 +187,5 @@ internal fun SettingsQuickControls(preferences: Preferences, change: ((Preferenc
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun SettingsPreview(section: String, preferences: Preferences, blocked: Int, command: (SettingCommand) -> Unit) {
-    val palette = LocalDinoPalette.current
-    val surface = Color(palette.surface)
-    val base = Color(palette.background)
-    val accent = Color(palette.accent)
-    when (section) {
-        "appearance", "start-page" -> {
-            val engine = rememberGlassEngine()
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 6.dp).height(128.dp)
-                    .background(base, GlassTokens.sheet)
-            ) {
-                val source = Modifier.matchParentSize()
-                Box(engine?.source(source) ?: source) {
-                    val photo = if (section == "start-page") wallpaperImage(preferences.wallpaper) else null
-                    if (photo == null) {
-                        Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(surface, base, accent.copy(alpha = .55f))), GlassTokens.sheet))
-                    } else {
-                        Image(painterResource(photo), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-                val edge = if (section == "appearance" && preferences.bottomAddressBar) Alignment.BottomCenter else Alignment.TopCenter
-                GlassSurface(Modifier.align(edge).padding(10.dp).fillMaxWidth(), engine = engine) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (section == "appearance") preferences.layout.name else "Start page")
-                        if (section == "appearance") preferences.toolbar.forEach { DinoGlyph(it.glyph(), MaterialTheme.colorScheme.onSurface) }
-                    }
-                }
-            }
-        }
-        "shields", "sound" -> SettingsGlassPanel(Modifier.fillMaxWidth().padding(GlassTokens.margin), optical = false) {
-            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                Text(if (section == "shields") "$blocked requests blocked this session" else "Equalizer · ${preferences.soundOutput.name}")
-                if (section == "sound") {
-                    val levels = preferences.customPresets.values.firstOrNull() ?: listOf(2, 3, 4, 2, 1, 0, 0, 1, 1, 2)
-                    Canvas(Modifier.fillMaxWidth().height(36.dp)) {
-                        levels.zipWithNext().forEachIndexed { index, (a, b) ->
-                            val width = size.width / (levels.size - 1)
-                            drawLine(accent, Offset(index * width, size.height * (.5f - a / 30f)), Offset((index + 1) * width, size.height * (.5f - b / 30f)), 2.dp.toPx())
-                        }
-                    }
-                }
-            }
-        }
-        "gestures" -> TextButton(onClick = { command(SettingCommand.GestureSetup) }, Modifier.padding(horizontal = DinoMetrics.gutter)) { Text("Open gesture practice") }
     }
 }
