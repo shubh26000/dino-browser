@@ -46,11 +46,14 @@ import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -112,6 +115,73 @@ class BrowserNavigationTest {
             awaitPage(firstPage)
             panelAction("Remove bookmark")
         }
+    }
+
+    @Test
+    fun zoomsTheWholePageAndResetsWithoutClippingText() {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(
+                    """<!doctype html>
+                        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=3">
+                        <title>Dino Zoom Fixture</title>
+                        <div id="field" style="height:24px; overflow:hidden; font:16px/24px sans-serif">
+                          <span id="label">Search the page</span>
+                        </div>
+                    """.trimIndent()
+                )
+            )
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            val library = compose.activity.library
+            val original = (library.state.value as LibraryState.Ready).data.preferences
+            val host = "127.0.0.1"
+            try {
+                runBlocking { library.changePreferences { it.copy(defaultZoom = 200, sites = it.sites - host) } }
+                open("http://$host:${server.port}/")
+                awaitPage("Dino Zoom Fixture")
+                assertPageZoom(2.0)
+
+                compose.onNodeWithContentDescription("Browser menu").performClick()
+                compose.onNodeWithText("Reset page zoom to 100%").performClick()
+                assertPageZoom(1.0)
+                assertEquals(200, (library.state.value as LibraryState.Ready).data.preferences.defaultZoom)
+            } finally {
+                runBlocking {
+                    library.changePreferences {
+                        it.copy(defaultZoom = original.defaultZoom, sites = it.sites - host + original.sites.filterKeys { key -> key == host })
+                    }
+                }
+            }
+        }
+    }
+
+    private fun assertPageZoom(expected: Double) {
+        val evaluated = CountDownLatch(1)
+        val response = AtomicReference<String>()
+        compose.runOnIdle {
+            val web = checkNotNull(findWebView(compose.activity.window.decorView))
+            assertEquals(100, web.settings.textZoom)
+            web.evaluateJavascript(
+                """[
+                    visualViewport.scale,
+                    getComputedStyle(document.getElementById('label')).fontSize,
+                    document.getElementById('label').getBoundingClientRect().bottom <=
+                        document.getElementById('field').getBoundingClientRect().bottom
+                ]
+                """.trimIndent()
+            ) {
+                response.set(it)
+                evaluated.countDown()
+            }
+        }
+        assertTrue("WebView did not return its zoom metrics", evaluated.await(5, TimeUnit.SECONDS))
+        val metrics = JSONArray(response.get())
+        assertTrue("Expected page zoom $expected, received ${metrics.getDouble(0)}", abs(metrics.getDouble(0) - expected) < 0.05)
+        assertEquals("16px", metrics.getString(1))
+        assertTrue("The label clips outside its fixed-height field", metrics.getBoolean(2))
     }
 
     @Test

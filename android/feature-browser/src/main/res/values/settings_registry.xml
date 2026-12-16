@@ -73,8 +73,8 @@
     <string name="pref_appearance_tab_layout_title">Use a list for open tabs</string>
     <string name="pref_appearance_tab_layout_summary">Display open tabs in a single column.</string>
     <string name="pref_appearance_tab_layout_words">grid switcher thumbnails</string>
-    <string name="pref_appearance_default_zoom_title">Default page text size</string>
-    <string name="pref_appearance_default_zoom_summary">Set the text scale used by sites without their own value.</string>
+    <string name="pref_appearance_default_zoom_title">Default page zoom</string>
+    <string name="pref_appearance_default_zoom_summary">Scale the whole page on sites without their own zoom setting.</string>
     <string name="pref_appearance_default_zoom_words">zoom font text 50 300</string>
     <string name="pref_tabs_open_next_title">Open new tabs next to current</string>
     <string name="pref_tabs_open_next_summary">Place new tabs beside the selected tab.</string>

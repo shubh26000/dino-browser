@@ -61,7 +61,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -139,6 +138,7 @@ import com.shubh26000.dinobrowser.data.withSite
 import com.shubh26000.dinobrowser.glass.GlassButton
 import com.shubh26000.dinobrowser.glass.GlassDialog
 import com.shubh26000.dinobrowser.glass.GlassEngine
+import com.shubh26000.dinobrowser.glass.GlassSlider
 import com.shubh26000.dinobrowser.glass.GlassSnackbar
 import com.shubh26000.dinobrowser.glass.GlassSurface
 import com.shubh26000.dinobrowser.glass.GlassTier
@@ -1095,7 +1095,7 @@ private fun BrowserWindow(
             }.copy(reason = if (tabs.canMute) R.string.panel_unavailable else R.string.panel_sound_unsupported)
             PanelTile.Find -> tile(Glyph.Search, hasSite, action = closeThen { findQuery = "" })
             PanelTile.Bookmark -> tile(Glyph.Bookmark, hasSite && !privateMode, flag(bookmark), { navigatePage(BrowserPage.Bookmarks) }, ::setBookmark)
-            PanelTile.Zoom -> tile(Glyph.Search, hasSite, tab.textZoom.toString() + "%", action = closeThen { zoom = true })
+            PanelTile.Zoom -> tile(Glyph.Search, hasSite, tab.pageZoom.toString() + "%", action = closeThen { zoom = true })
             PanelTile.Save -> tile(Glyph.Download, canUsePage && !privateMode, action = closeThen(::pageArchive))
             PanelTile.Print -> tile(Glyph.Download, canUsePage && !privateMode, action = closeThen(::pagePrint))
             PanelTile.SiteData -> tile(Glyph.Globe, state = flag(preferences.keepSiteData), detail = { settings("shields/keep-site-data") }) {
@@ -1410,7 +1410,7 @@ private fun BrowserWindow(
             BrowserControlPanel(
                 preferences, pageUrl,
                 downloads, detent, { detent = it }, tileControls, groups, quickMenuActions, ::updatePreferences,
-                { overlay = BrowserOverlay.MenuEditor }, tab.textZoom, ::changeZoom, closeThen { zoom = true },
+                { overlay = BrowserOverlay.MenuEditor }, tab.pageZoom, ::changeZoom, closeThen { zoom = true },
                 { overlay = BrowserOverlay.Tiles },
                 { path -> settings(path) }, useDefault, ::closePanel, anchor = menuAnchor,
                 privateMode = privateMode, hasUpdates = advanced.updateScreen != null, offerUpdate = if (advanced.updateReady) ({ overlay = BrowserOverlay.Updates }) else null,
@@ -1575,12 +1575,29 @@ private fun BrowserWindow(
     }
 
     if (zoom) {
-        AlertDialog(onDismissRequest = { zoom = false }, title = { Text("Page text size") }, text = {
-            Column {
-                Text(tab.textZoom.toString() + "%")
-                Slider(value = tab.textZoom.toFloat(), onValueChange = { tabs.zoom(it.toInt()) }, valueRange = 50f..300f, onValueChangeFinished = { changeZoom(tab.textZoom) })
+        var selectedZoom by remember(tab.id, tab.url) { mutableStateOf(tab.pageZoom.toFloat()) }
+        AlertDialog(
+            onDismissRequest = { zoom = false },
+            title = { Text(stringResource(R.string.panel_text_size)) },
+            text = {
+                Column {
+                    Text(selectedZoom.toInt().toString() + "%")
+                    GlassSlider(selectedZoom, { selectedZoom = it }, range = 50f..300f)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    changeZoom(selectedZoom.toInt())
+                    zoom = false
+                }) { Text("Done") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    changeZoom(100)
+                    zoom = false
+                }) { Text(stringResource(R.string.panel_default_zoom)) }
             }
-        }, confirmButton = { TextButton(onClick = { zoom = false }) { Text("Done") } })
+        )
     }
 
     if (folder != null) {

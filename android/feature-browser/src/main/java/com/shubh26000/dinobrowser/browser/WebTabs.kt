@@ -38,6 +38,7 @@ import com.shubh26000.dinobrowser.data.SitePreferences
 import com.shubh26000.dinobrowser.data.isWebAddress
 import java.util.UUID
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -87,7 +88,7 @@ internal class WebTab(val id: String = UUID.randomUUID().toString()) {
     var thumbnailViewport: ThumbnailViewport? = null
     val console = mutableStateListOf<String>()
     var desktop by mutableStateOf(false)
-    var textZoom by mutableIntStateOf(100)
+    var pageZoom by mutableIntStateOf(100)
     var web by mutableStateOf<WebView?>(null)
     var lastUsed = System.currentTimeMillis()
     var saved: Bundle? = null
@@ -314,8 +315,9 @@ internal class WebTabs(
     }
 
     fun zoom(percent: Int) {
-        active.textZoom = percent.coerceIn(50, 300)
-        active.web?.settings?.textZoom = active.textZoom
+        val tab = active
+        tab.pageZoom = percent.coerceIn(50, 300)
+        tab.web?.let { applyPageZoom(it, tab.pageZoom) }
     }
 
     fun find(query: String) {
@@ -408,7 +410,7 @@ internal class WebTabs(
     private fun updateSite(tab: WebTab, url: String?, p: Preferences) {
         val rule = p.sites[siteHost(url)] ?: SitePreferences()
         tab.policy = ShieldPolicy.resolve(p, rule).copy(topSite = siteDomain(url))
-        tab.textZoom = rule.zoom ?: p.defaultZoom
+        tab.pageZoom = rule.zoom ?: p.defaultZoom
         tab.desktop = rule.desktop ?: p.desktopByDefault
         tab.muted = rule.muted
         tab.web?.let { applySite(tab, it, p) }
@@ -435,12 +437,19 @@ internal class WebTabs(
     private fun applySite(tab: WebTab, web: WebView, p: Preferences) {
         web.settings.javaScriptEnabled = !tab.policy.blockScripts
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, !tab.policy.enabled || !tab.policy.thirdParty)
-        web.settings.textZoom = tab.textZoom
         web.settings.setSupportZoom(p.zoomEnabled)
         web.settings.safeBrowsingEnabled = p.safeBrowsing && privateProfile == null
         web.settings.cacheMode = if (p.persistCache) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_NO_CACHE
         if (canMute) WebViewCompat.setAudioMuted(web, tab.muted)
         applyAgent(tab, web)
+        applyPageZoom(web, tab.pageZoom)
+    }
+
+    private fun applyPageZoom(web: WebView, percent: Int) {
+        // Keep the page's layout intact by scaling the viewport instead of individual fonts.
+        // WebView's initial scale is in physical pixels, so compensate for display density.
+        val scale = if (percent == 100) 0 else (web.resources.displayMetrics.density * percent).roundToInt()
+        web.setInitialScale(scale)
     }
 
     private fun updateCosmetics(tab: WebTab, view: WebView, p: Preferences) {
@@ -515,7 +524,7 @@ internal class WebTabs(
             displayZoomControls = false
             cacheMode = if (getPreferences().persistCache) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_NO_CACHE
             setSupportMultipleWindows(true)
-            textZoom = tab.textZoom
+            textZoom = 100
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, false)

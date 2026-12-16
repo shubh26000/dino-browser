@@ -663,6 +663,17 @@ internal fun BrowserControlPanel(
                 }
                 if (matchingActions.isEmpty() && selected.isEmpty()) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
             } else {
+                if (url != null && zoom != 100) {
+                    item(key = "reset-page-zoom") {
+                        PanelRow(
+                            ControlAction(R.string.panel_default_zoom, Glyph.Search, {
+                                changeZoom(100)
+                                dismiss()
+                            }),
+                            false
+                        )
+                    }
+                }
                 if (tiles.size in 1..2) item { MenuTiles(tiles, p, density.fontScale) }
                 if (pinned.isNotEmpty()) {
                     item { SettingsHeading("Pinned to top") }
