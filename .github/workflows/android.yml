@@ -59,7 +59,16 @@ jobs:
             test: ':app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=3'
           - suite: benchmark
             assemble: '-PincludeBenchmarks :app:assembleGithubBenchmark :macrobenchmark:assembleBenchmark'
-            test: '-PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR'
+            test: >-
+              -PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest
+              -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+              -Pandroid.testInstrumentationRunnerArguments.notClass=com.shubh26000.dinobrowser.benchmarks.DinoGlassBenchmark#openAndScrollSettings
+          - suite: settings-benchmark
+            assemble: '-PincludeBenchmarks :app:assembleGithubBenchmark :macrobenchmark:assembleBenchmark'
+            test: >-
+              -PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest
+              -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+              -Pandroid.testInstrumentationRunnerArguments.class=com.shubh26000.dinobrowser.benchmarks.DinoGlassBenchmark#openAndScrollSettings
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -104,6 +113,7 @@ jobs:
             android/app/build/outputs/androidTest-results/connected/**/TEST-*.xml
             android/data/build/outputs/androidTest-results/connected/**/TEST-*.xml
             android/core-glass/build/outputs/androidTest-results/connected/**/TEST-*.xml
+            android/macrobenchmark/build/outputs/androidTest-results/connected/**/TEST-*.xml
             android/macrobenchmark/build/outputs/connected_android_test_additional_output/**
           if-no-files-found: warn
           retention-days: 7
