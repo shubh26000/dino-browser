@@ -5,7 +5,7 @@
   <p>
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
     ·
-    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.12/Dino-Browser-Android-0.6.12-preview.apk"><strong>📱 Download Android 0.6.12 preview</strong></a>
+    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.13/Dino-Browser-Android-0.6.13-preview.apk"><strong>📱 Download Android 0.6.13 preview</strong></a>
   </p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI status"></a>
@@ -56,7 +56,7 @@ Click a screenshot to view it at full size. [Windows wallpaper credits](assets/w
 | Edition | Current download | Setup |
 | --- | --- | --- |
 | **Windows** · Electron and Chromium | [2.0.4 release](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.4) | Run the `.exe` installer. In-app updates install when you restart or close Dino. |
-| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.12 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.12) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.12/Dino-Browser-Android-0.6.12-preview.apk.sha256) | Install on Android 8.0 or newer, or open **Updates** in Dino Preview and follow Android’s install prompts. |
+| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.13 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.13) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.13/Dino-Browser-Android-0.6.13-preview.apk.sha256) | Install on Android 8.0 or newer. In an existing preview, open **Settings → Updates**, download the update, and tap **Restart to update**. |
 
 **Windows updates.** Dino checks for updates in the background when **Check for updates automatically** is enabled in **Settings → Privacy and security**. You can also check immediately under **Settings → About**. When an update is ready, close Dino or choose **Restart to update**. Dino saves your open tabs and restores them on the first launch after the update.
 
@@ -121,6 +121,7 @@ Temporary site storage is the default on both editions. Protected media and stre
 
 | Build | Highlights |
 | --- | --- |
+| [0.6.13 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.13) | Shields filters YouTube player ad data and sponsored placements. Settings keeps its rounded glass panels while removing rectangular rendering artifacts. |
 | [0.6.12 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.12) | Restores normal website zoom on upgrade, brings common Settings actions forward, adds a long-press search engine picker, and smooths browser panels and tab transitions. |
 | [0.6.11 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.11) | Page zoom preserves website layouts, Dino Menu can reset an enlarged site to 100%, and browser dialogs stay on Android’s UI thread. |
 | [0.6.10 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.10) | Redwood Mist start page with a larger clock and compact shortcuts, a floating dock that preserves page height, and smoother site colors and loading progress. |
@@ -166,7 +167,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Channel | Tag | Notes |
 | --- | --- | --- |
 | Windows | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
-| Android preview | `android-v0.6.12` | The debug APK, checksum, and update manifest support in-app updating from previous public previews. |
+| Android preview | `android-v0.6.13` | The APK uses the existing debug preview certificate. The checksum and update manifest support in-app upgrades. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
 The Windows 2.0.4 installer is unsigned. See the [Windows release workflow](.github/workflows/release-windows.yml) for publisher verification on signed builds.

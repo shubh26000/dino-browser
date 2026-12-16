@@ -84,4 +84,19 @@ class SettingsRegistryTest {
         assertFalse(ShieldRules.block("sub.doubleclick.net", ShieldPolicy.resolve(p, SitePreferences(allowedDomains = setOf("sub.doubleclick.net")))))
         assertFalse(ShieldRules.block("doubleclick.net", ShieldPolicy.resolve(p, SitePreferences(shields = false))))
     }
+
+    @Test
+    fun youtubeShieldsBlockAdEndpointsAndKeepThePlayerAndVideoStreams() {
+        val policy = ShieldPolicy.resolve(Preferences()).copy(topSite = "youtube.com")
+        assertTrue(ShieldRules.blockResource("m.youtube.com", "/pagead/conversion/", null, policy))
+        assertTrue(ShieldRules.blockResource("www.youtube.com", "/api/stats/ads", null, policy))
+        assertTrue(ShieldRules.blockResource("www.youtube.com", "/get_midroll_info", null, policy))
+        assertFalse(ShieldRules.blockResource("m.youtube.com", "/youtubei/v1/player", null, policy))
+        assertFalse(ShieldRules.blockResource("rr1.googlevideo.com", "/videoplayback", "video", policy))
+        assertFalse(ShieldRules.blockResource("notyoutube.com", "/pagead/conversion/", null, policy))
+        assertFalse(ShieldRules.blockResource("m.youtube.com", "/pagead/conversion/", null, policy.copy(topSite = "example.com")))
+        assertFalse(ShieldRules.blockResource("m.youtube.com", "/pagead/conversion/", null, policy.copy(enabled = false)))
+        assertFalse(ShieldRules.blockResource("m.youtube.com", "/pagead/conversion/", null, policy.copy(trackers = false)))
+        assertFalse(ShieldRules.blockResource("m.youtube.com", "/pagead/conversion/", null, policy.copy(allowed = setOf("m.youtube.com"))))
+    }
 }

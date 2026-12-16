@@ -66,10 +66,23 @@ internal object ShieldRules {
     fun blockResource(host: String, path: String, destination: String?, policy: ShieldPolicy): Boolean {
         if (!policy.enabled || host in policy.allowed) return false
         if (block(host, policy)) return true
+        if (youtubeAdHost(host, policy) != null &&
+            (host == "ads.youtube.com" || path.startsWith("/pagead/") || path == "/api/stats/ads" || path == "/get_midroll_info")
+        ) {
+            return true
+        }
         val root = policy.topSite ?: return false
         if (!policy.trackers || !policy.aggressive || host == root || host.endsWith(".$root")) return false
         return destination in setOf("script", "iframe", "frame") ||
             path.substringAfterLast('.').lowercase() in setOf("js", "mjs")
+    }
+
+    fun youtubeAdHost(host: String?, policy: ShieldPolicy): String? = host?.takeIf {
+        policy.enabled &&
+            policy.trackers &&
+            policy.topSite == "youtube.com" &&
+            it !in policy.allowed &&
+            (it == "youtube.com" || it.endsWith(".youtube.com"))
     }
 
     fun navigate(address: String, policy: ShieldPolicy): ShieldNavigation {

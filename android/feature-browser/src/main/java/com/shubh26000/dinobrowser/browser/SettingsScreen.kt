@@ -284,8 +284,7 @@ internal fun SettingsScreen(
                 if (wide && !searching && !modified) {
                     SettingsGlassPanel(
                         Modifier.widthIn(max = 240.dp).weight(.34f).padding(start = GlassTokens.margin, bottom = GlassTokens.margin),
-                        shape = RoundedCornerShape(22.dp),
-                        optical = false
+                        shape = RoundedCornerShape(22.dp)
                     ) {
                         LazyColumn {
                             items(sections.keys.toList()) { id ->
@@ -324,8 +323,7 @@ internal fun SettingsScreen(
                                         SettingsHeading(cluster)
                                         SettingsGlassPanel(
                                             Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp),
-                                            shape = RoundedCornerShape(22.dp),
-                                            optical = false
+                                            shape = RoundedCornerShape(22.dp)
                                         ) {
                                             Column {
                                                 available.forEachIndexed { index, id ->
@@ -502,8 +500,7 @@ internal fun SettingsScreen(
                         Modifier.weight(1f).fillMaxHeight()
                             .padding(start = if (wide && !searching && !modified) 0.dp else GlassTokens.margin, end = GlassTokens.margin, bottom = GlassTokens.margin)
                             .testTag("settings-glass-detail"),
-                        shape = RoundedCornerShape(24.dp),
-                        optical = false
+                        shape = RoundedCornerShape(24.dp)
                     ) {
                         list(Modifier.fillMaxSize())
                     }

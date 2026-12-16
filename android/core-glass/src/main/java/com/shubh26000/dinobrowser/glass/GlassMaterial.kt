@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -166,6 +167,7 @@ fun GlassSurface(
     tint: Color = Color.Unspecified,
     backdrop: GlassBackdrop? = null,
     rimStrength: Float = 1f,
+    shadowElevation: Dp = 5.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val quality = LocalGlassQuality.current
@@ -211,7 +213,7 @@ fun GlassSurface(
     CompositionLocalProvider(LocalContentColor provides text) {
         MaterialTheme(colorScheme = scheme.copy(onSurface = text, onSurfaceVariant = text, onBackground = text)) {
             Box(
-                modifier.shadow(5.dp, shape, clip = false).clip(shape).then(optics).then(frosted)
+                modifier.shadow(shadowElevation, shape, clip = false).clip(shape).then(optics).then(frosted)
                     .background(Color(material.rgb).copy(alpha = tintOpacity.coerceAtLeast(material.opacity)), shape)
                     .border(1.dp, rim, shape),
                 content = content

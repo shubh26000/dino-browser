@@ -2,7 +2,12 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
-## Dino Glass 0.6.12 preview
+## Dino Glass 0.6.13 preview
+
+- Shields filters YouTube player ad data and sponsored placements and skips ads when YouTube provides a working Skip button. Some ads may still appear.
+- Settings glass panels no longer show rectangular shadows or hard edges behind the rows. Glass intensity and reduced-glass settings still apply.
+
+### Previous preview changes
 
 - The upgrade restores old saved zoom values to 100% and keeps zoom choices you make after the upgrade.
 - **Settings** puts Updates, search engine, and start-page customization at the top. Hold the search engine icon in the address bar to change engines there.
@@ -45,9 +50,9 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 
 ## Download the public Android preview
 
-[**Download Dino for Android 0.6.12**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.12/Dino-Browser-Android-0.6.12-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.12) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.12/Dino-Browser-Android-0.6.12-preview.apk.sha256)
+[**Download Dino for Android 0.6.13**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.13/Dino-Browser-Android-0.6.13-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.13) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.13/Dino-Browser-Android-0.6.13-preview.apk.sha256)
 
-In earlier Dino Preview builds, open **Updates → Check for updates**, download the update, and choose **Restart to update**. In 0.6.12 and later, **Settings → Updates** checks when it opens. Follow any Android permission or installation prompts.
+From 0.6.12, open **Settings → Updates**, download 0.6.13, and tap **Restart to update**. Follow Android’s installation prompts. Earlier previews may require tapping **Check for updates** first.
 
 This preview is a debug APK for Android 8.0 and newer. It uses the same package and certificate as the previous public previews, so it updates in place.
 

@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.doOnAttach
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
@@ -106,6 +107,8 @@ internal class WebTab(val id: String = UUID.randomUUID().toString()) {
     @Volatile var shieldStats = MutableStateFlow(ShieldStats())
     var visit by mutableStateOf(shieldStats)
     var preparedAddress: String? = null
+    var youtubeAdHost: String? = null
+    var youtubeAdScript: ScriptHandler? = null
 }
 
 internal class WebTabs(
@@ -412,7 +415,7 @@ internal class WebTabs(
         tab.pageZoom = rule.zoom ?: p.defaultZoom
         tab.desktop = rule.desktop ?: p.desktopByDefault
         tab.muted = rule.muted
-        tab.web?.let { applySite(tab, it, p) }
+        tab.web?.let { applySite(tab, it, p, url) }
     }
 
     private fun beginNavigation(tab: WebTab, url: String): String {
@@ -433,8 +436,23 @@ internal class WebTabs(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun applySite(tab: WebTab, web: WebView, p: Preferences) {
+    private fun applySite(tab: WebTab, web: WebView, p: Preferences, url: String?) {
+        val adHost = ShieldRules.youtubeAdHost(siteHost(url), tab.policy).takeUnless { tab.policy.blockScripts }
+        val filterChanged = adHost != tab.youtubeAdHost
+        if (filterChanged) {
+            if (tab.youtubeAdHost != null && siteHost(web.url) == tab.youtubeAdHost) {
+                web.evaluateJavascript("window.__dinoYouTubeAdFilter?.()", null)
+            }
+            tab.youtubeAdScript?.remove()
+            tab.youtubeAdScript = if (adHost != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(web, youtubeAdFilter, setOf("https://$adHost"))
+            } else {
+                null
+            }
+            tab.youtubeAdHost = adHost
+        }
         web.settings.javaScriptEnabled = !tab.policy.blockScripts
+        if (filterChanged && adHost != null && siteHost(web.url) == adHost) web.evaluateJavascript(youtubeAdFilter, null)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, !tab.policy.enabled || !tab.policy.thirdParty)
         web.settings.setSupportZoom(p.zoomEnabled)
         web.settings.safeBrowsingEnabled = p.safeBrowsing && privateProfile == null
@@ -442,6 +460,16 @@ internal class WebTabs(
         if (canMute) WebViewCompat.setAudioMuted(web, tab.muted)
         applyAgent(tab, web)
         applyPageZoom(web, tab.pageZoom)
+    }
+
+    private val youtubeAdFilter by lazy {
+        context.assets.open("dino-youtube-ads.js").bufferedReader().use { it.readText() }
+    }
+
+    private fun applyYouTubeAdFilter(tab: WebTab, view: WebView, url: String) {
+        if (tab.web === view && tab.url == url && view.url == url && tab.youtubeAdHost != null && siteHost(url) == tab.youtubeAdHost) {
+            view.evaluateJavascript(youtubeAdFilter, null)
+        }
     }
 
     private fun applyPageZoom(web: WebView, percent: Int) {
@@ -528,7 +556,7 @@ internal class WebTabs(
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, false)
         }
-        applySite(tab, web, getPreferences())
+        applySite(tab, web, getPreferences(), tab.url)
         web.webViewClient = createClient(tab)
         web.webChromeClient = createChrome(tab)
         EqualizerEngine.install(context, web)
@@ -619,12 +647,14 @@ internal class WebTabs(
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
+            applyYouTubeAdFilter(tab, view, url)
             readSiteColor(tab, view, url)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             if (tab.web == view) updateCosmetics(tab, view, getPreferences())
             if (tab.web != view || tab.url != url) return
+            applyYouTubeAdFilter(tab, view, url)
             tab.progress = 100
             refreshHistory(tab, view)
             if (tab.error == null) {
@@ -753,6 +783,9 @@ internal class WebTabs(
     private fun destroy(tab: WebTab) {
         if (mediaRequest?.tab == tab) denyMedia()
         val web = tab.web ?: return
+        tab.youtubeAdScript?.remove()
+        tab.youtubeAdScript = null
+        tab.youtubeAdHost = null
         tab.web = null
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()

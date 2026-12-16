@@ -47,18 +47,19 @@ internal fun SettingsShortcuts(
 ) {
     val colors = MaterialTheme.colorScheme
     val rowColors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    SettingsGlassPanel(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 6.dp), optical = false) {
+    SettingsGlassPanel(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 6.dp)) {
         Column {
             if (showUpdates) {
                 ListItem(
                     modifier = Modifier.clickable(onClick = onUpdates),
-                    colors = ListItemDefaults.colors(containerColor = colors.primaryContainer.copy(alpha = .42f)),
+                    colors = rowColors,
                     leadingContent = { SettingsGroupIcon("updates") },
                     trailingContent = { Text("›") },
                     supportingContent = {
                         Text(stringResource(if (updateAvailable) R.string.browser_update_ready else R.string.extra_updates_check_title))
                     }
                 ) { Text(stringResource(R.string.extra_section_updates)) }
+                HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp), color = colors.outlineVariant.copy(alpha = .55f))
             }
             ListItem(
                 modifier = Modifier.clickable(onClick = onEngine),
@@ -112,7 +113,7 @@ internal fun SettingsCheckup(defaultBrowser: Boolean, updateAvailable: Boolean, 
     var dismissed by rememberSaveable { mutableStateOf(false) }
     if (dismissed) return
     val checks = listOf(defaultBrowser, webViewVersion >= 110, preferences.pageGestures, !updateAvailable)
-    SettingsGlassPanel(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp), optical = false) {
+    SettingsGlassPanel(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 4.dp)) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(progress = { checks.count { it } / checks.size.toFloat() }, Modifier.size(32.dp))
@@ -153,7 +154,7 @@ internal fun SettingsQuickControls(preferences: Preferences, change: ((Preferenc
         }
     } else {
         val chips = shown - "intensity"
-        SettingsGlassPanel(Modifier.padding(horizontal = GlassTokens.margin), optical = false) {
+        SettingsGlassPanel(Modifier.padding(horizontal = GlassTokens.margin)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 chips.chunked(3).forEach { row ->
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
