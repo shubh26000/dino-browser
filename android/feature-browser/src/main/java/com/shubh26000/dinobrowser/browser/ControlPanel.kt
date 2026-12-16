@@ -58,7 +58,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -117,6 +116,8 @@ import com.shubh26000.dinobrowser.ui.DinoMotion
 import com.shubh26000.dinobrowser.ui.Glyph
 import com.shubh26000.dinobrowser.ui.LocalDinoMotion
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal enum class Detent(val fraction: Float, val label: Int) {
     Peek(.45f, R.string.panel_peek),
@@ -381,10 +382,13 @@ internal fun OverlaySurface(
         }
     }
     Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        val parent = LocalView.current.parent as? DialogWindowProvider
-        SideEffect {
-            parent?.window?.setDimAmount(0f)
-            parent?.window?.setWindowAnimations(0)
+        val dialogView = LocalView.current
+        LaunchedEffect(dialogView) {
+            withContext(Dispatchers.Main.immediate) {
+                val window = (dialogView.parent as? DialogWindowProvider)?.window
+                window?.setDimAmount(0f)
+                window?.setWindowAnimations(0)
+            }
         }
         var dragging by remember { mutableStateOf(false) }
         var pull by remember { mutableFloatStateOf(0f) }
