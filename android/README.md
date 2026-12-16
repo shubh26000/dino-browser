@@ -2,24 +2,22 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
-## Dino Glass 0.6.7 preview
+## Dino Glass 0.6.10 preview
 
-- Settings uses Dino’s glass renderer for the header, search, and category cards. Detail controls share a translucent panel, and **Reduce glass** switches to solid surfaces.
-
-- Tabs animate into their page previews. The dock shrinks while scrolling and releases more page space after the scroll settles.
-- Menus animate on open and close, resizable sheets follow your drag, and Settings pages and wallpapers transition in place. **Settings → Appearance → Animations** offers System, Reduced and Off.
-- **Customize** now separates the wallpaper gallery from start-page controls. The gallery includes Aurora Lake and Sandstone Light. **Glass intensity** shows a live preview and saves the selected value.
-- Dino requests high refresh rates on compatible Android displays. The 0.6.7 build passed 22 unit tests and 14 emulator tests. Some frames still exceeded the 60 Hz emulator's frame budget, and frame timing on physical phones remains unverified.
+- Redwood Mist is the default wallpaper on fresh installs and upgrades from the stock Desert Dusk layout. The start page puts the clock and shortcuts above the wallpaper. Open **Customize** to pick another image or adjust the start-page controls.
+- The bottom controls float above websites in Classic, Bottom, and Compact layouts. The page stays the same size while the dock expands, collapses, or opens the menu.
+- The glass toolbar and dock ease into site colors as pages appear. The loading line fits inside the toolbar, and the current tab can carry its site color into the tab tray.
+- **Settings → Appearance → Animations** offers System, Reduced, and Off. **Glass intensity** previews changes, and **Reduce glass** switches to solid surfaces.
 
 ## Browser controls and features
 
 - **Browser controls.** Classic uses a slim bottom dock with Home, Bookmarks, Search, Tabs, and Menu. Tap Bookmarks on a website to save it, or long-press to open the library. Choose Classic, Bottom, or Compact under **Settings → Appearance**.
 - **Dino Menu.** The floating glass panel groups common actions and keeps Back, Forward, Share, and Reload in its footer. The search button, **Quick controls**, and **More actions** open the rest.
-- **Tabs and start page.** Pages animate to and from their tab cards. Each card has a menu for pinning, grouping, and selecting. The start page defaults to Desert Dusk, with optional shortcuts and widgets under **Customize** and Settings.
+- **Tabs and start page.** Pages animate to and from their tab cards. Each card has a menu for pinning, grouping, and selecting. **Customize** also controls the clock, shortcuts, and privacy activity.
 - **Shields.** Choose Standard, Aggressive, or Off, block scripts on a specific site, or use **Forget this site** on supported WebView versions to clear site storage, cache, cookies and history.
 - **Settings.** Browse four clusters, use the search field, or customize the quick settings. Set **Glass intensity** or **Reduce glass** in Appearance or Dino Menu.
 
-The compact dock samples the page after scrolling settles. Dino Menu, Shields, and Sound use a single frozen, low-resolution backdrop while open. The start page uses glass over Compose content. Rendering quality steps down with sustained jank, Battery Saver, thermal pressure, or **Reduce glass**. See the [feasibility decision](docs/GLASS_DECISION.md) and [performance notes](docs/PERF.md).
+The collapsed dock samples the page after scrolling settles. The expanded dock follows the site tint. Dino Menu, Shields, and Sound use a single frozen, low-resolution backdrop while open. The start page uses glass over Compose content. Rendering quality steps down with sustained jank, Battery Saver, thermal pressure, or **Reduce glass**. See the [feasibility decision](docs/GLASS_DECISION.md) and [performance notes](docs/PERF.md).
 
 <table>
   <tr>
@@ -29,24 +27,24 @@ The compact dock samples the page after scrolling settles. Dino Menu, Shields, a
     <th>Tab tray</th>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/dino-glass-start.png"><img src="docs/screenshots/dino-glass-start.png" width="185" alt="Dino Glass start page with Desert Dusk wallpaper and the slim bottom dock"></a></td>
+    <td><a href="docs/screenshots/dino-redwood-start.webp"><img src="docs/screenshots/dino-redwood-start.webp" width="185" alt="Dino start page with Redwood Mist, a large clock, shortcuts, and the glass dock"></a></td>
     <td><a href="docs/screenshots/dino-glass-menu.png"><img src="docs/screenshots/dino-glass-menu.png" width="185" alt="Dino Menu showing the action list and fixed page controls"></a></td>
     <td><a href="docs/screenshots/dino-glass-settings.png"><img src="docs/screenshots/dino-glass-settings.png" width="185" alt="Dino Settings showing a frosted search bar and translucent category cards"></a></td>
     <td><a href="docs/screenshots/dino-glass-tabs.png"><img src="docs/screenshots/dino-glass-tabs.png" width="185" alt="Dino tab tray showing Regular and Private, tab search and tab actions"></a></td>
   </tr>
 </table>
 
-[Sound panel screenshot](docs/screenshots/dino-glass-sound.png) · [Phase-by-phase status and open checks](docs/DINO_GLASS.md) · [Material Symbols Rounded license](core-ui/src/main/assets/licenses/material-symbols.txt)
+[Wallpaper gallery screenshot](docs/screenshots/dino-wallpaper-gallery.webp) · [Sound panel screenshot](docs/screenshots/dino-glass-sound.png) · [Phase-by-phase status and open checks](docs/DINO_GLASS.md) · [Material Symbols Rounded license](core-ui/src/main/assets/licenses/material-symbols.txt)
 
 ## Download the public Android preview
 
-[**Download Dino for Android 0.6.7**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.7/Dino-Browser-Android-0.6.7-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.7) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.7/Dino-Browser-Android-0.6.7-preview.apk.sha256)
+[**Download Dino for Android 0.6.10**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.10/Dino-Browser-Android-0.6.10-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.10) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.10/Dino-Browser-Android-0.6.10-preview.apk.sha256)
 
 Existing Dino Preview installs can open **Updates → Check for updates**, download the update, and choose **Restart to update**. Follow any Android permission or installation prompts. The app keeps the **Dino Preview** launcher name.
 
 This preview is a debug APK for Android 8.0 and newer. It uses the same package and certificate as the previous public previews, so it updates in place.
 
-Version 0.6.7 passed GitHub debug lint and instrumented tests on Android 16.1 with WebView 158. See [manual QA](MANUAL_QA.md) for the physical-device checks.
+Play Protect blocked the previous debug preview in a Google Play emulator. Android may also block installation on some phones after Dino downloads and verifies the APK. See [manual QA](MANUAL_QA.md) for physical-device checks.
 
 ## Build and run
 
@@ -112,7 +110,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 ## Releases
 
-Public previews 0.6.3, 0.6.4, and 0.6.7 use the installed updater’s Android tag format. Each ships a debug APK with the same package and certificate as the 0.5.0 preview, its checksum, and `latest.json`. The 0.6.3 release on the original Android-only repository brings those older installs onto the unified GitHub feed.
+Public previews 0.6.3, 0.6.4, 0.6.7, and 0.6.10 use the installed updater’s Android tag format. Each ships a debug APK with the same package and certificate as the 0.5.0 preview, its checksum, and `latest.json`. The 0.6.3 release on the original Android-only repository brings those older installs onto the unified GitHub feed.
 
 The [Android release workflow](../.github/workflows/android-release.yml) uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The Android updater reads public Android release tags from the shared repository and checks the APK against the app’s installed signing certificate. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
 
