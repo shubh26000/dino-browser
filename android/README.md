@@ -2,7 +2,11 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
-## Dino Glass 0.6.11 preview
+## Dino Glass 0.6.12 preview
+
+- The upgrade restores old saved zoom values to 100% and keeps zoom choices you make after the upgrade.
+- **Settings** puts Updates, search engine, and start-page customization at the top. Hold the search engine icon in the address bar to change engines there.
+- Browser panels request high refresh rates on supported displays. Tab preview capture waits for the page to settle, and Settings scrolling has a frame-timing benchmark.
 
 - Page zoom scales the whole website so larger text stays aligned with buttons and fields. When a page is zoomed, Dino Menu offers **Reset page zoom to 100%**.
 - Start-page and browser dialogs configure their windows on Android’s UI thread to avoid a crash when opening them.
@@ -32,7 +36,7 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
   <tr>
     <td><a href="docs/screenshots/dino-redwood-start.webp"><img src="docs/screenshots/dino-redwood-start.webp" width="185" alt="Dino start page with Redwood Mist, a large clock, shortcuts, and the glass dock"></a></td>
     <td><a href="docs/screenshots/dino-glass-menu.png"><img src="docs/screenshots/dino-glass-menu.png" width="185" alt="Dino Menu showing the action list and fixed page controls"></a></td>
-    <td><a href="docs/screenshots/dino-glass-settings.png"><img src="docs/screenshots/dino-glass-settings.png" width="185" alt="Dino Settings showing a frosted search bar and translucent category cards"></a></td>
+    <td><a href="docs/screenshots/dino-glass-settings.png"><img src="docs/screenshots/dino-glass-settings.png" width="185" alt="Dino Settings with Updates, search engine, and start-page shortcuts above the category cards"></a></td>
     <td><a href="docs/screenshots/dino-glass-tabs.png"><img src="docs/screenshots/dino-glass-tabs.png" width="185" alt="Dino tab tray showing Regular and Private, tab search and tab actions"></a></td>
   </tr>
 </table>
@@ -41,9 +45,9 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 
 ## Download the public Android preview
 
-[**Download Dino for Android 0.6.11**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.11/Dino-Browser-Android-0.6.11-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.11) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.11/Dino-Browser-Android-0.6.11-preview.apk.sha256)
+[**Download Dino for Android 0.6.12**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.12/Dino-Browser-Android-0.6.12-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.12) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.12/Dino-Browser-Android-0.6.12-preview.apk.sha256)
 
-Existing Dino Preview installs can open **Updates → Check for updates**, download the update, and choose **Restart to update**. Follow any Android permission or installation prompts. The app keeps the **Dino Preview** launcher name.
+In earlier Dino Preview builds, open **Updates → Check for updates**, download the update, and choose **Restart to update**. In 0.6.12 and later, **Settings → Updates** checks when it opens. Follow any Android permission or installation prompts.
 
 This preview is a debug APK for Android 8.0 and newer. It uses the same package and certificate as the previous public previews, so it updates in place.
 
@@ -113,7 +117,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 ## Releases
 
-Public previews 0.6.3, 0.6.4, 0.6.7, 0.6.10, and 0.6.11 use the installed updater’s Android tag format. Each ships a debug APK with the same package and certificate as the 0.5.0 preview, its checksum, and `latest.json`. The 0.6.3 release on the original Android-only repository brings those older installs onto the unified GitHub feed.
+Public Android previews starting with 0.6.3 use the installed updater’s Android tag format. Each ships a debug APK with the same package and certificate as the 0.5.0 preview, its checksum, and `latest.json`. The 0.6.3 release on the original Android-only repository brings those older installs onto the unified GitHub feed.
 
 The [Android release workflow](../.github/workflows/android-release.yml) uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The Android updater reads public Android release tags from the shared repository and checks the APK against the app’s installed signing certificate. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
 
