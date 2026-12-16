@@ -411,7 +411,7 @@ class BrowserNavigationTest {
             val library = compose.activity.library
             val original = (library.state.value as LibraryState.Ready).data.preferences
             try {
-                runBlocking { library.changePreferences { it.withLayout(BrowserLayout.Classic).copy(motion = MotionMode.System) } }
+                runBlocking { library.changePreferences { it.withLayout(BrowserLayout.Classic).copy(motion = MotionMode.System, showClock = true) } }
                 open("http://127.0.0.1:${server.port}/tab-motion")
                 awaitPage(title)
                 val web = compose.runOnIdle { checkNotNull(findWebView(compose.activity.window.decorView)) }
@@ -462,7 +462,7 @@ class BrowserNavigationTest {
                     }
                 }
             } finally {
-                runBlocking { library.changePreferences { it.withLayout(original.layout).copy(motion = original.motion) } }
+                runBlocking { library.changePreferences { it.withLayout(original.layout).copy(motion = original.motion, showClock = original.showClock) } }
             }
         }
     }

@@ -70,6 +70,10 @@ jobs:
             adb shell dumpsys webviewupdate
             ./gradlew --stacktrace --max-workers=2 --continue :data:connectedDebugAndroidTest :core-glass:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
             ./gradlew --stacktrace --max-workers=2 -PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+      - name: Report emulator host failures
+        if: failure()
+        run: |
+          sudo dmesg --ctime | grep -Ei 'out of memory|oom-kill|killed process|segfault|qemu' | tail -35 || true
       - name: Upload Android emulator reports
         if: always()
         uses: actions/upload-artifact@v4

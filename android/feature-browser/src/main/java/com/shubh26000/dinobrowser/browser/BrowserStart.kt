@@ -70,7 +70,9 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private val shortcutTones = listOf(Color(0xffbdf2d9), Color(0xffffd8c2), Color(0xffd6e2ff), Color(0xffdfd5f5))
 
@@ -227,7 +229,10 @@ private fun StartClock(prefs: Preferences, foreground: Color, shortScreen: Boole
         val period = if (prefs.showSeconds) 1_000L else 60_000L
         while (true) {
             value = LocalDateTime.now()
-            delay(period - System.currentTimeMillis() % period)
+            // The clock follows wall time even when Compose advances animation time.
+            withContext(Dispatchers.Default) {
+                delay(period - System.currentTimeMillis() % period)
+            }
         }
     }
     val clock = remember(prefs.clock24, prefs.showSeconds) {
