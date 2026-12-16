@@ -284,7 +284,6 @@ class BrowserNavigationTest {
                 awaitPage(title)
                 val viewport = checkNotNull(pageViewport())
                 assertToolbarFloatsOverPage("Browser menu")
-                compose.waitUntil(8_000) { hasSampledGlass() }
                 compose.runOnIdle {
                     checkNotNull(findWebView(compose.activity.window.decorView)).scrollTo(0, 900)
                 }
@@ -292,6 +291,7 @@ class BrowserNavigationTest {
                     compose.onAllNodesWithContentDescription("Expand browser controls").fetchSemanticsNodes().isNotEmpty()
                 }
                 assertToolbarFloatsOverPage("Expand browser controls")
+                compose.waitUntil(8_000) { hasSampledGlass() }
                 assertEquals(viewport, pageViewport())
                 compose.runOnIdle {
                     val web = checkNotNull(findWebView(compose.activity.window.decorView))

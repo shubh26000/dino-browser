@@ -28,7 +28,6 @@ internal data class WebDockArea(
     val height: Int,
     val sideInset: Int,
     val bottomInset: Int,
-    val collapsed: Boolean,
     val rtl: Boolean
 )
 
@@ -92,16 +91,12 @@ private suspend fun readWebGlass(
         val width = web.width - dock.sideInset * 2
         val bottom = web.height - dock.bottomInset
         if (width <= 0 || bottom < dock.height) return null
-        val lensWidth = if (dock.collapsed) dock.height.coerceAtMost(width) else width
+        val lensWidth = dock.height.coerceAtMost(width)
         val left = if (dock.rtl) dock.sideInset else web.width - dock.sideInset - lensWidth
         Rect(left, bottom - dock.height, left + lensWidth, bottom)
     }
     // A tiny source throws away text and fine detail before it enters Compose.
-    val width = when {
-        dock == null -> 24
-        dock.collapsed -> 6
-        else -> 18
-    }
+    val width = if (dock == null) 24 else 6
     val height = (width * area.height() / area.width()).coerceIn(if (dock == null) 8 else 3, 42)
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val drawn = runCatching {

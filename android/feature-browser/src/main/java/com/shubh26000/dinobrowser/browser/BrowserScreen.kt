@@ -590,7 +590,6 @@ private fun BrowserWindow(
             browserDockHeight.roundToPx(),
             browserDockInset.roundToPx(),
             floatingDockGap.roundToPx(),
-            shouldCollapse && !compactLayout,
             rtl
         )
     }
@@ -601,7 +600,9 @@ private fun BrowserWindow(
         pageUrl != null &&
         tab.progress == 100 &&
         tab.error == null
-    val dockBackdrop = rememberWebGlass(tab, canSampleWeb && overlay == null && (classicFloatingDock || floatingBottomControls), dockArea)
+    // A full-width dock can follow the page's tint without forcing a WebView software draw after each load.
+    val sampleDock = shouldCollapse && !compactLayout && (classicFloatingDock || floatingBottomControls)
+    val dockBackdrop = rememberWebGlass(tab, canSampleWeb && sampleDock, dockArea)
     val modalBackdrop = rememberWebGlass(
         tab,
         canSampleWeb && (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Shields || overlay == BrowserOverlay.Sound)
@@ -1035,7 +1036,7 @@ private fun BrowserWindow(
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (compactLayout && !editing) {
-                GlassSurface(Modifier.height(browserDockHeight), tint = chrome, backdrop = dockBackdrop) {
+                GlassSurface(Modifier.height(browserDockHeight), tint = chrome) {
                     Row(
                         Modifier.fillMaxWidth().pointerInput(preferences.swipePanel) {
                             var drag = 0f
