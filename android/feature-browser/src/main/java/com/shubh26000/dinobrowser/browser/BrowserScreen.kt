@@ -466,11 +466,12 @@ private fun BrowserWindow(
         val undoable = !target.atHome && target.url != null
         tabs.close(target)
         if (undoable) {
+            val closedId = target.id
             // Undo always applies to the newest entry. Don't queue one suspended job per tab.
             closePrompt?.cancel()
             closePrompt = scope.launch {
                 if (snackbar.showSnackbar("Tab closed", actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                    tabs.undoClose()
+                    tabs.undoClose(closedId)
                 }
             }
         }

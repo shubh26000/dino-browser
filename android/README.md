@@ -2,7 +2,13 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
-## Dino Glass 0.6.14 preview
+## Dino Glass 0.6.15 preview
+
+- **Bookmarks** opens and filters without forcing a second layout while the list is being drawn. Removing a bookmark from the toolbar also removes its old recovery copy.
+- **Tab cleanup** skips empty Home tabs in the reopen list. Undo stays tied to the page you closed. Closing a group or forgetting a site avoids loading suspended pages just to close them.
+- **Library recovery** keeps a readable copy if a save fails after restoring from backup.
+
+### Highlights from 0.6.14
 
 - **Bookmarks** shows the site name and address together. Search by title, address, or folder. Tap **Newest** to sort A–Z, or use a bookmark’s menu to open it in a new tab.
 - **Tabs** highlights the current page. Use the layout button beside the tab count to switch between preview cards and a compact list.
@@ -54,9 +60,9 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 
 ## Download the public Android preview
 
-[**Download Dino for Android 0.6.14**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256)
+[**Download Dino for Android 0.6.15**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.15) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-preview.apk.sha256)
 
-In 0.6.13, open **Settings → Updates**, tap **Check for updates** if needed, then **Download update** and **Restart to update**. Confirm the update in Android. If you land on the home screen, reopen Dino Preview and check **Settings → Updates**.
+In 0.6.14, open **Settings → Updates**, tap **Check for updates** if needed, then **Download update** and **Restart to update**. Confirm the update in Android. If you land on the home screen, reopen Dino Preview and check **Settings → Updates**.
 
 This preview is a debug APK for Android 8.0 and newer. It uses the same package and certificate as the previous public previews, so it updates in place.
 
@@ -105,7 +111,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 - Open **New private tab** from Menu. Private windows use isolated WebView profiles, avoid adding pages to Dino history, and block screenshots by default. Private mode requires WebView support for both isolated profiles and browsing-data deletion.
 - Open **Sound** on a page that is playing media. Enable EQ for that site, select a preset or adjust ten bands, and use Compare to hear the original balance. The signal meter follows the processed audio. Media that WebView cannot capture, including protected streams, keeps its original playback.
 - Open **Settings → Data and storage** to clear selected categories, transfer HTML bookmarks, or create and restore an offline passphrase-encrypted backup. Reopen Dino after restoring a backup. **Site settings → All sites** shows stored overrides and lets you edit or reset them.
-- In the GitHub flavor, use **Settings → Updates and About** to check for a release or choose a local APK. Dino verifies the version, package, installed signer and Android compatibility. Release downloads also have a SHA-256 and size check. Android can request installation permission or confirmation. Dino restores regular tabs once on the first launch after the update.
+- In the GitHub flavor, use **Settings → Updates** to check for a release or choose a local APK. Dino verifies the version, package, installed signer and Android compatibility. Release downloads also have a SHA-256 and size check. Android can request installation permission or confirmation. Dino restores regular tabs once on the first launch after the update.
 
 ## New in 0.5.0
 

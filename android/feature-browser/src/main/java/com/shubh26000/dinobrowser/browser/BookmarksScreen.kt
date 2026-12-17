@@ -75,7 +75,8 @@ internal fun BookmarksScreen(
         val sorted = if (alphabetical) matches.sortedBy { it.title.ifBlank { it.url }.lowercase() } else matches.asReversed()
         sorted.groupBy { it.folder }
     }
-    LaunchedEffect(query, alphabetical) { scroll.scrollToItem(0) }
+    // The sheet can enter composition during layout. Defer scrolling to the next measure.
+    LaunchedEffect(query, alphabetical) { scroll.requestScrollToItem(0) }
     BrowserGlassScene(modifier, highContrast) {
         val quality = LocalGlassQuality.current
         val colors = MaterialTheme.colorScheme

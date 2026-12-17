@@ -39,7 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,7 +76,6 @@ import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import com.shubh26000.dinobrowser.ui.Glyph
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun SettingsScreen(
@@ -128,7 +126,6 @@ internal fun SettingsScreen(
     val rows = all.filter { (!searching || query.isNotBlank()) && (section == null || searching || it.group == section) && (!modified || it.modified(preferences)) }
         .let { if (searching || section == null) it else it.sortedBy(Setting::page) }
     val quality = LocalGlassQuality.current
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(target) {
         if (target == null) return@LaunchedEffect
@@ -154,7 +151,7 @@ internal fun SettingsScreen(
         if (section == null || searching) return@LaunchedEffect
         val index = rows.indexOfFirst { it.path == highlight }
         if (index >= 0) {
-            state.scrollToItem(index + 1)
+            state.requestScrollToItem(index + 1)
             delay(1150)
             highlight = null
         }
@@ -177,7 +174,7 @@ internal fun SettingsScreen(
         sectionActions = false
         keyboard?.hide()
         focusManager.clearFocus()
-        scope.launch { detailState.scrollToItem(0) }
+        detailState.requestScrollToItem(0)
         section = next
         highlight = null
         searching = false
@@ -370,7 +367,7 @@ internal fun SettingsScreen(
                                             Row(Modifier.horizontalScroll(rememberScrollState())) {
                                                 anchors.forEach { anchor ->
                                                     TextButton(onClick = {
-                                                        scope.launch { state.scrollToItem(rows.indexOfFirst { it.page == anchor } + 1) }
+                                                        state.requestScrollToItem(rows.indexOfFirst { it.page == anchor } + 1)
                                                     }) { Text(anchor) }
                                                 }
                                             }

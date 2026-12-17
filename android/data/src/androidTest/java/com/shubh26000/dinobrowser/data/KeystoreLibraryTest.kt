@@ -12,6 +12,20 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class KeystoreLibraryTest {
     @Test
+    fun removingBookmarkWithToolbarAlsoClearsThePreviousRecoveryCopy() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val library = BrowserRepository(context)
+        val url = "https://example.org/toolbar-removal"
+        library.open()
+        library.bookmarkPages(listOf(url to "Toolbar test"))
+        library.toggleBookmark(url, "Toolbar test")
+        assertFalse(File(context.noBackupFilesDir, "browser-data.enc.bak").exists())
+        val reopened = BrowserRepository(context)
+        reopened.open()
+        assertFalse((reopened.state.value as LibraryState.Ready).data.bookmarks.any { it.url == url })
+    }
+
+    @Test
     fun savesAndReopensAnAndroidKeystoreLibrary() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val first = BrowserRepository(context)

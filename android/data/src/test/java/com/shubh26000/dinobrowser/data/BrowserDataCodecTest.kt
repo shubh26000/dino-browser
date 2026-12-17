@@ -1,6 +1,7 @@
 package com.shubh26000.dinobrowser.data
 
 import java.io.File
+import java.io.IOException
 import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,6 +142,27 @@ class BrowserDataCodecTest {
         assertThrows(NewerBrowserDataException::class.java) {
             BrowserDataCodec.decode("""{"schema":4}""".toByteArray())
         }
+    }
+
+    @Test
+    fun failedClearAfterRecoveryKeepsTheLastReadableCopy() {
+        val target = File(folder.root, "library")
+        val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+        val saved = BrowserData(bookmarks = listOf(Bookmark("id", "https://example.org/", "Saved")))
+        val store = LibraryFile(target) { key }
+        store.write(saved)
+        store.write(saved)
+        // A directory in place of the primary file makes the atomic rename fail.
+        assertTrue(target.delete())
+        assertTrue(target.mkdir())
+        val recovered = LibraryFile(target) { key }
+        assertEquals(saved, recovered.read())
+        assertThrows(IOException::class.java) { recovered.write(BrowserData(), retainPrevious = false) }
+        assertEquals(saved, LibraryFile(target) { key }.read())
+        assertTrue(target.delete())
+        recovered.write(BrowserData(), retainPrevious = false)
+        assertFalse(File(folder.root, "library.bak").exists())
+        assertEquals(BrowserData(), LibraryFile(target) { key }.read())
     }
 
     @Test

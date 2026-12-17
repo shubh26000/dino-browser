@@ -412,6 +412,8 @@ async function main() {
     await ui.waitForFunction(async (origin) => (await window.browser.getLibrary()).sound.sites[origin]?.allow === false, fixture.origin);
     await dock.getByRole('button', { name: 'Reload without EQ' }).click();
     await ui.waitForFunction(async (origin) => (await window.browser.getLibrary()).sound.sites[origin]?.allow === false, fixture.origin);
+    await ui.evaluate(() => window.browser.clearBrowsingData({ history: false, websiteData: false, cache: true }));
+    assert.equal(await ui.evaluate(async (origin) => (await window.browser.getLibrary()).sound.sites[origin]?.allow, fixture.origin), false);
     await ui.evaluate(() => window.browser.clearBrowsingData({ history: true, websiteData: false, cache: false }));
     await ui.waitForFunction(async () => Object.keys((await window.browser.getLibrary()).sound.sites).length === 0);
     await panel.keyboard.press('Escape');

@@ -139,10 +139,12 @@ internal fun TabBoard(
     var addBounds by remember { mutableStateOf<Rect?>(null) }
     val selected = tabs.tabs.filter { it.id in selectedIds }
     fun closeTabs(entries: List<WebTab>) {
+        // Closing the active tab selects and loads its neighbor. Close it last in a batch.
+        val ordered = entries.sortedBy { it == tabs.active }
         if (confirmCloseMany && entries.size > 1) {
-            confirmClose = entries
+            confirmClose = ordered
         } else {
-            entries.forEach(close)
+            ordered.forEach(close)
             selectedIds = emptySet()
         }
     }
@@ -153,7 +155,7 @@ internal fun TabBoard(
         .sortedWith(compareByDescending<WebTab> { it.group != null && it.group == focusedGroup }.thenByDescending { it.pinned })
         .groupBy { it.group }
     LaunchedEffect(focusedGroup) {
-        if (focusedGroup != null) grid.scrollToItem(0)
+        if (focusedGroup != null) grid.requestScrollToItem(0)
     }
     LaunchedEffect(groupTab) {
         if (groupTab != null) {

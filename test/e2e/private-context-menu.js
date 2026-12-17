@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { setTimeout: delay } = require('node:timers/promises');
 const { startFixtureServers } = require('./fixture-server');
 const { launchBrowser } = require('./harness');
 
@@ -18,12 +19,21 @@ async function run() {
     const source = `${server.httpUrl}/normal`;
     const target = `${server.httpUrl}/page/2`;
     await privatePage.evaluate((url) => window.browser.navigate(url), source);
-    await privatePage.waitForFunction(() => document.querySelector('#reload').getAttribute('aria-label') === 'Reload page');
     const native = await electronApp.browserWindow(privatePage);
     try {
-      const sourceContentsId = await native.evaluate((win, url) => (
-        win.contentView.children.find((view) => view.webContents?.getURL() === url).webContents.id
-      ), source);
+      // The empty tab also says "Reload page". Wait for the actual page in this window.
+      async function waitForPage(url) {
+        const deadline = Date.now() + 10000;
+        do {
+          const id = await native.evaluate((win, expected) => win.contentView.children.find(({ webContents }) =>
+            webContents && !webContents.isDestroyed() && webContents.getURL() === expected && !webContents.isLoadingMainFrame(),
+          )?.webContents.id, url);
+          if (id) return id;
+          await delay(50);
+        } while (Date.now() < deadline);
+        throw new Error(`Private window did not finish loading ${url}`);
+      }
+      const sourceContentsId = await waitForPage(source);
       const outcome = await electronApp.evaluate(({ Menu, webContents, BrowserWindow }, { sourceContentsId, target }) => {
         const originalPopup = Menu.prototype.popup;
         const sourceContents = webContents.fromId(sourceContentsId);
@@ -44,6 +54,7 @@ async function run() {
       assert.equal(outcome.regularWebViews, 0, 'A private link must not open in the normal window');
       assert.equal(outcome.displayedInOwner, true, 'The menu should belong to the private window');
       await privatePage.waitForFunction((url) => document.querySelector('#address').value === url, target);
+      await waitForPage(target);
       assert.ok(!(await uiPage.evaluate(() => window.browser.getLibrary())).history.some((entry) => entry.url === target));
     } finally {
       await native.dispose();

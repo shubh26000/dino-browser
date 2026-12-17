@@ -3989,7 +3989,7 @@ ipcMain.handle('browser:remove-download', async (event, id) => {
 });
 ipcMain.handle('browser:clear-downloads', async (event) => {
   assertTrustedUiSender(event);
-  const cleared = store.clearCompletedDownloads();
+  const cleared = store.clearCompletedDownloads(activeDownloads);
   if (cleared) {
     await persistAndSendLibrary();
     sendDownloads();
@@ -4027,7 +4027,7 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
   if (!Object.values(selected).some(Boolean)) throw new TypeError('Select at least one type of browsing data to clear.');
   gestureController.clearPreviews();
   for (const controller of privateWindowControllers.values()) controller.gestureController.clearPreviews();
-  soundManager.clearSites();
+  if (selected.history || selected.websiteData) soundManager.clearSites();
   if (selected.history) {
     const durations = { hour: 60 * 60 * 1000, day: 24 * 60 * 60 * 1000, week: 7 * 24 * 60 * 60 * 1000, month: 30 * 24 * 60 * 60 * 1000 };
     if (timeRange === 'all') {

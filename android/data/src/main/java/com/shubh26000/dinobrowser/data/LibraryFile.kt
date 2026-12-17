@@ -16,6 +16,7 @@ internal class LibraryFile(private val file: File, private val key: (allowCreate
     private var primaryValid = false
 
     fun read(): BrowserData {
+        primaryValid = false
         if (!file.exists() && !backup.exists()) return BrowserData()
         val secret = key(false)
         val primary = runCatching { readFile(file, secret) }
@@ -45,7 +46,14 @@ internal class LibraryFile(private val file: File, private val key: (allowCreate
             syncWrite(temporary, encrypted)
             if (!retainPrevious) {
                 // A clear-data operation must not recover the deleted records from a backup.
-                Files.deleteIfExists(backup.toPath())
+                if (!primaryValid && backup.exists()) {
+                    // After recovery the backup is the only good copy. Keep it readable
+                    // as the primary until the cleared library can be committed.
+                    replace(backup, file)
+                    primaryValid = true
+                } else {
+                    Files.deleteIfExists(backup.toPath())
+                }
             } else if (primaryValid && file.exists()) {
                 syncWrite(temporaryBackup, file.readBytes())
                 replace(temporaryBackup, backup)

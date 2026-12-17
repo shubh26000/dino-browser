@@ -631,7 +631,7 @@ internal fun BrowserControlPanel(
     }
     val matchingSettings = selected.filter { setting -> matchingActions.none { it.title == setting.title } }
     val scroll = rememberLazyListState()
-    LaunchedEffect(query) { scroll.scrollToItem(0) }
+    LaunchedEffect(query) { scroll.requestScrollToItem(0) }
     OverlaySurface(
         stringResource(R.string.panel), p, detent, setDetent, dismiss, anchor = anchor, docked = true, backdrop = backdrop,
         headerAction = {

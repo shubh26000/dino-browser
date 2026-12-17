@@ -197,7 +197,7 @@ internal class WebTabs(
     fun close(tab: WebTab) {
         val index = tabs.indexOf(tab)
         if (index < 0) return
-        if (tab.url != null) {
+        if (!tab.atHome && tab.url != null) {
             closed.addFirst(toSaved(tab))
             canReopen = true
             if (closed.size > 10) closed.removeLast()
@@ -207,8 +207,9 @@ internal class WebTabs(
         destroy(tab)
     }
 
-    fun undoClose(): Boolean {
+    fun undoClose(expectedId: String? = null): Boolean {
         if (tabs.size >= 40) return false
+        if (expectedId != null && closed.firstOrNull()?.id != expectedId) return false
         val previous = closed.removeFirstOrNull() ?: return false
         canReopen = closed.isNotEmpty()
         fromSaved(previous).let {
@@ -251,7 +252,8 @@ internal class WebTabs(
     suspend fun forgetSite(domain: String) {
         check(canForgetSite)
         fun matches(url: String?) = siteHost(url)?.let { it == domain || it.endsWith(".$domain") } == true
-        tabs.filter { matches(it.url) }.forEach(::close)
+        // Don't wake a suspended page that is about to be forgotten.
+        tabs.filter { matches(it.url) }.sortedBy { it == active }.forEach(::close)
         closed.removeAll { matches(it.url) }
         canReopen = closed.isNotEmpty()
         suspendCancellableCoroutine { pending ->

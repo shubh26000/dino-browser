@@ -269,7 +269,8 @@ class BrowserRepository(private val context: Context) {
                 ?: throw IllegalStateException("The encrypted Dino library is unavailable.")
             val next = change(current)
             if (next != current) {
-                file.write(next, retainPrevious)
+                // Toolbar toggles and the library's Remove action must have the same recovery behavior.
+                file.write(next, retainPrevious && next.bookmarks.size >= current.bookmarks.size)
                 library.value = LibraryState.Ready(next)
             }
         }
