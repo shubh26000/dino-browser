@@ -109,6 +109,42 @@ class PrivateAndAudioTest {
     }
 
     @Test
+    fun equalizerReleasesDetachedMediaAndClosesDisabledContext() {
+        server().use { fixture ->
+            open(root(fixture) + "/empty")
+            val web = activeWeb(browser.activity)
+            waitFor { evaluate(web, "Boolean(window.__dinoAudio && document.body)") == "true" }
+            browser.waitForIdle()
+            val reads = evaluate(
+                web,
+                """
+                (() => {
+                    window.reads = 0;
+                    window.AudioContext = class extends AudioContext {
+                        constructor() { super(); window.testContext = this; }
+                    };
+                    window.__dinoAudio.configure({enabled: true, bands: []});
+                    const media = document.createElement('audio');
+                    Object.defineProperty(media, 'paused', {get() { window.reads++; return true; }});
+                    document.body.append(media);
+                    media.dispatchEvent(new Event('playing'));
+                    media.remove();
+                    return window.reads;
+                })()
+                """.trimIndent()
+            )
+            assertTrue(reads.toInt() > 0)
+            tapWeb(web)
+            waitFor { evaluate(web, "Boolean(window.testContext)") == "true" }
+            // A removed player must not be polled again by the 120 ms meter.
+            SystemClock.sleep(600)
+            assertEquals(reads, evaluate(web, "window.reads"))
+            evaluate(web, "window.__dinoAudio.configure({enabled: false})")
+            waitFor { evaluate(web, "window.testContext.state === 'closed'") == "true" }
+        }
+    }
+
+    @Test
     fun equalizerChangesRealAudioAndComparisonRestoresDrySignal() {
         server().use { fixture ->
             val library = browser.activity.library

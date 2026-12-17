@@ -5,7 +5,7 @@
   <p>
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
     ·
-    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.13/Dino-Browser-Android-0.6.13-preview.apk"><strong>📱 Download Android 0.6.13 preview</strong></a>
+    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk"><strong>📱 Download Android 0.6.14 preview</strong></a>
   </p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI status"></a>
@@ -56,7 +56,7 @@ Click a screenshot to view it at full size. [Windows wallpaper credits](assets/w
 | Edition | Current download | Setup |
 | --- | --- | --- |
 | **Windows** · Electron and Chromium | [2.0.4 release](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.4) | Run the `.exe` installer. In-app updates install when you restart or close Dino. |
-| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.13 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.13) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.13/Dino-Browser-Android-0.6.13-preview.apk.sha256) | Install on Android 8.0 or newer. In an existing preview, open **Settings → Updates**, download the update, and tap **Restart to update**. |
+| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.14 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256) | Install on Android 8.0 or newer. In an existing preview, open **Settings → Updates**, download the update, and tap **Restart to update**. |
 
 **Windows updates.** Dino checks for updates in the background when **Check for updates automatically** is enabled in **Settings → Privacy and security**. You can also check immediately under **Settings → About**. When an update is ready, close Dino or choose **Restart to update**. Dino saves your open tabs and restores them on the first launch after the update.
 
@@ -107,10 +107,20 @@ Dino for Windows uses Electron and Chromium. Settings puts search and a section 
 
 ## Android
 
-Dino for Android uses Kotlin, Jetpack Compose, and Android WebView. Classic, Bottom, and Compact layouts float their bottom controls over the page, so opening the menu or collapsing the dock keeps the page at the same size. See the [Android guide](android/README.md#dino-glass-0612-preview) for screenshots and update instructions.
+Dino for Android uses Kotlin, Jetpack Compose, and Android WebView. Classic, Bottom, and Compact layouts float their bottom controls over the page, so opening the menu or collapsing the dock keeps the page at the same size. See the [Android guide](android/README.md#dino-glass-0614-preview) for screenshots and update instructions.
+
+<table>
+  <tr><th>Bookmarks</th><th>Tab grid</th><th>Tab list</th></tr>
+  <tr>
+    <td><a href="android/docs/screenshots/dino-glass-bookmarks.png"><img src="android/docs/screenshots/dino-glass-bookmarks.png" width="205" alt="Saved sites sorted by newest with title and domain"></a></td>
+    <td><a href="android/docs/screenshots/dino-glass-tabs.png"><img src="android/docs/screenshots/dino-glass-tabs.png" width="205" alt="Tab previews with the active tab outlined in mint"></a></td>
+    <td><a href="android/docs/screenshots/dino-glass-tab-list.png"><img src="android/docs/screenshots/dino-glass-tab-list.png" width="205" alt="Compact tab list with the current page marked"></a></td>
+  </tr>
+</table>
 
 - 🎨 **Start page and appearance.** Redwood Mist is the default wallpaper on fresh installs and upgrades from the stock Desert Dusk layout. Open **Customize** for the wallpaper gallery, clock, shortcuts, and widgets. Website colors can tint the address bar and dock with a smooth transition.
-- 🗂️ **Tabs and navigation.** Pin and group tabs, drag to reorder them, reopen closed tabs, and restore a saved session. Wide layouts include a tab strip. **Settings → Gestures → Run gesture setup** recommends a swipe distance after three practice swipes.
+- 🔖 **Bookmarks.** Hold the bookmark icon on a website to browse saved pages. Search by title, address, or folder, sort by newest or A–Z, and open a saved site in a new tab from its menu.
+- 🗂️ **Tabs and navigation.** Switch between preview cards and a compact list, search open tabs, and spot the current page by its highlighted border. Pin, group, reorder, and reopen tabs. **Settings → Gestures → Run gesture setup** recommends a swipe distance after three practice swipes.
 - 🎧 **Sound.** Open **Menu → Sound** on a website to enable the per-site ten-band equalizer. Use presets, speaker and headphone profiles, a live output meter, and hold-to-compare. Custom presets support JSON transfer. Supported media can use Android playback controls and fullscreen picture-in-picture.
 - 🛡️ **Privacy and permissions.** Private tabs use isolated WebView profiles on supported devices. Shields supports host lists and tracking-parameter cleanup, and regular secure sites can request camera or microphone access when prompts are enabled. The local browser library uses an Android Keystore-backed key.
 - 📚 **Browsing and data tools.** Manage history, bookmarks, and downloads, find text on a page, switch to the desktop site, and print, share, or archive pages. Settings includes per-site overrides, HTML bookmark transfer, encrypted backups, diagnostics, and same-origin signed-in downloads.
@@ -121,6 +131,7 @@ Temporary site storage is the default on both editions. Protected media and stre
 
 | Build | Highlights |
 | --- | --- |
+| [0.6.14 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) | Search and sort bookmarks, open saved sites in new tabs, and switch between tab previews and a compact list. Fixes queued Undo prompts and equalizer cleanup. |
 | [0.6.13 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.13) | Shields filters YouTube player ad data and sponsored placements. Settings keeps its rounded glass panels while removing rectangular rendering artifacts. |
 | [0.6.12 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.12) | Restores normal website zoom on upgrade, brings common Settings actions forward, adds a long-press search engine picker, and smooths browser panels and tab transitions. |
 | [0.6.11 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.11) | Page zoom preserves website layouts, Dino Menu can reset an enlarged site to 100%, and browser dialogs stay on Android’s UI thread. |
@@ -167,7 +178,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Channel | Tag | Notes |
 | --- | --- | --- |
 | Windows | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
-| Android preview | `android-v0.6.13` | The APK uses the existing debug preview certificate. The checksum and update manifest support in-app upgrades. |
+| Android preview | `android-v0.6.14` | The APK uses the existing debug preview certificate. The checksum and update manifest support in-app upgrades. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
 The Windows 2.0.4 installer is unsigned. See the [Windows release workflow](.github/workflows/release-windows.yml) for publisher verification on signed builds.

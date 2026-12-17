@@ -13,7 +13,7 @@
   const ramp = (param, value) => param.setTargetAtTime(value, audio.currentTime, 0.025);
   const playing = e => e instanceof HTMLMediaElement && !e.paused && !e.ended;
   const allowed = e => {
-    if (!playing(e) || e.muted || e.mediaKeys || e.srcObject || !e.currentSrc) return false;
+    if (!e.isConnected || !playing(e) || e.muted || e.mediaKeys || e.srcObject || !e.currentSrc) return false;
     try {
       const source = new URL(e.currentSrc);
       return source.origin === location.origin && ["http:", "https:", "blob:"].includes(source.protocol);
@@ -84,6 +84,11 @@
     }
   };
   const tick = () => {
+    if (activeMedia && !activeMedia.isConnected) {
+      stop("direct");
+      activeMedia = failedMedia = undefined;
+      return;
+    }
     if (!graph) { if (activeMedia) attach(activeMedia); return; }
     const g = graph, now = performance.now();
     if (!config.enabled || audio.state !== "running" || !playing(g.el) || !g.el.isConnected ||
@@ -108,8 +113,10 @@
   const resume = () => {
     if (!config.enabled) return;
     try {
-      audio ||= new AudioContext();
-      audio.resume().then(() => { if (activeMedia) attach(activeMedia); }).catch(() => { state.mode = "gesture"; });
+      const context = audio ||= new AudioContext();
+      context.resume().then(() => {
+        if (context === audio && activeMedia) attach(activeMedia);
+      }).catch(() => { if (context === audio) state.mode = "gesture"; });
     } catch (_) { state.mode = "unsupported"; }
   };
   document.addEventListener("playing", event => {
@@ -129,15 +136,27 @@
   }, true);
   window.addEventListener("pointerup", resume, true);
   window.addEventListener("keydown", resume, true);
-  window.addEventListener("pagehide", () => { stop("off"); clearInterval(interval); interval = undefined; });
+  const release = () => {
+    clearInterval(interval);
+    interval = undefined;
+    stop("off");
+    activeMedia = failedMedia = undefined;
+    const context = audio;
+    audio = undefined;
+    if (context && context.state !== "closed") context.close().catch(() => {});
+  };
+  window.addEventListener("pagehide", release);
   window.addEventListener("pageshow", () => {
-    if (config.enabled && !interval) interval = setInterval(tick, 120);
+    if (config.enabled && !interval) {
+      activeMedia = Array.from(document.querySelectorAll("audio,video")).find(playing);
+      interval = setInterval(tick, 120);
+    }
   });
   Object.defineProperty(window, "__dinoAudio", { value: Object.freeze({
     configure(next) {
       const wasEnabled = config.enabled;
       config = next;
-      if (!next.enabled) { stop("off"); clearInterval(interval); interval = undefined; return; }
+      if (!next.enabled) { release(); return; }
       if (!wasEnabled) {
         failedMedia = null;
         activeMedia = Array.from(document.querySelectorAll("audio,video")).find(playing);

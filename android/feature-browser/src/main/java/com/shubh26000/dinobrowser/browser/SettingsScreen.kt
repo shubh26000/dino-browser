@@ -189,7 +189,7 @@ internal fun SettingsScreen(
         if (term.isNotEmpty()) recent = ArrayList((listOf(term) + recent).distinct().take(5))
     }
 
-    SettingsGlassScene(modifier.fillMaxSize(), highContrast = preferences.theme == BrowserTheme.HighContrast) {
+    BrowserGlassScene(modifier.fillMaxSize(), highContrast = preferences.theme == BrowserTheme.HighContrast) {
         Column(
             Modifier.fillMaxSize().onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Slash && !searching) {

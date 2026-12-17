@@ -21,7 +21,7 @@ import com.shubh26000.dinobrowser.glass.LocalGlassQuality
 import com.shubh26000.dinobrowser.ui.LocalDinoPalette
 
 @Composable
-internal fun SettingsGlassScene(modifier: Modifier, highContrast: Boolean, content: @Composable BoxScope.() -> Unit) {
+internal fun BrowserGlassScene(modifier: Modifier, highContrast: Boolean, content: @Composable BoxScope.() -> Unit) {
     val quality = LocalGlassQuality.current
     CompositionLocalProvider(LocalGlassQuality provides if (highContrast) quality.copy(tier = GlassTier.Solid) else quality) {
         val palette = LocalDinoPalette.current

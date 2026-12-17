@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.webkit.WebViewCompat
-import com.shubh26000.dinobrowser.data.Bookmark
 import com.shubh26000.dinobrowser.data.BrowserData
 import com.shubh26000.dinobrowser.data.Visit
 import com.shubh26000.dinobrowser.ui.DinoIconButton
@@ -42,7 +41,6 @@ internal fun LibraryScreen(
     data: BrowserData,
     downloads: List<Download>,
     open: (String) -> Unit,
-    deleteBookmark: (Bookmark) -> Unit,
     deleteVisit: (Visit) -> Unit,
     deleteRange: (Long, Long) -> Unit,
     downloadAction: (Int, Long) -> Unit,
@@ -51,7 +49,6 @@ internal fun LibraryScreen(
     val context = LocalContext.current
     var query by remember(page) { mutableStateOf("") }
     var clearHistory by remember(page) { mutableStateOf(false) }
-    val filteredBookmarks = data.bookmarks.filter { matches(query, it.title, it.url, it.folder) }.groupBy(Bookmark::folder)
     val filteredHistory = data.history.filter { matches(query, it.title, it.url) }.groupBy { day(it.timeMillis) }
     val filteredDownloads = downloads.filter { matches(query, it.title) }
     Column(modifier.fillMaxSize()) {
@@ -64,15 +61,6 @@ internal fun LibraryScreen(
         )
         LazyColumn(Modifier.fillMaxSize()) {
             when (page) {
-                BrowserPage.Bookmarks -> {
-                    if (filteredBookmarks.isEmpty()) item { ListItem(headlineContent = { Text("No bookmarks found") }) }
-                    filteredBookmarks.forEach { (folder, bookmarks) ->
-                        item { Section(folder.ifBlank { "Bookmarks" }) }
-                        items(bookmarks, key = { it.id }) { entry ->
-                            LibraryRow(entry.title, entry.url, { open(entry.url) }, { deleteBookmark(entry) })
-                        }
-                    }
-                }
                 BrowserPage.History -> {
                     if (data.history.isNotEmpty()) {
                         item {

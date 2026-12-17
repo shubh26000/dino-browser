@@ -3,6 +3,7 @@ package com.shubh26000.dinobrowser.browser
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,8 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,10 +27,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,8 +34,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -52,21 +49,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shubh26000.dinobrowser.data.StartWallpaper
@@ -107,6 +106,7 @@ internal fun TabBoard(
     close: (WebTab) -> Unit,
     modifier: Modifier,
     list: Boolean,
+    highContrast: Boolean,
     changeView: () -> Unit,
     wallpaper: StartWallpaper,
     confirmCloseMany: Boolean,
@@ -134,7 +134,6 @@ internal fun TabBoard(
     val motionMode = LocalDinoMotion.current
     val colors = MaterialTheme.colorScheme
     val palette = LocalDinoPalette.current
-    val keyboard = LocalSoftwareKeyboardController.current
     val wide = LocalConfiguration.current.screenWidthDp >= 620
     var actionsOpen by remember { mutableStateOf(false) }
     var addBounds by remember { mutableStateOf<Rect?>(null) }
@@ -162,220 +161,12 @@ internal fun TabBoard(
             consumeGroupTab()
         }
     }
-    Column(modifier.background(colors.background)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DinoIconButton(Glyph.Back, "Return to browser", onClick = done)
-            Text(
-                if (privateMode) "Private tabs" else "Tabs",
-                Modifier.weight(1f).padding(start = 2.dp),
-                style = MaterialTheme.typography.titleLarge
-            )
-            Text(tabs.tabs.size.toString(), Modifier.padding(end = 8.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-            DinoIconButton(if (list) Glyph.Tabs else Glyph.Menu, if (list) "Show tab grid" else "Show tab list", onClick = changeView)
-        }
-        if (switchMode != null) {
-            GlassSegmented(listOf("Regular", "Private"), if (privateMode) 1 else 0, {
-                if ((it == 1) != privateMode) switchMode()
-            }, Modifier.padding(horizontal = GlassTokens.margin, vertical = 4.dp))
-        }
-        BasicTextField(
-            state = searchField,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 8.dp)
-                .semantics { contentDescription = "Search tabs" },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-            cursorBrush = SolidColor(colors.primary),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            onKeyboardAction = { keyboard?.hide() },
-            decorator = { input ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.surfaceVariant, GlassTokens.capsule)
-                        .padding(start = 13.dp, end = if (query.isEmpty()) 13.dp else 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    DinoGlyph(Glyph.Search, colors.primary)
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Search tabs", color = colors.onSurfaceVariant)
-                        input()
-                    }
-                    if (query.isNotEmpty()) DinoIconButton(Glyph.Close, "Clear tab search", onClick = searchField::clearText)
-                }
-            }
-        )
-        LazyVerticalGrid(
-            columns = when {
-                list -> GridCells.Fixed(1)
-                wide -> GridCells.Adaptive(188.dp)
-                else -> GridCells.Fixed(2)
-            },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = grid,
-            contentPadding = PaddingValues(DinoMetrics.gutter),
-            verticalArrangement = Arrangement.spacedBy(DinoMetrics.compact),
-            horizontalArrangement = Arrangement.spacedBy(DinoMetrics.compact)
-        ) {
-            if (groups.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("No matching tabs", Modifier.padding(8.dp), color = colors.onSurfaceVariant)
-                }
-            }
-            groups.forEach { (group, entries) ->
-                if (group != null) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        TextButton(onClick = { collapsedGroups = if (group in collapsedGroups) collapsedGroups - group else collapsedGroups + group }) {
-                            Text(group)
-                            Text(if (group in collapsedGroups) "  +" else "  −")
-                        }
-                    }
-                }
-                if (group in collapsedGroups && query.isBlank()) return@forEach
-                val ordered = entries.sortedByDescending { it.pinned }
-                items(ordered, key = { it.id }) { tab ->
-                    var bounds by remember(tab.id) { mutableStateOf<Rect?>(null) }
-                    val active = tab == tabs.active
-                    val marked = tab.id in selectedIds
-                    val shape = RoundedCornerShape(20.dp)
-                    val siteTone = tab.siteColor
-                        ?.takeIf { matchSiteColors && active && !marked && !tab.atHome && tab.error == null && !tab.policy.blockScripts }
-                    val fill by animateColorAsState(
-                        when {
-                            siteTone != null -> browserChromeTint(palette, Color(siteTone))
-                            active || marked -> colors.primaryContainer
-                            else -> colors.surfaceVariant
-                        },
-                        tween(DinoMotion.duration(motionMode, 170), easing = DinoMotion.standard),
-                        label = "tab selection"
-                    )
-                    val contentColor = if (active || marked) colors.onPrimaryContainer else colors.onSurfaceVariant
-                    Card(
-                        onClick = { if (selectedIds.isEmpty()) select(tab, bounds) else toggle(tab) },
-                        shape = shape,
-                        colors = CardDefaults.cardColors(containerColor = fill, contentColor = contentColor),
-                        modifier = (
-                            if (motion) {
-                                Modifier.animateItem(
-                                    fadeInSpec = tween(160, easing = DinoMotion.enter),
-                                    placementSpec = spring(dampingRatio = .88f, stiffness = 490f),
-                                    fadeOutSpec = tween(120, easing = DinoMotion.exit)
-                                )
-                            } else {
-                                Modifier
-                            }
-                            )
-                            .then(if (active || marked) Modifier.border(2.dp, colors.primary, shape) else Modifier)
-                            .onGloballyPositioned {
-                                if (list) {
-                                    bounds = it.boundsInWindow()
-                                    if (active) bounds?.let(activeCard)
-                                }
-                            }.semantics { this.selected = if (selectedIds.isEmpty()) active else marked }.pointerInput(tab.id) {
-                                var point = Offset.Zero
-                                var movement = Offset.Zero
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { start ->
-                                        movement = Offset.Zero
-                                        val item = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == tab.id }
-                                        point = if (item != null) Offset(item.offset.x.toFloat(), item.offset.y.toFloat()) + start else start
-                                    },
-                                    onDragEnd = {
-                                        if (movement.getDistance() < 12.dp.toPx()) {
-                                            toggle(tab)
-                                        } else {
-                                            val target = grid.layoutInfo.visibleItemsInfo.firstOrNull {
-                                                point.x >= it.offset.x &&
-                                                    point.x < it.offset.x + it.size.width &&
-                                                    point.y >= it.offset.y &&
-                                                    point.y < it.offset.y + it.size.height
-                                            }
-                                            tabs.tabs.firstOrNull { it.id == target?.key }?.let { tabs.move(tab, it) }
-                                        }
-                                    }
-                                ) { change, amount ->
-                                    change.consume()
-                                    point += amount
-                                    movement += amount
-                                }
-                            }
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val icon = remember(tab.favicon) { tab.favicon?.asImageBitmap() }
-                            if (icon != null) {
-                                Image(icon, null, Modifier.size(17.dp))
-                            } else {
-                                DinoGlyph(if (tab.atHome) Glyph.Home else Glyph.Globe, contentColor)
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                                if (list && !tab.atHome) {
-                                    Text(siteHost(tab.url).orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                            DinoIconButton(Glyph.Close, "Close " + tab.title) { close(tab) }
-                        }
-                        val previewShape = RoundedCornerShape(14.dp)
-                        if (!list) {
-                            Box(
-                                Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp, bottom = 5.dp).aspectRatio(.88f)
-                                    .clip(previewShape).background(colors.surface)
-                                    .onGloballyPositioned {
-                                        bounds = it.boundsInWindow()
-                                        if (active) bounds?.let(activeCard)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val preview = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
-                                when {
-                                    privateMode -> DinoGlyph(Glyph.Shield, colors.primary)
-                                    tab.atHome -> WallpaperThumbnail(wallpaper, Modifier.matchParentSize())
-                                    preview != null -> Image(preview, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-                                    else -> DinoGlyph(Glyph.Globe, colors.primary)
-                                }
-                                Box(
-                                    Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                                        .background(colors.surface.copy(alpha = .96f), GlassTokens.capsule)
-                                ) {
-                                    TabCardOptions(tab, marked, { editing = listOf(tab) }, { toggle(tab) })
-                                }
-                            }
-                        } else {
-                            Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    if (active) {
-                                        "Current tab"
-                                    } else if (tab.pinned) {
-                                        "Pinned"
-                                    } else {
-                                        ""
-                                    },
-                                    Modifier.weight(1f),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                                TabCardOptions(tab, marked, { editing = listOf(tab) }, { toggle(tab) })
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (selected.isEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 5.dp).height(56.dp)) {
-                FilledTonalIconButton(
-                    onClick = { newTab(addBounds) },
-                    modifier = Modifier.align(Alignment.Center).size(54.dp).semantics { contentDescription = "New tab" }
-                        .onGloballyPositioned { addBounds = it.boundsInWindow() }
-                ) {
-                    DinoGlyph(Glyph.Add, colors.onSecondaryContainer)
-                }
-                Box(Modifier.align(Alignment.CenterEnd)) {
-                    DinoIconButton(Glyph.Menu, "Tab actions") { actionsOpen = true }
+    BrowserGlassScene(modifier, highContrast) {
+        Column(Modifier.fillMaxSize()) {
+            CollectionHeader(if (privateMode) "Private tabs" else "Tabs", tabs.tabs.size, done) {
+                TabLayoutButton(list, changeView)
+                Box {
+                    CollectionOptions("Tab actions") { actionsOpen = true }
                     DropdownMenu(actionsOpen, { actionsOpen = false }) {
                         DropdownMenuItem(text = { Text("Close all") }, onClick = {
                             actionsOpen = false
@@ -388,23 +179,213 @@ internal fun TabBoard(
                     }
                 }
             }
-        } else {
-            GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 6.dp), shape = GlassTokens.sheet) {
-                Column(Modifier.fillMaxWidth().padding(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { closeTabs(selected) }) { Text("Close (${selected.size})") }
-                        TextButton(onClick = { editing = selected }) { Text("Move to group") }
-                        TextButton(onClick = { selectedIds = emptySet() }) { Text("Done") }
+            if (switchMode != null) {
+                GlassSegmented(listOf("Regular", "Private"), if (privateMode) 1 else 0, {
+                    if ((it == 1) != privateMode) switchMode()
+                }, Modifier.padding(horizontal = DinoMetrics.gutter).padding(bottom = 10.dp))
+            }
+            CollectionSearch(searchField, "Search tabs", "Clear tab search", Modifier.padding(horizontal = DinoMetrics.gutter))
+            LazyVerticalGrid(
+                columns = when {
+                    list -> GridCells.Fixed(1)
+                    wide -> GridCells.Adaptive(188.dp)
+                    else -> GridCells.Fixed(2)
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                state = grid,
+                contentPadding = PaddingValues(DinoMetrics.gutter),
+                verticalArrangement = Arrangement.spacedBy(if (list) 7.dp else 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (list) 7.dp else 12.dp)
+            ) {
+                if (groups.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        CollectionEmpty("No matching tabs", "Try another title or address.", Glyph.Search)
                     }
-                    if (bookmark != null || forget != null) {
-                        Row {
-                            bookmark?.let { action ->
-                                TextButton(onClick = {
-                                    action(selected)
-                                    selectedIds = emptySet()
-                                }) { Text("Bookmark all") }
+                }
+                groups.forEach { (group, entries) ->
+                    if (group != null) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            TextButton(onClick = { collapsedGroups = if (group in collapsedGroups) collapsedGroups - group else collapsedGroups + group }) {
+                                Text(group)
+                                Text(if (group in collapsedGroups) "  +" else "  −")
                             }
-                            forget?.let { action -> TextButton(onClick = { action(selected) }) { Text("Forget") } }
+                        }
+                    }
+                    if (group in collapsedGroups && query.isBlank()) return@forEach
+                    val ordered = entries.sortedByDescending { it.pinned }
+                    items(ordered, key = { it.id }) { tab ->
+                        var bounds by remember(tab.id) { mutableStateOf<Rect?>(null) }
+                        val active = tab == tabs.active
+                        val marked = tab.id in selectedIds
+                        val shape = RoundedCornerShape(if (list) 19.dp else 23.dp)
+                        val siteTone = tab.siteColor
+                            ?.takeIf { matchSiteColors && active && !marked && !tab.atHome && tab.error == null && !tab.policy.blockScripts }
+                        val fill by animateColorAsState(
+                            when {
+                                siteTone != null -> browserChromeTint(palette, Color(siteTone))
+                                marked -> lerp(colors.surface, colors.primary, .28f)
+                                active -> lerp(colors.surface, colors.primary, .16f)
+                                else -> colors.surface
+                            },
+                            tween(DinoMotion.duration(motionMode, 170), easing = DinoMotion.standard),
+                            label = "tab selection"
+                        )
+                        val contentColor = colors.onSurface
+                        Card(
+                            onClick = { if (selectedIds.isEmpty()) select(tab, bounds) else toggle(tab) },
+                            shape = shape,
+                            colors = CardDefaults.cardColors(containerColor = fill, contentColor = contentColor),
+                            modifier = (
+                                if (motion) {
+                                    Modifier.animateItem(
+                                        fadeInSpec = tween(160, easing = DinoMotion.enter),
+                                        placementSpec = spring(dampingRatio = .88f, stiffness = 490f),
+                                        fadeOutSpec = tween(120, easing = DinoMotion.exit)
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                                )
+                                .border(if (active || marked) 2.dp else 1.dp, if (active || marked) colors.primary else colors.outline.copy(alpha = .28f), shape)
+                                .onGloballyPositioned {
+                                    if (list) {
+                                        bounds = it.boundsInWindow()
+                                        if (active) bounds?.let(activeCard)
+                                    }
+                                }.semantics { this.selected = if (selectedIds.isEmpty()) active else marked }.pointerInput(tab.id) {
+                                    var point = Offset.Zero
+                                    var movement = Offset.Zero
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { start ->
+                                            movement = Offset.Zero
+                                            val item = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == tab.id }
+                                            point = if (item != null) Offset(item.offset.x.toFloat(), item.offset.y.toFloat()) + start else start
+                                        },
+                                        onDragEnd = {
+                                            if (movement.getDistance() < 12.dp.toPx()) {
+                                                toggle(tab)
+                                            } else {
+                                                val target = grid.layoutInfo.visibleItemsInfo.firstOrNull {
+                                                    point.x >= it.offset.x &&
+                                                        point.x < it.offset.x + it.size.width &&
+                                                        point.y >= it.offset.y &&
+                                                        point.y < it.offset.y + it.size.height
+                                                }
+                                                tabs.tabs.firstOrNull { it.id == target?.key }?.let { tabs.move(tab, it) }
+                                            }
+                                        }
+                                    ) { change, amount ->
+                                        change.consume()
+                                        point += amount
+                                        movement += amount
+                                    }
+                                }
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = if (list) 72.dp else 50.dp).padding(start = 12.dp, end = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val icon = remember(tab.favicon) { tab.favicon?.asImageBitmap() }
+                                val iconSize = if (list) 40.dp else 24.dp
+                                Box(
+                                    Modifier.size(iconSize).background(
+                                        when {
+                                            marked -> colors.primary
+                                            list -> colors.surfaceVariant
+                                            else -> Color.Transparent
+                                        },
+                                        RoundedCornerShape(if (list) 13.dp else 8.dp)
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    when {
+                                        marked -> SelectionCheck(colors.onPrimary)
+                                        icon != null -> Image(icon, null, Modifier.size(if (list) 23.dp else 18.dp))
+                                        else -> DinoGlyph(if (tab.atHome) Glyph.Home else Glyph.Globe, if (active) colors.primary else colors.onSurfaceVariant)
+                                    }
+                                }
+                                Column(Modifier.weight(1f).padding(start = if (list) 12.dp else 7.dp, top = 6.dp, bottom = 6.dp)) {
+                                    Text(
+                                        tab.title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = if (list) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
+                                    )
+                                    if (list) {
+                                        val detail = listOfNotNull(
+                                            "Pinned".takeIf { tab.pinned },
+                                            "Current tab".takeIf { active },
+                                            siteHost(tab.url)?.removePrefix("www.")?.takeUnless { tab.atHome }
+                                        ).joinToString(" · ")
+                                        if (detail.isNotBlank()) {
+                                            Text(detail, color = if (active) colors.primary else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                                if (list) TabCardOptions(tab, marked, { editing = listOf(tab) }, { toggle(tab) })
+                                DinoIconButton(Glyph.Close, "Close " + tab.title) { close(tab) }
+                            }
+                            if (!list) {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(start = 5.dp, end = 5.dp, bottom = 5.dp).aspectRatio(.88f)
+                                        .clip(RoundedCornerShape(17.dp)).background(colors.surfaceVariant)
+                                        .onGloballyPositioned {
+                                            bounds = it.boundsInWindow()
+                                            if (active) bounds?.let(activeCard)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val preview = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
+                                    when {
+                                        privateMode -> PreviewMark(Glyph.Shield)
+                                        tab.atHome -> WallpaperThumbnail(wallpaper, Modifier.matchParentSize())
+                                        preview != null -> Image(preview, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                                        else -> PreviewMark(Glyph.Globe)
+                                    }
+                                    if (tab.pinned) {
+                                        Text(
+                                            "Pinned",
+                                            Modifier.align(Alignment.TopStart).padding(8.dp).background(colors.surface, GlassTokens.capsule).padding(horizontal = 10.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.primary
+                                        )
+                                    }
+                                    Box(Modifier.align(Alignment.BottomEnd)) {
+                                        TabCardOptions(tab, marked, { editing = listOf(tab) }, { toggle(tab) }, overPreview = true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (selected.isEmpty()) {
+                Button(
+                    onClick = { newTab(addBounds) },
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp).heightIn(min = 52.dp)
+                        .semantics { contentDescription = "New tab" }.onGloballyPositioned { addBounds = it.boundsInWindow() }
+                ) {
+                    DinoGlyph(Glyph.Add, colors.onPrimary)
+                    Text("New tab", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
+                }
+            } else {
+                GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 6.dp), shape = GlassTokens.sheet) {
+                    Column(Modifier.fillMaxWidth().padding(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = { closeTabs(selected) }) { Text("Close (${selected.size})") }
+                            TextButton(onClick = { editing = selected }) { Text("Move to group") }
+                            TextButton(onClick = { selectedIds = emptySet() }) { Text("Done") }
+                        }
+                        if (bookmark != null || forget != null) {
+                            Row {
+                                bookmark?.let { action ->
+                                    TextButton(onClick = {
+                                        action(selected)
+                                        selectedIds = emptySet()
+                                    }) { Text("Bookmark all") }
+                                }
+                                forget?.let { action -> TextButton(onClick = { action(selected) }) { Text("Forget") } }
+                            }
                         }
                     }
                 }
@@ -447,21 +428,66 @@ internal fun TabBoard(
 }
 
 @Composable
-private fun TabCardOptions(tab: WebTab, selected: Boolean, group: () -> Unit, toggle: () -> Unit) {
+private fun TabCardOptions(tab: WebTab, selected: Boolean, group: () -> Unit, toggle: () -> Unit, overPreview: Boolean = false) {
     var menuOpen by remember { mutableStateOf(false) }
-    DinoIconButton(Glyph.Menu, "Options for " + tab.title) { menuOpen = true }
-    DropdownMenu(menuOpen, { menuOpen = false }) {
-        DropdownMenuItem(text = { Text(if (tab.pinned) "Unpin" else "Pin") }, onClick = {
-            menuOpen = false
-            tab.pinned = !tab.pinned
-        })
-        DropdownMenuItem(text = { Text("Group") }, onClick = {
-            menuOpen = false
-            group()
-        })
-        DropdownMenuItem(text = { Text(if (selected) "Deselect" else "Select") }, onClick = {
-            menuOpen = false
-            toggle()
-        })
+    Box {
+        if (overPreview) {
+            Box(Modifier.align(Alignment.Center).size(34.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = .94f), GlassTokens.capsule))
+        }
+        CollectionOptions("Options for " + tab.title) { menuOpen = true }
+        DropdownMenu(menuOpen, { menuOpen = false }) {
+            DropdownMenuItem(text = { Text(if (tab.pinned) "Unpin" else "Pin") }, onClick = {
+                menuOpen = false
+                tab.pinned = !tab.pinned
+            })
+            DropdownMenuItem(text = { Text("Group") }, onClick = {
+                menuOpen = false
+                group()
+            })
+            DropdownMenuItem(text = { Text(if (selected) "Deselect" else "Select") }, onClick = {
+                menuOpen = false
+                toggle()
+            })
+        }
+    }
+}
+
+@Composable
+private fun PreviewMark(glyph: Glyph) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(62.dp).background(colors.primary.copy(alpha = .12f), GlassTokens.capsule), contentAlignment = Alignment.Center) {
+        DinoGlyph(glyph, colors.primary)
+    }
+}
+
+@Composable
+private fun SelectionCheck(color: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val elbow = Offset(size.width * .4f, size.height * .73f)
+        drawLine(color, Offset(size.width * .14f, size.height * .48f), elbow, 2.dp.toPx(), StrokeCap.Round)
+        drawLine(color, elbow, Offset(size.width * .86f, size.height * .24f), 2.dp.toPx(), StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun TabLayoutButton(list: Boolean, changeView: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    IconButton(changeView, Modifier.semantics { contentDescription = if (list) "Show tab grid" else "Show tab list" }) {
+        Canvas(Modifier.size(20.dp)) {
+            if (list) {
+                val cell = Size(7.5.dp.toPx(), 7.5.dp.toPx())
+                for (row in 0..1) {
+                    for (column in 0..1) {
+                        drawRoundRect(ink, Offset(column * 12.dp.toPx(), row * 12.dp.toPx()), cell, CornerRadius(2.dp.toPx()), style = Stroke(1.7.dp.toPx()))
+                    }
+                }
+            } else {
+                for (row in 0..2) {
+                    val y = (3 + 7 * row).dp.toPx()
+                    drawCircle(ink, 1.6.dp.toPx(), Offset(1.dp.toPx(), y))
+                    drawLine(ink, Offset(6.dp.toPx(), y), Offset(19.dp.toPx(), y), 1.9.dp.toPx(), StrokeCap.Round)
+                }
+            }
+        }
     }
 }

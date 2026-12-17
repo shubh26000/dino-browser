@@ -60,6 +60,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -155,6 +156,7 @@ import com.shubh26000.dinobrowser.ui.LocalDinoPalette
 import com.shubh26000.dinobrowser.ui.revealDinoContent
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -239,6 +241,7 @@ private fun BrowserWindow(
     val actions = remember { PageActions(context) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    var closePrompt by remember { mutableStateOf<Job?>(null) }
     val latestData by rememberUpdatedState(data)
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
@@ -463,8 +466,10 @@ private fun BrowserWindow(
         val undoable = !target.atHome && target.url != null
         tabs.close(target)
         if (undoable) {
-            scope.launch {
-                if (snackbar.showSnackbar("Tab closed", actionLabel = "Undo") == SnackbarResult.ActionPerformed) {
+            // Undo always applies to the newest entry. Don't queue one suspended job per tab.
+            closePrompt?.cancel()
+            closePrompt = scope.launch {
+                if (snackbar.showSnackbar("Tab closed", actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
                     tabs.undoClose()
                 }
             }
@@ -1184,7 +1189,7 @@ private fun BrowserWindow(
                 }
             },
             topBar = {
-                if (page == BrowserPage.Settings || page == BrowserPage.Tabs) {
+                if (page == BrowserPage.Settings || page == BrowserPage.Tabs || page == BrowserPage.Bookmarks) {
                     Unit
                 } else if (page != BrowserPage.Browser) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1296,10 +1301,28 @@ private fun BrowserWindow(
                         bottomControls(Modifier.align(Alignment.BottomCenter))
                     }
                 }
+                BrowserPage.Bookmarks -> BookmarksScreen(
+                    bookmarks = data.bookmarks,
+                    tabs = tabs.tabs,
+                    open = ::open,
+                    openNew = { url ->
+                        if (tabs.newTab(url) == null) {
+                            notice("Close a tab before opening another")
+                        } else {
+                            doneEditing()
+                            page = BrowserPage.Browser
+                        }
+                    },
+                    delete = { entry -> launchAction { library?.deleteBookmark(entry.id) } },
+                    done = { dismissBack() },
+                    highContrast = preferences.theme == BrowserTheme.HighContrast,
+                    modifier = internalPage
+                )
                 BrowserPage.Tabs -> TabBoard(
                     tabs, ::returnFromTabs, ::closeTab,
                     internalPage.onGloballyPositioned { boardBounds = it.boundsInWindow() },
                     list = preferences.tabList,
+                    highContrast = preferences.theme == BrowserTheme.HighContrast,
                     changeView = { updatePreferences { it.copy(tabList = !it.tabList) } },
                     wallpaper = preferences.wallpaper,
                     confirmCloseMany = preferences.confirmCloseMany,
@@ -1361,8 +1384,10 @@ private fun BrowserWindow(
                     }
                 } else {
                     LibraryScreen(
-                        page, data, downloads, ::open,
-                        { launchAction { library?.deleteBookmark(it.id) } },
+                        page,
+                        data,
+                        downloads,
+                        ::open,
                         { launchAction { library?.deleteVisit(it) } },
                         { from, until -> launchAction { library?.deleteVisits(from, until) } },
                         { action, id ->

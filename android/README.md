@@ -2,12 +2,16 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
-## Dino Glass 0.6.13 preview
+## Dino Glass 0.6.14 preview
+
+- **Bookmarks** shows the site name and address together. Search by title, address, or folder. Tap **Newest** to sort A–Z, or use a bookmark’s menu to open it in a new tab.
+- **Tabs** highlights the current page. Use the layout button beside the tab count to switch between preview cards and a compact list.
+- Closing several tabs now leaves one timed **Undo** prompt for the last page. The equalizer releases detached players and closes its audio context when switched off or when you leave the page.
+
+### Previous preview changes
 
 - Shields filters YouTube player ad data and sponsored placements and skips ads when YouTube provides a working Skip button. Some ads may still appear.
 - Settings glass panels no longer show rectangular shadows or hard edges behind the rows. Glass intensity and reduced-glass settings still apply.
-
-### Previous preview changes
 
 - The upgrade restores old saved zoom values to 100% and keeps zoom choices you make after the upgrade.
 - **Settings** puts Updates, search engine, and start-page customization at the top. Hold the search engine icon in the address bar to change engines there.
@@ -46,17 +50,17 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
   </tr>
 </table>
 
-[Wallpaper gallery screenshot](docs/screenshots/dino-wallpaper-gallery.webp) · [Sound panel screenshot](docs/screenshots/dino-glass-sound.png) · [Phase-by-phase status and open checks](docs/DINO_GLASS.md) · [Material Symbols Rounded license](core-ui/src/main/assets/licenses/material-symbols.txt)
+[Bookmarks](docs/screenshots/dino-glass-bookmarks.png) · [Compact tab list](docs/screenshots/dino-glass-tab-list.png) · [Wallpaper gallery screenshot](docs/screenshots/dino-wallpaper-gallery.webp) · [Sound panel screenshot](docs/screenshots/dino-glass-sound.png) · [Phase-by-phase status and open checks](docs/DINO_GLASS.md) · [Material Symbols Rounded license](core-ui/src/main/assets/licenses/material-symbols.txt)
 
 ## Download the public Android preview
 
-[**Download Dino for Android 0.6.13**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.13/Dino-Browser-Android-0.6.13-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.13) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.13/Dino-Browser-Android-0.6.13-preview.apk.sha256)
+[**Download Dino for Android 0.6.14**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256)
 
-From 0.6.12, open **Settings → Updates**, download 0.6.13, and tap **Restart to update**. Follow Android’s installation prompts. Earlier previews may require tapping **Check for updates** first.
+In 0.6.13, open **Settings → Updates**, tap **Check for updates** if needed, then **Download update** and **Restart to update**. Confirm the update in Android. If you land on the home screen, reopen Dino Preview and check **Settings → Updates**.
 
 This preview is a debug APK for Android 8.0 and newer. It uses the same package and certificate as the previous public previews, so it updates in place.
 
-Play Protect blocked the previous debug preview in a Google Play emulator. Android may also block installation on some phones after Dino downloads and verifies the APK. See [manual QA](MANUAL_QA.md) for physical-device checks.
+Android may request permission to install updates from Dino or show a Play Protect scan. Follow the system prompts. See [manual QA](MANUAL_QA.md) for physical-device checks.
 
 ## Build and run
 

@@ -44,6 +44,8 @@ import com.shubh26000.dinobrowser.data.PanelTile
 import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.data.ToolbarSlot
+import java.lang.ref.ReferenceQueue
+import java.lang.ref.WeakReference
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -113,6 +115,11 @@ class BrowserNavigationTest {
             compose.onNodeWithContentDescription("Forward").performClick()
             awaitPage(secondPage)
             panelAction("Bookmarks")
+            compose.onNodeWithContentDescription("Search bookmarks").performTextReplacement("missing-" + runId)
+            compose.onNodeWithText("No bookmarks found").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Clear bookmark search").performClick()
+            compose.onNodeWithText("No bookmarks found").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Search bookmarks").performTextReplacement(runId)
             compose.onNodeWithText(firstPage).assertIsDisplayed().performClick()
             awaitPage(firstPage)
             panelAction("Remove bookmark")
@@ -487,6 +494,55 @@ class BrowserNavigationTest {
     }
 
     @Test
+    fun closedTabsReleaseWebViewsAfterBrowsingCollections() {
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse()
+                    .setHeader("Content-Type", "text/html")
+                    .setBody("<title>Memory fixture</title><p>Tab lifecycle</p>")
+            }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            val released = ReferenceQueue<WebView>()
+            val closed = mutableListOf<WeakReference<WebView>>()
+            repeat(8) { cycle ->
+                compose.onNodeWithContentDescription("Browser menu").performClick()
+                compose.onNodeWithText("New tab").performClick()
+                open("http://127.0.0.1:${server.port}/page-$cycle")
+                awaitPage("Memory fixture")
+                closed += compose.runOnIdle { WeakReference(checkNotNull(findWebView(compose.activity.window.decorView)), released) }
+                panelAction("Bookmarks")
+                compose.onNodeWithContentDescription("Return to browser").performClick()
+                compose.onNode(
+                    SemanticsMatcher("open tabs") { node ->
+                        node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.matches(Regex("[0-9]+ tabs?")) } == true
+                    }
+                ).performClick()
+                compose.onNodeWithContentDescription("Close Memory fixture").performClick()
+                compose.onNodeWithContentDescription("Return to browser").performClick()
+                compose.waitForIdle()
+            }
+            // Poll a queue instead of dereferencing a view immediately before GC.
+            // Allow tab animations, renderer cleanup and the main queue to finish.
+            val deadline = android.os.SystemClock.elapsedRealtime() + 10_000
+            while (closed.isNotEmpty() && android.os.SystemClock.elapsedRealtime() < deadline) {
+                Runtime.getRuntime().gc()
+                System.runFinalization()
+                released.remove(300)?.let { closed.remove(it) }
+            }
+            assertEquals("Closed WebViews still reachable", 0, closed.size)
+            // Rapid closes should leave at most one Undo action, with no backlog.
+            if (compose.onAllNodesWithText("Undo").fetchSemanticsNodes().isNotEmpty()) {
+                compose.onNodeWithText("Undo").performClick()
+                compose.waitForIdle()
+            }
+            compose.onNodeWithText("Tab closed").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun tabMorphsFinishWithoutReplacingTheWebViewAndRespectMotionOff() {
         MockWebServer().use { server ->
             val title = "Dino Tab Motion Fixture"
@@ -580,6 +636,11 @@ class BrowserNavigationTest {
                 }
             ).performClick()
             compose.onNodeWithText("Search tabs").assertIsDisplayed()
+            val listView = (library.state.value as LibraryState.Ready).data.preferences.tabList
+            for (showList in listOf(!listView, listView)) {
+                compose.onNodeWithContentDescription(if (showList) "Show tab list" else "Show tab grid").performClick()
+                compose.waitUntil(8_000) { (library.state.value as LibraryState.Ready).data.preferences.tabList == showList }
+            }
             compose.onNodeWithContentDescription("Search tabs").performTextReplacement("no such Dino test tab")
             compose.onNodeWithText("No matching tabs").assertIsDisplayed()
             compose.onNodeWithContentDescription("Clear tab search").performClick()
