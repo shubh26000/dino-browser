@@ -33,7 +33,18 @@ jobs:
       - name: Style, lint, tests and packages
         run: |
           ./gradlew --stacktrace --max-workers=2 ktlintCheck testDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug \
-            :app:assembleGithubDebug :app:assemblePlayDebug :app:assembleGithubRelease :app:bundlePlayRelease
+            :app:assembleGithubDebug :app:assemblePlayDebug :app:assembleGithubRelease :app:bundlePlayRelease \
+            :app:assembleGithubPreview
+      - name: Check Android preview permissions and identity
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/github/preview/app-github-preview.apk
+          badging=$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk")
+          grep -Fq "package: name='com.shubh26000.dinobrowser.android.debug'" <<< "$badging"
+          if grep -Eq '^application-debuggable|UPDATE_PACKAGES_WITHOUT_USER_ACTION' <<< "$badging"; then
+            echo "The preview must disable debugging and require user confirmation for updates."
+            exit 1
+          fi
 
   emulator:
     name: Emulator (${{ matrix.suite }})

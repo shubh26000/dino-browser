@@ -12,5 +12,6 @@
     <string name="update_download">Download update</string>
     <string name="update_import">Choose a signed APK</string>
     <string name="update_retry">Retry verified update</string>
-    <string name="update_explain">Dino checks the version, package and signing certificate before handing an APK to Android. Android may ask for permission or confirmation.</string>
+    <string name="update_blocked">Android blocked this update. Keep Play Protect enabled. Dino will wait for a newer build.</string>
+    <string name="update_explain">Dino checks the version, package and signing certificate. You confirm installation in Android. Keep Play Protect enabled.</string>
 </resources>

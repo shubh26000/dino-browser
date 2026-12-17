@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = 'com.shubh26000.dinobrowser.android'
         targetSdk = 37
-        versionCode = providers.gradleProperty('dinoVersionCode').map { it.toInteger() }.getOrElse(21)
+        versionCode = providers.gradleProperty('dinoVersionCode').map { it.toInteger() }.getOrElse(22)
         versionName = providers.gradleProperty('dinoVersionName').getOrElse('0.6.15')
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
@@ -32,6 +32,14 @@ android {
         debug {
             applicationIdSuffix = '.debug'
             versionNameSuffix = '-debug'
+        }
+        // Keep the installed preview identity, without debug code or loopback exceptions.
+        preview {
+            initWith buildTypes.release
+            debuggable = false
+            applicationIdSuffix = '.debug'
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
         }
         if (providers.gradleProperty('includeBenchmarks').isPresent()) {
             benchmark {

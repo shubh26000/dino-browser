@@ -76,7 +76,7 @@ internal fun rememberDistributionActions(activity: MainActivity, preferences: Pr
         UpdateEvents.failure.collect { error ->
             if (error != null) {
                 UpdateEvents.failure.value = null
-                updater.failedInstall(error)
+                updater.installResult(error)
             }
         }
     }
@@ -111,6 +111,7 @@ internal fun rememberDistributionActions(activity: MainActivity, preferences: Pr
                         UpdateState.Current -> stringResource(R.string.update_current)
                         UpdateState.NoRelease -> stringResource(R.string.update_none)
                         UpdateState.Installing -> stringResource(R.string.update_installing)
+                        UpdateState.Blocked -> stringResource(R.string.update_blocked)
                         is UpdateState.Available -> stringResource(R.string.update_available, shown.release.version)
                         is UpdateState.Progress -> stringResource(R.string.update_downloaded, shown.percent)
                         is UpdateState.Ready -> stringResource(R.string.update_staged, shown.version.removeSuffix("-debug"))

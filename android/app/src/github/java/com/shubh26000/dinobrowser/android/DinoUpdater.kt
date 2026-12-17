@@ -49,6 +49,7 @@ internal sealed interface UpdateState {
     data object Current : UpdateState
     data object NoRelease : UpdateState
     data object Installing : UpdateState
+    data object Blocked : UpdateState
     data class Available(val release: AndroidRelease, val asset: URL) : UpdateState
     data class Progress(val percent: Int) : UpdateState
     data class Ready(val version: String, val code: Long) : UpdateState
@@ -95,6 +96,10 @@ internal class DinoUpdater(private val context: Context) {
         require(publish.optString("tag_name") == "android-v" + release.version) { "The release tag and metadata disagree." }
         if (release.versionCode <= current) {
             _state.value = UpdateState.Current
+            return@exclusive
+        }
+        if (release.versionCode == store.getLong("blockedVersion", -1)) {
+            _state.value = UpdateState.Blocked
             return@exclusive
         }
         require(release.minSdk <= Build.VERSION.SDK_INT) { "This release requires a newer Android version." }
@@ -177,6 +182,7 @@ internal class DinoUpdater(private val context: Context) {
         val existing = installed
         check(archive.packageName == existing.packageName) { "This APK is for a different Android package." }
         check(versionCode(archive) > versionCode(existing)) { "This APK is not newer than the installed version." }
+        check(versionCode(archive) != store.getLong("blockedVersion", -1)) { context.getString(R.string.update_blocked) }
         val currentSigners = signatures(existing)
         check(currentSigners.isNotEmpty() && signatures(archive) == currentSigners) { "The APK signing certificate does not match Dino’s installed certificate." }
         check((archive.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= Build.VERSION.SDK_INT) { "This APK requires a newer Android version." }
@@ -190,7 +196,7 @@ internal class DinoUpdater(private val context: Context) {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(downloaded.length())
-            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         }
         val id = manager.createSession(params)
         try {
@@ -218,6 +224,10 @@ internal class DinoUpdater(private val context: Context) {
 
     fun failedInstall(message: String?) {
         _state.value = UpdateState.Failed(message ?: "Android could not install this update.")
+    }
+
+    fun installResult(result: UpdateState) {
+        _state.value = result
     }
 
     private suspend fun exclusive(task: () -> Unit) = withContext(Dispatchers.IO) {
@@ -304,7 +314,7 @@ internal class DinoUpdater(private val context: Context) {
 
 internal object UpdateEvents {
     val confirmation = MutableStateFlow<Intent?>(null)
-    val failure = MutableStateFlow<String?>(null)
+    val failure = MutableStateFlow<UpdateState?>(null)
 }
 
 class UpdateReceiver : BroadcastReceiver() {
@@ -322,9 +332,21 @@ class UpdateReceiver : BroadcastReceiver() {
             }
             return
         }
-        prefs.edit().remove("session").remove("requestedVersion").apply()
+        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        val blocked = status == PackageInstaller.STATUS_FAILURE_BLOCKED ||
+            message?.contains("INSTALL_FAILED_VERIFICATION_FAILURE") == true
+        val edit = prefs.edit().remove("session").remove("requestedVersion")
+        if (blocked) {
+            edit.putLong("blockedVersion", prefs.getLong("requestedVersion", -1))
+            File(context.noBackupFilesDir, "android-updates/candidate.apk").delete()
+        }
+        edit.apply()
         if (status != PackageInstaller.STATUS_SUCCESS) {
-            UpdateEvents.failure.value = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android did not install the update."
+            UpdateEvents.failure.value = if (blocked) {
+                UpdateState.Blocked
+            } else {
+                UpdateState.Failed(message ?: "Android did not install the update.")
+            }
         }
     }
 

@@ -4,7 +4,10 @@ Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and An
 
 ## Dino Glass 0.6.15 · distribution paused
 
-Google Play Protect blocked the 0.6.14 → 0.6.15 upgrade on an Android emulator. The downloaded file matched the published APK. The cause of the warning is under review. Keep Play Protect enabled and stay on 0.6.14 if you already have it installed.
+Google Play Protect blocked the original 0.6.15 build (21) during an emulator upgrade from 0.6.14. The cause is unknown. Build 22 is pending a Play Protect scan and installation test. Keep Play Protect enabled and stay on 0.6.14 if you already have it installed.
+
+- **Tab gestures** let you swipe left or right to close a card. Short drags spring back. Undo shows the tab title. After closing the last regular tab, tap **+** to open a new page.
+- **Updates** require Android confirmation. If Android reports a blocked installation or verification failure, Dino discards the staged file and waits for a newer build.
 
 - **Bookmarks** opens and filters without forcing a second layout while the list is being drawn. Removing a bookmark from the toolbar also removes its old recovery copy.
 - **Tab cleanup** skips empty Home tabs in the reopen list. Undo stays tied to the page you closed. Closing a group or forgetting a site avoids loading suspended pages just to close them.
@@ -134,7 +137,9 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 ## Releases
 
-Public Android previews starting with 0.6.3 use the installed updater’s Android tag format. Each ships a debug APK with the same package and certificate as the 0.5.0 preview, its checksum, and `latest.json`. The 0.6.3 release on the original Android-only repository brings those older installs onto the unified GitHub feed.
+Public Android previews starting with 0.6.3 use the installed updater’s Android tag format. Each release includes an APK, its checksum and `latest.json`. The 0.6.3 release on the original Android-only repository brings older installs onto the unified GitHub feed.
+
+For 0.6.15 build 22, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
 
 The [Android release workflow](../.github/workflows/android-release.yml) uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The Android updater reads public Android release tags from the shared repository and checks the APK against the app’s installed signing certificate. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
 
