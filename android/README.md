@@ -2,7 +2,9 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
-## Dino Glass 0.6.15 preview
+## Dino Glass 0.6.15 · distribution paused
+
+Google Play Protect blocked the 0.6.14 → 0.6.15 upgrade on an Android emulator. The downloaded file matched the published APK. The cause of the warning is under review. Keep Play Protect enabled and stay on 0.6.14 if you already have it installed.
 
 - **Bookmarks** opens and filters without forcing a second layout while the list is being drawn. Removing a bookmark from the toolbar also removes its old recovery copy.
 - **Tab cleanup** skips empty Home tabs in the reopen list. Undo stays tied to the page you closed. Closing a group or forgetting a site avoids loading suspended pages just to close them.
@@ -60,9 +62,9 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 
 ## Download the public Android preview
 
-[**Download Dino for Android 0.6.15**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.15) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-preview.apk.sha256)
+[**Download Dino for Android 0.6.14**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256)
 
-In 0.6.14, open **Settings → Updates**, tap **Check for updates** if needed, then **Download update** and **Restart to update**. Confirm the update in Android. If you land on the home screen, reopen Dino Preview and check **Settings → Updates**.
+In 0.6.13, open **Settings → Updates**, tap **Check for updates** if needed, then **Download update** and **Restart to update**. Confirm the update in Android. If you land on the home screen, reopen Dino Preview and check **Settings → Updates**.
 
 This preview is a debug APK for Android 8.0 and newer. It uses the same package and certificate as the previous public previews, so it updates in place.
 
