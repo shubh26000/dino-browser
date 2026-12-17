@@ -246,6 +246,9 @@ private fun BrowserWindow(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     var page by rememberSaveable { mutableStateOf(BrowserPage.Browser) }
+    // WebTabs always has an active tab. While the board is empty its Home tab is a spare.
+    var spareHomeId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(page) { if (page != BrowserPage.Tabs) spareHomeId = null }
     var editing by remember { mutableStateOf(false) }
     val address = rememberTextFieldState()
     var overlay by rememberSaveable { mutableStateOf<BrowserOverlay?>(null) }
@@ -435,7 +438,8 @@ private fun BrowserWindow(
     }
     fun newTabFrom(origin: Rect?) {
         doneEditing()
-        if (tabs.newTab() == null) {
+        val reuse = page == BrowserPage.Tabs && spareHomeId == tabs.active.id && tabs.tabs.size == 1
+        if (!reuse && tabs.newTab() == null) {
             notice("Close a tab before opening another")
         } else {
             morph = if (glassQuality.motion) origin?.let { TabMorph(it) } else null
@@ -459,19 +463,40 @@ private fun BrowserWindow(
         page = BrowserPage.Browser
     }
     fun closeTab(target: WebTab) {
+        if (target !in tabs.tabs) return
         if (privateMode && tabs.tabs.size == 1) {
             quit()
             return
         }
-        val undoable = !target.atHome && target.url != null
+        val lastOnBoard = page == BrowserPage.Tabs && tabs.tabs.size == 1
+        val home = target.atHome
+        val undoable = if (home) page == BrowserPage.Tabs else target.url != null
+        val title = if (home) "New tab" else target.title.trim().take(40).ifBlank { "tab" }
+        val pinned = target.pinned
+        val group = target.group
         tabs.close(target)
+        if (lastOnBoard) {
+            spareHomeId = tabs.active.id
+            cardBounds = null
+        }
         if (undoable) {
             val closedId = target.id
             // Undo always applies to the newest entry. Don't queue one suspended job per tab.
             closePrompt?.cancel()
             closePrompt = scope.launch {
-                if (snackbar.showSnackbar("Tab closed", actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                    tabs.undoClose(closedId)
+                if (snackbar.showSnackbar("Closed $title", actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+                    val spare = tabs.active.takeIf { it.id == spareHomeId && it.atHome && tabs.tabs.size == 1 && page == BrowserPage.Tabs }
+                    if (home) {
+                        // A Home card has no saved URL and must never consume a previous page's Undo.
+                        (spare ?: tabs.newTab())?.let {
+                            it.group = group
+                            it.pinned = pinned
+                            spareHomeId = null
+                        }
+                    } else if (tabs.undoClose(closedId) && spare != null) {
+                        tabs.close(spare)
+                        spareHomeId = null
+                    }
                 }
             }
         }
@@ -1185,7 +1210,12 @@ private fun BrowserWindow(
                     }
                 },
             snackbarHost = {
-                SnackbarHost(snackbar, Modifier.padding(bottom = if (page == BrowserPage.Browser) snackbarClearance else 0.dp)) {
+                val bottomSpace = when (page) {
+                    BrowserPage.Browser -> snackbarClearance
+                    BrowserPage.Tabs -> 68.dp
+                    else -> 0.dp
+                }
+                SnackbarHost(snackbar, Modifier.padding(bottom = bottomSpace)) {
                     GlassSnackbar(it)
                 }
             },
@@ -1322,6 +1352,7 @@ private fun BrowserWindow(
                 BrowserPage.Tabs -> TabBoard(
                     tabs, ::returnFromTabs, ::closeTab,
                     internalPage.onGloballyPositioned { boardBounds = it.boundsInWindow() },
+                    emptyBoard = tabs.tabs.size == 1 && spareHomeId == tab.id && tab.atHome,
                     list = preferences.tabList,
                     highContrast = preferences.theme == BrowserTheme.HighContrast,
                     changeView = { updatePreferences { it.copy(tabList = !it.tabList) } },

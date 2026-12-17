@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -63,6 +64,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -105,6 +107,7 @@ internal fun TabBoard(
     select: (WebTab, Rect?) -> Unit,
     close: (WebTab) -> Unit,
     modifier: Modifier,
+    emptyBoard: Boolean,
     list: Boolean,
     highContrast: Boolean,
     changeView: () -> Unit,
@@ -151,7 +154,7 @@ internal fun TabBoard(
     fun toggle(tab: WebTab) {
         selectedIds = if (tab.id in selectedIds) selectedIds - tab.id else selectedIds + tab.id
     }
-    val groups = tabs.tabs.filter { it.title.contains(query, true) || it.url?.contains(query, true) == true }
+    val groups = tabs.tabs.filter { !emptyBoard && (it.title.contains(query, true) || it.url?.contains(query, true) == true) }
         .sortedWith(compareByDescending<WebTab> { it.group != null && it.group == focusedGroup }.thenByDescending { it.pinned })
         .groupBy { it.group }
     LaunchedEffect(focusedGroup) {
@@ -165,21 +168,8 @@ internal fun TabBoard(
     }
     BrowserGlassScene(modifier, highContrast) {
         Column(Modifier.fillMaxSize()) {
-            CollectionHeader(if (privateMode) "Private tabs" else "Tabs", tabs.tabs.size, done) {
+            CollectionHeader(if (privateMode) "Private tabs" else "Tabs", if (emptyBoard) 0 else tabs.tabs.size, done) {
                 TabLayoutButton(list, changeView)
-                Box {
-                    CollectionOptions("Tab actions") { actionsOpen = true }
-                    DropdownMenu(actionsOpen, { actionsOpen = false }) {
-                        DropdownMenuItem(text = { Text("Close all") }, onClick = {
-                            actionsOpen = false
-                            closeTabs(tabs.tabs.toList())
-                        })
-                        DropdownMenuItem(text = { Text("Page history") }, onClick = {
-                            actionsOpen = false
-                            history()
-                        })
-                    }
-                }
             }
             if (switchMode != null) {
                 GlassSegmented(listOf("Regular", "Private"), if (privateMode) 1 else 0, {
@@ -187,23 +177,31 @@ internal fun TabBoard(
                 }, Modifier.padding(horizontal = DinoMetrics.gutter).padding(bottom = 10.dp))
             }
             CollectionSearch(searchField, "Search tabs", "Clear tab search", Modifier.padding(horizontal = DinoMetrics.gutter))
+            if (groups.isEmpty()) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val title = if (emptyBoard) "You’ll find your tabs here" else "No matching tabs"
+                    // Keep the result above the IME even when there's no room for artwork.
+                    if (maxHeight < 248.dp) {
+                        Text(title, style = MaterialTheme.typography.titleMedium)
+                    } else if (emptyBoard) {
+                        CollectionEmpty(title, "Tap + to open a new tab.", Glyph.Tabs)
+                    } else {
+                        CollectionEmpty(title, "Try another title or address.", Glyph.Search)
+                    }
+                }
+            }
             LazyVerticalGrid(
                 columns = when {
                     list -> GridCells.Fixed(1)
                     wide -> GridCells.Adaptive(188.dp)
                     else -> GridCells.Fixed(2)
                 },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = if (groups.isEmpty()) Modifier.size(0.dp) else Modifier.weight(1f).fillMaxWidth(),
                 state = grid,
                 contentPadding = PaddingValues(DinoMetrics.gutter),
                 verticalArrangement = Arrangement.spacedBy(if (list) 7.dp else 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (list) 7.dp else 12.dp)
             ) {
-                if (groups.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        CollectionEmpty("No matching tabs", "Try another title or address.", Glyph.Search)
-                    }
-                }
                 groups.forEach { (group, entries) ->
                     if (group != null) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -248,6 +246,8 @@ internal fun TabBoard(
                                     Modifier
                                 }
                                 )
+                                .testTag("tab-card")
+                                .swipeTabToClose(selectedIds.isEmpty(), motion) { close(tab) }
                                 .border(if (active || marked) 2.dp else 1.dp, if (active || marked) colors.primary else colors.outline.copy(alpha = .28f), shape)
                                 .onGloballyPositioned {
                                     if (list) {
@@ -362,13 +362,31 @@ internal fun TabBoard(
                 }
             }
             if (selected.isEmpty()) {
-                Button(
-                    onClick = { newTab(addBounds) },
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp).heightIn(min = 52.dp)
-                        .semantics { contentDescription = "New tab" }.onGloballyPositioned { addBounds = it.boundsInWindow() }
-                ) {
-                    DinoGlyph(Glyph.Add, colors.onPrimary)
-                    Text("New tab", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleSmall)
+                Box(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter, vertical = 10.dp)) {
+                    Button(
+                        onClick = { newTab(addBounds) },
+                        modifier = Modifier.align(Alignment.Center).size(52.dp)
+                            .semantics { contentDescription = "New tab" }.onGloballyPositioned { addBounds = it.boundsInWindow() },
+                        shape = RoundedCornerShape(17.dp),
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        DinoGlyph(Glyph.Add, colors.onPrimary)
+                    }
+                    if (!emptyBoard) {
+                        Box(Modifier.align(Alignment.CenterEnd)) {
+                            CollectionOptions("Tab actions") { actionsOpen = true }
+                            DropdownMenu(actionsOpen, { actionsOpen = false }) {
+                                DropdownMenuItem(text = { Text("Close all") }, onClick = {
+                                    actionsOpen = false
+                                    closeTabs(tabs.tabs.toList())
+                                })
+                                DropdownMenuItem(text = { Text("Page history") }, onClick = {
+                                    actionsOpen = false
+                                    history()
+                                })
+                            }
+                        }
+                    }
                 }
             } else {
                 GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 6.dp), shape = GlassTokens.sheet) {

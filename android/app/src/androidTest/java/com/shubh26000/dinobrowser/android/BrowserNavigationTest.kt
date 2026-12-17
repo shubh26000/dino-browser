@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.webkit.WebViewFeature
@@ -618,6 +619,37 @@ class BrowserNavigationTest {
     }
 
     @Test
+    fun swipeCardReturnsOrClosesAndCanUndoTheLastTab() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        val count = SemanticsMatcher("tab count") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.matches(Regex("[0-9]+ tabs?")) } == true
+        }
+        compose.onNode(count).performClick()
+        compose.onNodeWithContentDescription("Tab actions").performClick()
+        compose.onNodeWithText("Close all").performClick()
+        if (compose.onAllNodesWithText("Close tabs").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Close tabs").performClick()
+        }
+        compose.onNodeWithText("You’ll find your tabs here").assertIsDisplayed()
+        compose.onNodeWithContentDescription("New tab").performClick()
+        compose.onNodeWithContentDescription("1 tab").performClick()
+        val card = compose.onNodeWithTag("tab-card")
+        card.performTouchInput { swipe(center, center + Offset(width * .27f, 0f), 320) }
+        card.assertIsDisplayed()
+        card.performTouchInput { swipe(Offset(width * .12f, center.y), Offset(width * .91f, center.y), 190) }
+        compose.onNodeWithText("You’ll find your tabs here").assertIsDisplayed()
+        compose.onNodeWithText("Closed New tab").assertIsDisplayed()
+        compose.onNodeWithText("Undo").performClick()
+        card.assertIsDisplayed()
+        card.performTouchInput { swipe(Offset(width * .9f, center.y), Offset(width * .1f, center.y), 180) }
+        compose.onNodeWithText("You’ll find your tabs here").assertIsDisplayed()
+        compose.onNodeWithContentDescription("New tab").performClick()
+        compose.onNodeWithContentDescription("1 tab").assertIsDisplayed()
+    }
+
+    @Test
     fun dinoMenuSearchUpdatesCompactLayoutAndKeepsTabAccess() {
         compose.waitUntil(15_000) {
             compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
@@ -642,6 +674,7 @@ class BrowserNavigationTest {
                 compose.waitUntil(8_000) { (library.state.value as LibraryState.Ready).data.preferences.tabList == showList }
             }
             compose.onNodeWithContentDescription("Search tabs").performTextReplacement("no such Dino test tab")
+            compose.waitUntil(5_000) { compose.onNodeWithText("No matching tabs").isDisplayed() }
             compose.onNodeWithText("No matching tabs").assertIsDisplayed()
             compose.onNodeWithContentDescription("Clear tab search").performClick()
             compose.onNodeWithText("No matching tabs").assertDoesNotExist()
