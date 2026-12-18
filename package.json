@@ -2,7 +2,7 @@
   "name": "dino-browser",
   "version": "2.0.5",
   "private": true,
-  "description": "A lightweight Windows desktop browser built with Electron and Chromium.",
+  "description": "Dino Browser for Windows and macOS (Apple Silicon preview), built with Electron and Chromium.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

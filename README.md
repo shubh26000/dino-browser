@@ -1,6 +1,7 @@
 <div align="center">
   <img src="docs/screenshots/dino-browser-banner.png" width="100%" alt="Dino Browser for Windows, macOS and Android. Windows and Android start pages with forest wallpapers.">
-  <p><strong>Give every site its own sound, privacy rules and colors.</strong></p>
+  <p><strong>Dino Browser for Windows, macOS and Android</strong><br>
+  Customize your start page, set privacy rules per site and tune audio with a ten-band equalizer.</p>
   <p>
     <a href="#install">Downloads</a> ·
     <a href="#screenshots">Screenshots</a> ·
@@ -123,6 +124,8 @@ Run [the Dino Browser 1.0.6 installer](https://github.com/shubh26000/dino-browse
 ## macOS
 
 The [Apple Silicon preview](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.6-preview) supports M1 and newer Macs. It uses native window controls, Command shortcuts and Keychain-backed profile encryption. Reopen Dino from the Dock to return to your session.
+
+[Download the 2.0.6 DMG](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/Dino-Browser-2.0.6-macOS-arm64-preview.dmg) · [View screenshots](#macos-liquid-glass) · [Browse the Mac source](https://github.com/shubh26000/dino-browser/tree/feature/macos-preview)
 
 **Liquid Glass** · Open **Settings → Appearance** and choose how much of the background shows through the toolbar, start page and Settings.
 

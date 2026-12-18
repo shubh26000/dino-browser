@@ -1,6 +1,8 @@
 # Dino Browser Privacy Policy & Technical Disclosures
 
-This policy describes Dino Browser for Windows. The Microsoft Store edition uses a separate local profile. Microsoft Store handles its application updates. The GitHub update checks described below apply only to the standalone Windows installer.
+This page covers Dino Browser for Windows and the update behavior of the [macOS preview for Apple Silicon](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.6-preview/PRIVACY.md). See the [Android privacy policy](android/PRIVACY.md) for the mobile app.
+
+The Microsoft Store edition uses a separate local profile. Microsoft Store handles its application updates. On Windows, only the standalone installer uses the GitHub updater.
 
 **Mac preview updates** · Starting with 2.0.6, the Apple Silicon preview checks GitHub at startup and hourly by default. It downloads newer Mac previews for manual installation. GitHub receives your IP address when Dino contacts api.github.com, raw.githubusercontent.com (fallback metadata), github.com and release-assets.githubusercontent.com. Disable automatic app update checks in Settings → Privacy and security. See the [Mac preview privacy notes](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.6-preview/PRIVACY.md).
 
