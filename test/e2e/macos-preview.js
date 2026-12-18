@@ -37,12 +37,8 @@ async function quitMac(browser) {
   const proc = appHandle.process();
   if (proc.exitCode !== null || proc.signalCode) return;
   const stopped = new Promise(resolve => proc.once('exit', code => resolve(code)));
-  proc.stderr.on('data', data => console.log('Quit diagnostics', data.toString().slice(0, 350)));
-  await appHandle.evaluate(({ app, BrowserWindow }) => {
-    for (const name of ['before-quit', 'will-quit', 'quit']) {
-      app.on(name, () => console.error(name, BrowserWindow.getAllWindows().map(w => w.id)));
-    }
-    setImmediate(() => app.quit());
+  await appHandle.evaluate(({ app }) => {
+    setTimeout(() => app.quit(), 0);
   });
   assert.equal(await stopped, 0, 'Mac application should quit cleanly');
   console.log('Native quit finished');
