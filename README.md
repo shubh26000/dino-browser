@@ -1,88 +1,68 @@
 <div align="center">
-  <img src="assets/browser-icon.png" width="104" alt="Dino Browser icon">
-  <h1>Dino Browser</h1>
-  <p>A browser for Windows, Android and Apple Silicon Macs with a customizable start page, per-site privacy controls and a built-in equalizer.</p>
+  <img src="docs/screenshots/dino-browser-banner.png" width="100%" alt="Dino Browser for Windows, macOS and Android. Windows and Android start pages with forest wallpapers.">
+  <p><strong>Give every site its own sound, privacy rules and colors.</strong></p>
   <p>
-    <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
-    ·
-    <a href="#macos"><strong>🍎 macOS 2.0.6 preview</strong></a>
-    ·
-    <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk"><strong>📱 Download Android 0.6.14 preview</strong></a>
-  </p>
-  <p>
-    <a href="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI status"></a>
-    <a href="https://github.com/shubh26000/dino-browser/actions/workflows/android.yml"><img src="https://github.com/shubh26000/dino-browser/actions/workflows/android.yml/badge.svg?branch=main" alt="Android CI status"></a>
-  </p>
-  <p>
-    <a href="#screenshots">📸 Screenshots</a> ·
-    <a href="#install">Install</a> ·
-    <a href="#windows">🖥️ Windows</a> ·
-    <a href="#macos">🍎 macOS</a> ·
-    <a href="#android">📱 Android</a> ·
-    <a href="#build-and-test">🛠️ Build and test</a> ·
+    <a href="#install">Downloads</a> ·
+    <a href="#screenshots">Screenshots</a> ·
+    <a href="#windows">Windows</a> ·
+    <a href="#macos">macOS</a> ·
+    <a href="#android">Android</a> ·
+    <a href="#build-and-test">Build</a> ·
     <a href="#documentation">Docs</a>
   </p>
 </div>
 
-## Screenshots
-
-<table>
-  <thead>
-    <tr>
-      <th>🖥️ Windows 2.0.2</th>
-      <th>📱 Android preview</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><th colspan="2" align="left">🎨 Start page</th></tr>
-    <tr>
-      <td align="center" valign="top"><a href="docs/screenshots/windows-start-page.png"><img src="docs/screenshots/windows-start-page.png" width="660" alt="Dino Browser on Windows showing the Forest Falls start page, address bar, shortcuts, and privacy activity widget"></a></td>
-      <td align="center" valign="top"><a href="android/docs/screenshots/dino-redwood-start.webp"><img src="android/docs/screenshots/dino-redwood-start.webp" width="190" alt="Dino for Android showing the Redwood Mist wallpaper, clock, shortcuts, and glass dock"></a></td>
-    </tr>
-    <tr><th colspan="2" align="left">⚙️ Settings</th></tr>
-    <tr>
-      <td align="center" valign="top"><a href="docs/screenshots/windows-settings.png"><img src="docs/screenshots/windows-settings.png" width="660" alt="Windows Settings showing searchable navigation, appearance themes, toolbar density, and accent colors"></a></td>
-      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-settings.png"><img src="android/docs/screenshots/dino-glass-settings.png" width="190" alt="Dino Glass Settings with direct access to Updates, search engine, and start-page customization"></a></td>
-    </tr>
-    <tr><th colspan="2" align="left">🎚️ Equalizer</th></tr>
-    <tr>
-      <td align="center" valign="top"><a href="docs/screenshots/windows-equalizer.png"><img src="docs/screenshots/windows-equalizer.png" width="660" alt="Windows Sound settings showing the ten-band equalizer, Rock preset, and frequency curve"></a></td>
-      <td align="center" valign="top"><a href="android/docs/screenshots/dino-glass-sound.png"><img src="android/docs/screenshots/dino-glass-sound.png" width="190" alt="Dino Glass Sound panel showing the Rock equalizer curve, compare control, and frequency sliders"></a></td>
-    </tr>
-  </tbody>
-</table>
-
-Click a screenshot to view it at full size. [Windows wallpaper credits](assets/wallpapers/CREDITS.md) · [Android wallpaper credits](android/WALLPAPER_CREDITS.md).
-
 ## Install
 
-| Edition | Current download | Setup |
-| --- | --- | --- |
-| **Windows** · Electron and Chromium | [2.0.5 release](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.5) | Run the `.exe` installer. In-app updates install when you restart or close Dino. |
-| **macOS** · Apple Silicon only | [2.0.6 preview DMG](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/Dino-Browser-2.0.6-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/Dino-Browser-2.0.6-macOS-arm64-preview.zip) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/SHA256SUMS) | macOS 13 or later. [Read the signing and installation notes](#macos) before downloading. |
-| **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.14 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256) | Android 8.0 or newer. Preview 0.6.15 is on hold following a Play Protect warning. Keep Play Protect enabled. |
+| Platform | Download | Before you install |
+| :--- | :--- | :--- |
+| 🖥️ **Windows** | [**2.0.5 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.5/Dino-Browser-Setup-2.0.5.exe) | The installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.5) |
+| 🍎 **macOS** | [**2.0.6 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/Dino-Browser-2.0.6-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/Dino-Browser-2.0.6-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/SHA256SUMS) |
+| 📱 **Android** | [**0.6.14 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk) | Android 8.0+. Debug preview. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256) |
 
-**Windows updates.** Dino checks for updates in the background when **Check for updates automatically** is enabled in **Settings → Privacy and security**. You can also check immediately under **Settings → About**. When an update is ready, close Dino or choose **Restart to update**. Dino saves your open tabs and restores them on the first launch after the update.
+> [!IMPORTANT]
+> **Android 0.6.15 is on hold.** Play Protect blocked installation during testing. Keep Play Protect enabled. On macOS, Gatekeeper may block the preview. Keep it enabled too.
 
-<details>
-<summary>Upgrading from Chromium Browser 1.0.1–1.0.5</summary>
+## Screenshots
 
-Run [the Dino Browser 1.0.6 installer](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.6) once to migrate your browser library from the old Chromium Browser profile. Then install the current Windows release.
+**Windows 2.0.2** on the left and **Android preview** on the right. Select an image to see it at full size.
 
-</details>
+<table>
+  <tr><th colspan="2">🌲 Start page</th></tr>
+  <tr>
+    <td width="78%" align="center"><a href="docs/screenshots/windows-start-page.png"><img src="docs/screenshots/windows-start-page.png" width="660" alt="Windows start page with shortcuts above the search bar and privacy activity below"></a></td>
+    <td width="22%" align="center"><a href="android/docs/screenshots/dino-redwood-start.webp"><img src="android/docs/screenshots/dino-redwood-start.webp" width="180" alt="Android Redwood Mist start page with floating dock"></a></td>
+  </tr>
+  <tr><th colspan="2">⚙️ Settings</th></tr>
+  <tr>
+    <td width="78%" align="center"><a href="docs/screenshots/windows-settings.png"><img src="docs/screenshots/windows-settings.png" width="660" alt="Windows appearance settings with theme previews and accent colors"></a></td>
+    <td width="22%" align="center"><a href="android/docs/screenshots/dino-glass-settings.png"><img src="android/docs/screenshots/dino-glass-settings.png" width="180" alt="Android glass settings with quick access to updates and search"></a></td>
+  </tr>
+  <tr><th colspan="2">🎧 Equalizer</th></tr>
+  <tr>
+    <td width="78%" align="center"><a href="docs/screenshots/windows-equalizer.png"><img src="docs/screenshots/windows-equalizer.png" width="660" alt="Windows ten-band equalizer with Rock preset and response curve"></a></td>
+    <td width="22%" align="center"><a href="android/docs/screenshots/dino-glass-sound.png"><img src="android/docs/screenshots/dino-glass-sound.png" width="180" alt="Android Sound controls with comparison button and equalizer sliders"></a></td>
+  </tr>
+</table>
+
+[Windows wallpaper credits](assets/wallpapers/CREDITS.md) · [Android wallpaper credits](android/WALLPAPER_CREDITS.md)
 
 ## Windows
 
-Dino for Windows uses Electron and Chromium. Settings puts search and a section sidebar within reach while you scroll.
+Dino runs on Electron and Chromium. Try **Settings → Gestures → Set up gestures** to calibrate two-finger navigation, then open a favorite song and select **Sound → Use EQ on this site**.
 
-- 🎨 **Start page and appearance.** Choose a gallery wallpaper, gradient, or your own photo from **Wallpapers**. Add shortcuts with the **+** tile, pin useful widgets, and choose themes, accent colors, or adaptive toolbar colors.
-- 🗂️ **Tabs and navigation.** Pin tabs, organize them into collapsible groups, and pick up where you left off. **Settings → Gestures → Set up gestures** calibrates two-finger Back and Forward swipes. Mouse side buttons, optional horizontal-wheel navigation, and keyboard shortcuts use the same history.
-- 🎧 **Sound.** Open **Sound** during playback and choose **Use EQ on this site**. Adjust the ten bands, pick a preset or output profile, and hold to compare with the original signal. The desktop editor also provides volume boost, night mode, headphone crossfeed, and output controls for supported media.
-- 🛡️ **Privacy and permissions.** Use isolated private windows, configurable Shields, site exceptions, and one-time camera and microphone prompts for secure sites. Bookmarks, history, and settings are stored locally using Windows DPAPI encryption.
-- 📚 **Browsing tools.** Manage bookmarks, history, and downloads, find text on a page, zoom, save and print pages, view source, or open developer tools. Experimental extension support accepts local unpacked folders. The packaged app can install published updates on restart or exit.
+| Feature | What you can do |
+| :--- | :--- |
+| 🎨 Appearance | Pick a wallpaper, gradient or photo. Arrange shortcuts and widgets, then let the toolbar match each site’s colors. |
+| 🗂️ Tabs | Pin and group pages, collapse groups and restore your session. Navigate with swipe gestures, mouse side buttons or the keyboard. |
+| 🎚️ Sound | Save a ten-band curve per site. Compare it with the original audio, switch output profiles, or try night mode and headphone crossfeed. |
+| 🛡️ Privacy | Adjust Shields per site, open isolated private windows and grant one-time media permissions on secure sites. Windows DPAPI protects your local library. |
+| 🧰 Tools | Search bookmarks and history, manage downloads, print pages and inspect source. Local unpacked extensions are experimental. |
+
+**Updates** · Check **Settings → About** or let Dino download updates in the background. Choose **Restart to update** or close the browser. Dino restores your session when you reopen it.
 
 <details>
-<summary>Windows keyboard shortcuts</summary>
+<summary><strong>Keyboard shortcuts</strong></summary>
 
 | Action | Shortcut |
 | --- | --- |
@@ -97,7 +77,8 @@ Dino for Windows uses Electron and Chromium. Settings puts search and a section 
 
 </details>
 
-### Windows patch history
+<details>
+<summary><strong>Windows patch history · 1.0.1 to 2.0.5</strong></summary>
 
 | Patch | Highlights |
 | --- | --- |
@@ -110,24 +91,44 @@ Dino for Windows uses Electron and Chromium. Settings puts search and a section 
 | [1.0.9](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.9) | Patches 8–10 combined gesture calibration, per-site Sound controls, and the wallpaper-focused start page with smoother site colors. |
 | 1.0.1–1.0.8 | The desktop browser foundation, Dino rebrand, Windows installer and updater, Shields expansion, and precision touchpad navigation. |
 
+</details>
+
+<details>
+<summary><strong>Migrating from Chromium Browser 1.0.1–1.0.5</strong></summary>
+
+Run [the Dino Browser 1.0.6 installer](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.6) once to migrate your browser library from the old Chromium Browser profile. Then install the current Windows release.
+
+</details>
+
 ## macOS
 
-The [2.0.6 preview](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.6-preview) runs on **Apple Silicon Macs (M1 or newer) with macOS 13 or later**. It includes native window controls, Command shortcuts, Dock reopening and Keychain-backed profile encryption.
+The [Apple Silicon preview](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.6-preview) supports M1 and newer Macs. It uses native window controls, Command shortcuts and Keychain-backed profile encryption. Reopen Dino from the Dock to return to your session.
 
-> [!IMPORTANT]
-> This preview is ad hoc signed. It lacks an Apple Developer ID signature and notarization, so Gatekeeper may block it. Keep macOS security protections enabled.
+**Liquid Glass** · Open **Settings → Appearance** and choose how much of the background shows through the toolbar, start page and Settings.
 
-Open the DMG and drag Dino Browser into Applications, or extract the ZIP and move the app there. Both downloads contain the same app.
+| Clear | Balanced | Solid |
+| :--- | :--- | :--- |
+| More of the background shows through. | The default adds a stronger tint for readability. | Opaque surfaces keep the focus on the controls. |
 
-**Updating from 2.0.5** requires a manual install. Starting with 2.0.6, Dino checks GitHub shortly after launch and hourly, then downloads newer Apple Silicon DMGs and verifies their size and SHA-256. Choose **Settings → About → Open installer**, quit Dino and drag the new app into Applications. You can turn off background checks in **Settings → Privacy and security**. Ad hoc previews require this final installation step.
+High contrast and reduced effects override glass.
 
-**Liquid Glass** brings macOS vibrancy to the toolbar and translucent surfaces to the start page and Settings. Choose **Clear**, **Balanced** or **Solid** in **Settings → Appearance**. High contrast and reduced effects take priority.
+**Installing and updating**
 
-The [Apple Silicon build](https://github.com/shubh26000/dino-browser/actions/runs/50279653103) passed 115 unit tests and packaged checks for navigation, session and bookmark recovery, downloads and private browsing. See the [Mac build guide](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.6-preview/docs/macos/ROADMAP.md) for source builds and remaining hardware checks.
+1. Open the DMG and drag Dino Browser into Applications, or extract the ZIP and move the app there. Both contain the same build. The preview lacks Apple Developer ID signing and notarization.
+2. If you have **2.0.5**, install **2.0.6** manually. Starting with 2.0.6, Dino checks GitHub shortly after launch and hourly, then verifies downloaded DMGs by size and SHA-256.
+3. For future updates, choose **Settings → About → Open installer**, quit Dino and drag the new app into Applications. To disable background checks, go to **Settings → Privacy and security**.
+
+<details>
+<summary><strong>Mac preview history and test results</strong></summary>
+
+- **2.0.6** added Liquid Glass, automatic GitHub downloads and integrity checks. The [Mac build](https://github.com/shubh26000/dino-browser/actions/runs/50279653103) passed 115 unit tests and packaged checks, including rejection of a modified disk image.
+- [**2.0.5**](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.5-preview) introduced the Apple Silicon preview with Dock reopening, private windows and encrypted session recovery.
+
+</details>
 
 ## Android
 
-Dino for Android uses Kotlin, Jetpack Compose, and Android WebView. Classic, Bottom, and Compact layouts float their bottom controls over the page, so opening the menu or collapsing the dock keeps the page at the same size. See the [Android guide](android/README.md#dino-glass-0614-preview) for screenshots and update instructions.
+The floating dock sits over the website, so the page keeps its size when the controls shrink. Choose **Classic**, **Bottom** or **Compact** in Settings.
 
 <table>
   <tr><th>Bookmarks</th><th>Tab grid</th><th>Tab list</th></tr>
@@ -138,16 +139,21 @@ Dino for Android uses Kotlin, Jetpack Compose, and Android WebView. Classic, Bot
   </tr>
 </table>
 
-- 🎨 **Start page and appearance.** Redwood Mist is the default wallpaper on fresh installs and upgrades from the stock Desert Dusk layout. Open **Customize** for the wallpaper gallery, clock, shortcuts, and widgets. Website colors can tint the address bar and dock with a smooth transition.
-- 🔖 **Bookmarks.** Hold the bookmark icon on a website to browse saved pages. Search by title, address, or folder, sort by newest or A–Z, and open a saved site in a new tab from its menu.
-- 🗂️ **Tabs and navigation.** Switch between preview cards and a compact list, search open tabs, and spot the current page by its highlighted border. Pin, group, reorder, and reopen tabs. **Settings → Gestures → Run gesture setup** recommends a swipe distance after three practice swipes.
-- 🎧 **Sound.** Open **Menu → Sound** on a website to enable the per-site ten-band equalizer. Use presets, speaker and headphone profiles, a live output meter, and hold-to-compare. Custom presets support JSON transfer. Supported media can use Android playback controls and fullscreen picture-in-picture.
-- 🛡️ **Privacy and permissions.** Private tabs use isolated WebView profiles on supported devices. Shields supports host lists and tracking-parameter cleanup, and regular secure sites can request camera or microphone access when prompts are enabled. The local browser library uses an Android Keystore-backed key.
-- 📚 **Browsing and data tools.** Manage history, bookmarks, and downloads, find text on a page, switch to the desktop site, and print, share, or archive pages. Settings includes per-site overrides, HTML bookmark transfer, encrypted backups, diagnostics, and same-origin signed-in downloads.
+| Feature | Try it |
+| :--- | :--- |
+| 🌲 Start page | Open **Customize** to change Redwood Mist, the clock, shortcuts and widgets. Hold the search engine icon to switch providers. |
+| 🔖 Bookmarks | Hold the bookmark icon to open saved pages. Search by title, URL or folder, sort alphabetically or by date, and open a result in a new tab. |
+| 🗂️ Tabs | Switch between a preview grid and a compact list. Search, pin, group, reorder or reopen tabs. Calibrate swipes in **Settings → Gestures**. |
+| 🎧 Sound | Open **Menu → Sound** to compare presets, adjust ten bands, watch the output meter and save profiles per site. Export custom presets as JSON. |
+| 🛡️ Privacy | Use Shields lists, remove tracking parameters and control media permissions. Private tabs use isolated WebView profiles on supported devices. Android Keystore protects your library key. |
+| 📚 Data | Transfer bookmarks as HTML, make encrypted backups, manage downloads and archive pages. |
 
-Temporary site storage is the default on both editions. Protected media and streams that WebView cannot capture keep their original playback. [Windows privacy notes](PRIVACY.md) · [Android privacy notes](android/PRIVACY.md).
+**Updates** · Open **Settings → Updates** to check for the latest public preview. Android asks you to confirm installation. See the [Android installation guide](android/README.md#download-the-public-android-preview).
 
-### Android patch history
+Protected media and streams that WebView cannot capture keep their original audio. Supported videos can use picture-in-picture.
+
+<details>
+<summary><strong>Android patch history · 0.2.0 to 0.6.15</strong></summary>
 
 | Build | Highlights |
 | --- | --- |
@@ -167,11 +173,16 @@ Temporary site storage is the default on both editions. Protected media and stre
 | 0.3.0 development build | Bottom Control Panel, searchable Settings and command actions, customizable controls, and site-level Shields. |
 | 0.2.0 development build | Native browser, Android WebView navigation, tab grid, downloads, bookmarks, and an encrypted local library. |
 
+</details>
+
 ## Build and test
 
-### Build for Windows
+[![Windows CI](https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shubh26000/dino-browser/actions/workflows/ci.yml) [![Android CI](https://github.com/shubh26000/dino-browser/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/shubh26000/dino-browser/actions/workflows/android.yml) [![Apple Silicon CI](https://github.com/shubh26000/dino-browser/actions/workflows/macos-preview.yml/badge.svg?branch=feature%2Fmacos-preview)](https://github.com/shubh26000/dino-browser/actions/workflows/macos-preview.yml)
 
-The Windows app lives at the repository root. From PowerShell with Node.js 22 and npm:
+<details>
+<summary><strong>Windows · Electron and Chromium</strong></summary>
+
+The Windows app lives at the repository root. Use PowerShell with Node.js 22 and npm.
 
 ```powershell
 npm ci
@@ -181,7 +192,26 @@ npm start
 
 Run `npm run lint`, `npm test`, and `npm run check:theme-contrast` to check changes. Build a local installer with `npm run build:win -- --publish never`. The installer is written to `dist/`. See the [Windows QA checklist](MANUAL_QA.md).
 
-### Build for Android
+</details>
+
+<details>
+<summary><strong>macOS · Apple Silicon</strong></summary>
+
+Use the [Mac preview source](https://github.com/shubh26000/dino-browser/tree/macos-v2.0.6-preview) with arm64 Node.js 22 and Xcode command line tools. Run these commands from that checkout.
+
+```sh
+npm ci
+node node_modules/electron/install.js
+npm test
+npm run package:mac:preview
+```
+
+The DMG, ZIP and checksums appear in `dist/mac-preview/`. See the [Mac build and hardware testing guide](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.6-preview/docs/macos/ROADMAP.md).
+
+</details>
+
+<details>
+<summary><strong>Android · Kotlin, Jetpack Compose and WebView</strong></summary>
 
 Open [`android/`](android/) in Android Studio. Use JDK 21, Android SDK 37.2, and Build Tools 37.0.0. Select the `githubDebug` variant to run the preview on a device or emulator.
 
@@ -194,7 +224,12 @@ cd android
 
 Run the connected tests with an emulator or Android device attached. The GitHub debug APK is written to `android/app/build/outputs/apk/github/debug/` relative to the repository root. See the [Android build guide](android/README.md#build-and-run) and [emulator QA checklist](android/MANUAL_QA.md).
 
+</details>
+
 ## Releases
+
+<details>
+<summary><strong>Release channels and update delivery</strong></summary>
 
 | Channel | Tag | Notes |
 | --- | --- | --- |
@@ -203,17 +238,18 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Android preview | `android-v0.6.14` | The APK uses the existing debug preview certificate. The checksum and update manifest support in-app upgrades. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
-The Windows 2.0.5 installer is unsigned. See the [Windows release workflow](.github/workflows/release-windows.yml) for publisher verification on signed builds.
+</details>
 
-Browse all published builds in the [release archive](https://github.com/shubh26000/dino-browser/releases).
+[All releases](https://github.com/shubh26000/dino-browser/releases) · [Windows release workflow](.github/workflows/release-windows.yml) · [Android release guide](android/README.md#releases)
 
 ## Documentation
 
-| Topic | Windows | Android |
-| --- | --- | --- |
-| Features and limitations | [Windows QA and compatibility](MANUAL_QA.md#current-electron-gaps) | [Android guide and known gaps](android/README.md#known-gaps) |
-| Privacy | [Windows privacy notes](PRIVACY.md) | [Android privacy notes](android/PRIVACY.md) |
-| Settings and controls | [Touchpad guide](docs/gestures/MANUAL_QA.md) · [Sound architecture](docs/audio/ARCHITECTURE.md) | [Settings reference](android/SETTINGS.md) |
-| Wallpaper credits | [Windows wallpapers](assets/wallpapers/CREDITS.md) | [Android wallpapers](android/WALLPAPER_CREDITS.md) |
+| Platform | Guides | Privacy |
+| :--- | :--- | :--- |
+| Windows | [Compatibility](MANUAL_QA.md) · [Gestures](docs/gestures/MANUAL_QA.md) · [Sound](docs/audio/ARCHITECTURE.md) | [Windows privacy](PRIVACY.md) |
+| macOS | [Build and testing](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.6-preview/docs/macos/ROADMAP.md) · [Source](https://github.com/shubh26000/dino-browser/tree/feature/macos-preview) | [Mac privacy](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.6-preview/PRIVACY.md) |
+| Android | [Settings](android/SETTINGS.md) · [Known limitations](android/README.md#known-gaps) · [Testing](android/MANUAL_QA.md) | [Android privacy](android/PRIVACY.md) |
 
-To report a bug, include the platform, Dino version, and steps to reproduce it in [GitHub Issues](https://github.com/shubh26000/dino-browser/issues).
+[Report a bug](https://github.com/shubh26000/dino-browser/issues) with your platform, Dino version and steps to reproduce it.
+
+<div align="center"><a href="#install">↑ Back to downloads</a></div>
