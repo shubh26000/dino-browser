@@ -8,6 +8,7 @@ const { launchBrowser } = require('./harness');
 const { startFixtureServers } = require('./fixture-server');
 
 async function waitForPage(browser, ui, address, step) {
+  console.log('Checking', step);
   try {
     await ui.waitForFunction((url) => document.querySelector('#address').value === url
       && document.querySelector('#reload').getAttribute('aria-label') === 'Reload page',
@@ -89,6 +90,7 @@ async function run() {
     assert.equal(await electronApp.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows().filter(win => win.webContents.getURL().endsWith('/index.html')).length), 1);
     assert.deepEqual(browser.logs.rendererErrors, []);
+    console.log('Quitting for profile restore');
     await browser.close();
 
     // A new process should recover the real profile through the platform key provider.
@@ -97,12 +99,17 @@ async function run() {
     const library = await browser.uiPage.evaluate(() => window.browser.getLibrary());
     assert.equal(library.bookmarks.some((bookmark) => bookmark.url === homeUrl), true);
     const ui = browser.uiPage;
+    console.log('Checking download');
     await ui.evaluate(downloadPath => window.browser.updateSettings({ downloadPath, askDownloadLocation: false }), userDataDir);
     await browser.evalInWebView(homeUrl, 'document.location.href = "/download/attachment"');
     await ui.waitForFunction(async () => (await window.browser.getLibrary()).downloads.some(
       item => item.filename === 'fixture-sample.txt' && item.state === 'completed'), null, { timeout: 10000 });
     assert.equal(await fs.readFile(path.join(userDataDir, 'fixture-sample.txt'), 'utf8'), 'Dino Fixture Attachment\n');
-    const privateReady = browser.electronApp.waitForEvent('window', { timeout: 10000 });
+    console.log('Opening private window');
+    const privateReady = browser.electronApp.waitForEvent('window', {
+      predicate: page => page.waitForURL('**/index.html', { timeout: 3500 }).then(() => true, () => false),
+      timeout: 10000,
+    });
     await ui.evaluate(() => window.browser.newPrivateWindow());
     const privatePage = await privateReady;
     await privatePage.locator('.tab').waitFor();
@@ -112,14 +119,27 @@ async function run() {
     await waitForPage(browser, privatePage, secret, 'private navigation');
     assert.equal(await ui.evaluate(async url => (await window.browser.getLibrary()).history.some(
       entry => entry.url === url), secret), false);
-    await privatePage.close();
+    console.log('Closing private window');
+    const privateWindow = await browser.electronApp.browserWindow(privatePage);
+    await Promise.all([
+      privatePage.waitForEvent('close', { timeout: 8000 }),
+      privateWindow.evaluate(win => win.close()),
+    ]);
     assert.deepEqual(browser.logs.rendererErrors, []);
     console.log('PASS Mac packaged navigation, Command shortcut, Dock activation, and encrypted profile restore');
+  } catch (error) {
+    console.error('Packaged smoke test failed', error);
+    throw error;
   } finally {
+    console.log('Closing browser and fixtures');
     await browser?.close();
     await fixture.close();
     await fs.rm(userDataDir, { recursive: true, force: true });
   }
 }
 
+setTimeout(() => {
+  console.error('Mac smoke test stalled');
+  process.exit(1);
+}, 60000).unref();
 run().catch((error) => { console.error(error); process.exitCode = 1; });
