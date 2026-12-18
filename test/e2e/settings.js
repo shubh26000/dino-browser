@@ -3,6 +3,19 @@
 const assert = require('node:assert/strict');
 const { launchBrowser } = require('./harness');
 
+async function verifyAboutNavigation(uiPage, nav) {
+  const about = nav.getByRole('button', { name: 'About', exact: true });
+  await about.click();
+  await uiPage.waitForFunction(() => {
+    const page = document.getElementById('internal-page');
+    const heading = document.querySelector('#settings-section-about-title').getBoundingClientRect();
+    const destination = page.getBoundingClientRect().top + parseFloat(window.getComputedStyle(page).scrollPaddingTop);
+    return Math.abs(heading.top - destination) < 8;
+  }, null, { timeout: 4000 });
+  assert.equal(await about.getAttribute('aria-current'), 'true');
+  assert.equal(await uiPage.getByRole('button', { name: 'Check for updates' }).isVisible(), true);
+}
+
 async function run() {
   const browser = await launchBrowser({ packaged: process.argv.includes('--packaged'), logName: 'settings' });
   const { electronApp, uiPage } = browser;
@@ -46,6 +59,10 @@ async function run() {
     await uiPage.locator('dialog.gesture-test-dialog').getByRole('button', { name: 'Close', exact: true }).click();
     await uiPage.locator('dialog.gesture-test-dialog').waitFor({ state: 'detached' });
 
+    await uiPage.evaluate(() => window.browser.updateSettings({ reduceMotion: false }));
+    await verifyAboutNavigation(uiPage, nav);
+    await nav.getByRole('button', { name: 'Get started', exact: true }).click();
+
     await electronApp.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find((candidate) => candidate.webContents.getURL().endsWith('/index.html'));
       if (win.isMaximized()) win.unmaximize();
@@ -53,10 +70,7 @@ async function run() {
     });
     await uiPage.waitForFunction(() => window.innerWidth <= 760);
     await uiPage.evaluate(() => window.browser.updateSettings({ theme: 'daylight', reduceMotion: true }));
-    const about = nav.getByRole('button', { name: 'About', exact: true });
-    await about.click();
-    assert.equal(await about.getAttribute('aria-current'), 'true');
-    assert.equal(await uiPage.getByRole('button', { name: 'Check for updates' }).isVisible(), true);
+    await verifyAboutNavigation(uiPage, nav);
     const layout = await uiPage.evaluate(() => {
       const page = document.getElementById('internal-page');
       const header = document.querySelector('.settings-header').getBoundingClientRect();

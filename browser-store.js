@@ -445,18 +445,14 @@ class BrowserStore {
       history: this.state.history.map((entry) => ({ ...entry })),
       bookmarks: this.state.bookmarks.map((entry) => ({ ...entry })),
       downloads: this.state.downloads.map((entry) => ({ ...entry })),
-      settings: {
-        ...this.state.settings,
-        shieldExceptions: [...this.state.settings.shieldExceptions],
-        customBlockedHosts: [...this.state.settings.customBlockedHosts],
-      },
+      settings: globalThis.structuredClone(this.state.settings),
       extensions: this.state.extensions.map((extension) => ({
         ...extension,
         permissions: [...extension.permissions],
         hostPermissions: [...extension.hostPermissions],
       })),
       lastSession: {
-        tabs: this.state.lastSession.tabs.map((tab) => ({ ...tab })),
+        tabs: globalThis.structuredClone(this.state.lastSession.tabs),
         activeIndex: this.state.lastSession.activeIndex,
         resumeAfterUpdateFrom: this.state.lastSession.resumeAfterUpdateFrom,
       },
@@ -857,9 +853,10 @@ class BrowserStore {
     return this.state.downloads.length !== previousLength;
   }
 
-  clearCompletedDownloads() {
+  clearCompletedDownloads(activeDownloads) {
     const previousLength = this.state.downloads.length;
-    this.state.downloads = this.state.downloads.filter((entry) => entry.state === 'progressing');
+    this.state.downloads = this.state.downloads.filter((entry) =>
+      entry.state === 'progressing' || activeDownloads?.has(entry.id));
     return previousLength - this.state.downloads.length;
   }
 
@@ -943,7 +940,9 @@ class BrowserStore {
       throw new TypeError('Saved session information is invalid.');
     }
     const tabs = [];
-    for (const item of items) {
+    let retainedIndex = activeIndex;
+    for (const [index, item] of items.entries()) {
+      if (index === activeIndex) retainedIndex = tabs.length;
       if (typeof item === 'string') {
         if (isAllowedNavigation(item) && item.length <= 4096) {
           tabs.push({ url: item });
@@ -952,30 +951,37 @@ class BrowserStore {
       }
       if (!isRecord(item)) continue;
       if (Array.isArray(item.entries) && item.entries.length > 0) {
-        const cleanEntries = [];
-        for (const e of item.entries.slice(0, 50)) {
+        const validEntries = [];
+        const originalCursor = Number.isInteger(item.cursor) ? item.cursor : item.entries.length - 1;
+        let retainedCursor = 0;
+        for (const [position, e] of item.entries.entries()) {
           if (!isRecord(e)) continue;
           if (e.kind === 'internal' && e.page === 'home') {
-            cleanEntries.push({
+            validEntries.push({
               kind: 'internal',
               page: 'home',
               url: '',
               title: typeof e.title === 'string' ? e.title.slice(0, 500) : 'New tab',
             });
           } else if (e.kind === 'web' && typeof e.url === 'string' && e.url.length <= 4096 && isAllowedNavigation(e.url)) {
-            cleanEntries.push({
+            validEntries.push({
               kind: 'web',
               url: e.url,
               title: typeof e.title === 'string' ? e.title.slice(0, 500) : e.url,
-              wcIndex: Number.isInteger(e.wcIndex) && e.wcIndex >= 0 ? e.wcIndex : cleanEntries.filter((x) => x.kind === 'web').length,
             });
           }
+          if (position <= originalCursor) retainedCursor = Math.max(0, validEntries.length - 1);
         }
-        if (cleanEntries.length > 0) {
-          const cursor = Number.isInteger(item.cursor)
-            ? Math.max(0, Math.min(cleanEntries.length - 1, item.cursor))
-            : cleanEntries.length - 1;
-          const active = cleanEntries[cursor];
+        if (validEntries.length > 0) {
+          // Keep the current page inside the saved window, including when the user went Back.
+          const start = Math.max(0, Math.min(validEntries.length - 50, retainedCursor - 25));
+          const cleanEntries = validEntries.slice(start, start + 50);
+          const cursor = retainedCursor - start;
+          let webIndex = 0;
+          for (const entry of cleanEntries) {
+            if (entry.kind === 'web') entry.wcIndex = webIndex++;
+          }
+          const active = cleanEntries.at(cursor);
           tabs.push({
             ...readTabOrganization(item),
             url: active.kind === 'web' ? active.url : '',
@@ -992,7 +998,7 @@ class BrowserStore {
     }
     this.state.lastSession = {
       tabs,
-      activeIndex: tabs.length ? Math.min(Math.max(0, activeIndex), tabs.length - 1) : 0,
+      activeIndex: tabs.length ? Math.min(Math.max(0, retainedIndex), tabs.length - 1) : 0,
       resumeAfterUpdateFrom,
     };
   }

@@ -13,6 +13,49 @@ function makeEncryption() {
   };
 }
 
+test('session filtering preserves the active tab, page and WebView history indices', async (context) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-session-'));
+  context.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'browser-data.enc');
+  const store = new BrowserStore(file, makeEncryption());
+  const entries = Array.from({ length: 66 }, (_, index) => ({
+    kind: 'web', url: 'https://example.org/' + index, wcIndex: index,
+  }));
+  entries[41] = { kind: 'internal', page: 'settings' };
+  entries[42] = { kind: 'internal', page: 'home' };
+  store.setLastSession(['', { entries, cursor: 61 }, 'https://other.example/'], 1);
+  await store.save();
+  const { lastSession } = await new BrowserStore(file, makeEncryption()).load();
+  assert.equal(lastSession.activeIndex, 0);
+  const tab = lastSession.tabs[0];
+  assert.equal(tab.entries.length, 50);
+  assert.equal(tab.entries[tab.cursor].url, 'https://example.org/61');
+  assert.equal(tab.url, 'https://example.org/61');
+  assert.equal(tab.entries.at(-1).url, 'https://example.org/65');
+  const pages = tab.entries.filter((entry) => entry.kind === 'web');
+  assert.deepEqual(pages.map((entry) => entry.wcIndex), pages.map((_, index) => index));
+});
+
+test('changing a snapshot does not mutate the stored session or filter settings', () => {
+  const store = new BrowserStore('unused', makeEncryption());
+  store.setLastSession([{ entries: [{ kind: 'web', url: 'https://example.org/' }] }]);
+  const snapshot = store.snapshot();
+  snapshot.lastSession.tabs[0].entries[0].url = 'https://changed.example/';
+  snapshot.settings.customFilterRules.push('example');
+  snapshot.settings.enabledOptionalLists.push('extra');
+  assert.equal(store.snapshot().lastSession.tabs[0].entries[0].url, 'https://example.org/');
+  assert.deepEqual(store.snapshot().settings.customFilterRules, []);
+  assert.deepEqual(store.snapshot().settings.enabledOptionalLists, []);
+});
+
+test('clearing finished downloads leaves live transfers alone during an interruption', () => {
+  const store = new BrowserStore('unused', makeEncryption());
+  store.recordDownload({ id: 'live', filename: 'test.txt', url: 'https://example.org/test.txt', state: 'interrupted' });
+  store.recordDownload({ id: 'done', filename: 'old.txt', url: 'https://example.org/old.txt', state: 'interrupted' });
+  assert.equal(store.clearCompletedDownloads(new Map([['live', {}]])), 1);
+  assert.deepEqual(store.snapshot().downloads.map((entry) => entry.id), ['live']);
+});
+
 test('persists settings, history, and bookmarks across loads', async (context) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chromium-browser-'));
   context.after(() => fs.rm(directory, { recursive: true, force: true }));

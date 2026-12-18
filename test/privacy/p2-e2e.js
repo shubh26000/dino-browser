@@ -60,12 +60,25 @@ async function runP2E2E() {
       </head><body>
         <ytd-ad-slot-renderer id="yt-banner">Buy Ad</ytd-ad-slot-renderer>
         <div class="html5-video-player ad-showing">
-          <video muted="false"></video>
+          <video></video>
           <button type="button" class="ytp-skip-ad-button" onclick="window.__skipClicked = true; document.querySelector('.html5-video-player').classList.remove('ad-showing');">Skip Ad</button>
         </div>
+        <dialog id="playback-message" aria-label="Playback notice">
+          <ytd-enforcement-message-view-model>
+            <button type="button" onclick="this.closest('dialog').close()">Dismiss playback notice</button>
+          </ytd-enforcement-message-view-model>
+        </dialog>
         <script src="https://doubleclick.net:${httpsPort}/ads.js"></script>
         <script src="https://www.youtube.com:${httpsPort}/pagead/adunit.js"></script>
         <script>
+          const video = document.querySelector('video');
+          window.__videoSeeks = [];
+          Object.defineProperties(video, {
+            duration: { get: () => 120 },
+            currentTime: { get: () => 0, set: (time) => window.__videoSeeks.push(time) },
+          });
+          video.playbackRate = 1.25;
+          document.getElementById('playback-message').showModal();
           window.__runPlayerApi = async () => {
             const resp = await fetch('/youtubei/v1/player');
             const json = await resp.json();
@@ -203,13 +216,21 @@ async function runP2E2E() {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('youtube.com') && c.getURL().includes('/watch'));
       return wc.executeJavaScript(`(async () => {
         const api = await window.__runPlayerApi();
+        const video = document.querySelector('video');
+        const dialog = document.getElementById('playback-message');
+        const dismiss = dialog.querySelector('button');
+        const canDismiss = dismiss.checkVisibility();
+        if (canDismiss) dismiss.click();
         return {
           inline: window.__ytInlineCheck,
           api,
           bannerDisplay: getComputedStyle(document.getElementById('yt-banner')).display,
           skipClicked: Boolean(window.__skipClicked),
           adLoaded: Boolean(window.__adSubLoaded),
-          stats: window.__dinoYtShieldsStats,
+          playbackNoticeDismissed: !dialog.open,
+          seeks: window.__videoSeeks,
+          playbackRate: video.playbackRate,
+          muted: video.muted,
         };
       })()`);
     });
@@ -220,6 +241,10 @@ async function runP2E2E() {
     assert.equal(ytResult.api.adSlotsLen, 0, 'SPA fetch JSON adSlots must be pruned');
     assert.equal(ytResult.bannerDisplay, 'none', 'ytd-ad-slot-renderer must be hidden');
     assert.equal(ytResult.skipClicked, true, 'In-player skip button fallback must fire');
+    assert.equal(ytResult.playbackNoticeDismissed, true, 'A playback notice must remain visible and dismissible');
+    assert.deepEqual(ytResult.seeks, [], 'Skipping an ad must leave the video timeline alone');
+    assert.equal(ytResult.playbackRate, 1.25, 'Skipping an ad must preserve the viewer’s playback speed');
+    assert.equal(ytResult.muted, false, 'Skipping an ad must preserve the viewer’s mute preference');
     assert.equal(ytResult.adLoaded, false, 'doubleclick.net & /pagead/ subresources must be blocked');
     assert.equal(hits.some((h) => h.host === 'doubleclick.net' || h.pathname.startsWith('/pagead/')), false);
 

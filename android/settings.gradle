@@ -1,0 +1,21 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'Dino Browser Android'
+include ':app', ':core-glass', ':core-ui', ':data', ':feature-browser'
+if (providers.gradleProperty('includeBenchmarks').isPresent()) {
+    include ':macrobenchmark'
+}

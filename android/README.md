@@ -1,0 +1,154 @@
+# Dino Browser for Android
+
+Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
+
+## Dino Glass 0.6.15 · distribution paused
+
+Google Play Protect blocked the original 0.6.15 build (21) during an emulator upgrade from 0.6.14. The cause is unknown. Build 22 is pending a Play Protect scan and installation test. Keep Play Protect enabled and stay on 0.6.14 if you already have it installed.
+
+- **Tab gestures** let you swipe left or right to close a card. Short drags spring back. Undo shows the tab title. After closing the last regular tab, tap **+** to open a new page.
+- **Updates** require Android confirmation. If Android reports a blocked installation or verification failure, Dino discards the staged file and waits for a newer build.
+
+- **Bookmarks** opens and filters without forcing a second layout while the list is being drawn. Removing a bookmark from the toolbar also removes its old recovery copy.
+- **Tab cleanup** skips empty Home tabs in the reopen list. Undo stays tied to the page you closed. Closing a group or forgetting a site avoids loading suspended pages just to close them.
+- **Library recovery** keeps a readable copy if a save fails after restoring from backup.
+
+### Highlights from 0.6.14
+
+- **Bookmarks** shows the site name and address together. Search by title, address, or folder. Tap **Newest** to sort A–Z, or use a bookmark’s menu to open it in a new tab.
+- **Tabs** highlights the current page. Use the layout button beside the tab count to switch between preview cards and a compact list.
+- Closing several tabs now leaves one timed **Undo** prompt for the last page. The equalizer releases detached players and closes its audio context when switched off or when you leave the page.
+
+### Previous preview changes
+
+- Shields filters YouTube player ad data and sponsored placements and skips ads when YouTube provides a working Skip button. Some ads may still appear.
+- Settings glass panels no longer show rectangular shadows or hard edges behind the rows. Glass intensity and reduced-glass settings still apply.
+
+- The upgrade restores old saved zoom values to 100% and keeps zoom choices you make after the upgrade.
+- **Settings** puts Updates, search engine, and start-page customization at the top. Hold the search engine icon in the address bar to change engines there.
+- Browser panels request high refresh rates on supported displays. Tab preview capture waits for the page to settle, and Settings scrolling has a frame-timing benchmark.
+
+- Page zoom scales the whole website so larger text stays aligned with buttons and fields. When a page is zoomed, Dino Menu offers **Reset page zoom to 100%**.
+- Start-page and browser dialogs configure their windows on Android’s UI thread to avoid a crash when opening them.
+
+- Redwood Mist is the default wallpaper on fresh installs and upgrades from the stock Desert Dusk layout. The start page puts the clock and shortcuts above the wallpaper. Open **Customize** to pick another image or adjust the start-page controls.
+- The bottom controls float above websites in Classic, Bottom, and Compact layouts. The page stays the same size while the dock expands, collapses, or opens the menu.
+- The glass toolbar and dock ease into site colors as pages appear. The loading line fits inside the toolbar, and the current tab can carry its site color into the tab tray.
+- **Settings → Appearance → Animations** offers System, Reduced, and Off. **Glass intensity** previews changes, and **Reduce glass** switches to solid surfaces.
+
+## Browser controls and features
+
+- **Browser controls.** Classic uses a slim bottom dock with Home, Bookmarks, Search, Tabs, and Menu. Tap Bookmarks on a website to save it, or long-press to open the library. Choose Classic, Bottom, or Compact under **Settings → Appearance**.
+- **Dino Menu.** The floating glass panel groups common actions and keeps Back, Forward, Share, and Reload in its footer. The search button, **Quick controls**, and **More actions** open the rest.
+- **Tabs and start page.** Pages animate to and from their tab cards. Each card has a menu for pinning, grouping, and selecting. **Customize** also controls the clock, shortcuts, and privacy activity.
+- **Shields.** Choose Standard, Aggressive, or Off, block scripts on a specific site, or use **Forget this site** on supported WebView versions to clear site storage, cache, cookies and history.
+- **Settings.** Browse four clusters, use the search field, or customize the quick settings. Set **Glass intensity** or **Reduce glass** in Appearance or Dino Menu.
+
+The collapsed dock samples the page after scrolling settles. The expanded dock follows the site tint. Dino Menu, Shields, and Sound use a single frozen, low-resolution backdrop while open. The start page uses glass over Compose content. Rendering quality steps down with sustained jank, Battery Saver, thermal pressure, or **Reduce glass**. See the [feasibility decision](docs/GLASS_DECISION.md) and [performance notes](docs/PERF.md).
+
+<table>
+  <tr>
+    <th>Start page</th>
+    <th>Dino Menu</th>
+    <th>Settings</th>
+    <th>Tab tray</th>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshots/dino-redwood-start.webp"><img src="docs/screenshots/dino-redwood-start.webp" width="185" alt="Dino start page with Redwood Mist, a large clock, shortcuts, and the glass dock"></a></td>
+    <td><a href="docs/screenshots/dino-glass-menu.png"><img src="docs/screenshots/dino-glass-menu.png" width="185" alt="Dino Menu showing the action list and fixed page controls"></a></td>
+    <td><a href="docs/screenshots/dino-glass-settings.png"><img src="docs/screenshots/dino-glass-settings.png" width="185" alt="Dino Settings with Updates, search engine, and start-page shortcuts above the category cards"></a></td>
+    <td><a href="docs/screenshots/dino-glass-tabs.png"><img src="docs/screenshots/dino-glass-tabs.png" width="185" alt="Dino tab tray showing Regular and Private, tab search and tab actions"></a></td>
+  </tr>
+</table>
+
+[Bookmarks](docs/screenshots/dino-glass-bookmarks.png) · [Compact tab list](docs/screenshots/dino-glass-tab-list.png) · [Wallpaper gallery screenshot](docs/screenshots/dino-wallpaper-gallery.webp) · [Sound panel screenshot](docs/screenshots/dino-glass-sound.png) · [Phase-by-phase status and open checks](docs/DINO_GLASS.md) · [Material Symbols Rounded license](core-ui/src/main/assets/licenses/material-symbols.txt)
+
+## Download the public Android preview
+
+[**Download Dino for Android 0.6.14**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256)
+
+In 0.6.13, open **Settings → Updates**, tap **Check for updates** if needed, then **Download update** and **Restart to update**. Confirm the update in Android. If you land on the home screen, reopen Dino Preview and check **Settings → Updates**.
+
+This preview is a debug APK for Android 8.0 and newer. It uses the same package and certificate as the previous public previews, so it updates in place.
+
+Android may request permission to install updates from Dino or show a Play Protect scan. Follow the system prompts. See [manual QA](MANUAL_QA.md) for physical-device checks.
+
+## Build and run
+
+1. Open the `android/` folder in Android Studio.
+2. Use JDK 21 and install Android SDK 37.2 and Build Tools 37.0.0 in SDK Manager.
+3. Select the `githubDebug` or `playDebug` build variant in the **Build Variants** panel.
+4. Run `app` on an Android 8.0 or newer device with WebView 110 or newer. The debug package ends in `.debug`.
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleGithubDebug :app:assemblePlayDebug
+.\gradlew.bat ktlintCheck testDebugUnitTest :app:lintGithubDebug :app:lintPlayDebug
+.\gradlew.bat :data:connectedDebugAndroidTest :core-glass:connectedDebugAndroidTest :app:connectedGithubDebugAndroidTest
+```
+
+Debug APKs are under `app/build/outputs/apk/github/debug/` and `app/build/outputs/apk/play/debug/`. The connected tests require a running emulator or USB device with a supported WebView. They use loopback fixtures enabled only in debug builds.
+
+The local build passed Kotlin style checks, Android lint for both flavors, unit tests, and the browser and Keystore device tests on the Android 16.1 emulator with WebView 158.
+
+## Windows-to-Android map
+
+| Windows source | Android implementation |
+| --- | --- |
+| `tokens.css`, theme contrast checker | `core-ui` palettes, spacing, shape, icon, and contrast tests |
+| `browser-store.js` | `data` browser library, validators, migration, and Android Keystore encryption |
+| `navigation.js`, `navigation.test.js` | `feature-browser` address parser and ported navigation vectors |
+| `main.js`, renderer UI and site views | `app` entry point and `feature-browser` Compose screens and WebView controller |
+| `tab-organization.js`, start page, and settings | `feature-browser` includes tab groups and reordering, wallpaper and shortcut customization, and a searchable Settings registry. |
+| `privacy/`, `audio/`, desktop updater | Isolated WebView profiles, the native Sound panel with a Web Audio graph, and a GitHub APK updater powered by Android Package Installer. |
+
+## Phase status
+
+| Phase | Files and behavior | Acceptance checks |
+| --- | --- | --- |
+| 1. Foundation | `app/build.gradle`, `DinoApplication.kt`, `core-ui/DinoTheme.kt`, and `data`. Android distribution flavors, Hilt bindings, ten theme choices, and a versioned AES-256-GCM library with atomic writes and backup recovery. | Palette contrast, existing-schema migration, authenticated ciphertext, backup recovery, and Android Keystore reopening. |
+| 2. Browser essentials | `Navigation.kt`, `WebTabs.kt`, `BrowserScreen.kt`, `LibraryScreens.kt`, and `PageActions.kt`. Address editing, navigation, history, folder bookmarks, download list, page find, PDF print, archive export, source, sharing, and desktop user agent. | Windows URL vectors and a local Compose/WebView navigation test. Remaining Phase 2 scope is below. |
+| 3–4. Tabs, start page, and settings | The browser already includes a responsive tab grid, pinning, Undo, opt-in URL session restoration, a clock and shortcuts, search engine choices, themes, and address bar placement. | Wider layouts, full tab organization, and advanced settings have additional acceptance criteria. |
+| 0.4.0 Android revision | Private windows, ten-band per-site Sound, GitHub APK updates, site overrides, and portable encrypted backups. | Connected WebView tests cover private isolation and measured audio, with unit tests for portable backups and the library codec. |
+
+## New in 0.4.0
+
+- Open **New private tab** from Menu. Private windows use isolated WebView profiles, avoid adding pages to Dino history, and block screenshots by default. Private mode requires WebView support for both isolated profiles and browsing-data deletion.
+- Open **Sound** on a page that is playing media. Enable EQ for that site, select a preset or adjust ten bands, and use Compare to hear the original balance. The signal meter follows the processed audio. Media that WebView cannot capture, including protected streams, keeps its original playback.
+- Open **Settings → Data and storage** to clear selected categories, transfer HTML bookmarks, or create and restore an offline passphrase-encrypted backup. Reopen Dino after restoring a backup. **Site settings → All sites** shows stored overrides and lets you edit or reset them.
+- In the GitHub flavor, use **Settings → Updates** to check for a release or choose a local APK. Dino verifies the version, package, installed signer and Android compatibility. Release downloads also have a SHA-256 and size check. Android can request installation permission or confirmation. Dino restores regular tabs once on the first launch after the update.
+
+## New in 0.5.0
+
+- Use **Customize** on the start page to pick a wallpaper, add or edit shortcuts, and toggle the Shields and recent-page widgets. The wallpaper photos are reused from Dino’s desktop gallery. See [wallpaper credits](WALLPAPER_CREDITS.md).
+- Use **Group** on a tab card to create a group or move the tab into an existing one. Long-press and drag to reorder tabs within a group. Wide layouts show a tab strip, and regular tab cards show previews after switching away.
+- **Settings → Gestures** adds a practice area that recommends a swipe distance, plus page history gestures, mouse navigation and optional pull to refresh.
+- **Settings → Sound** adds speaker and headphone curves, custom preset JSON transfer, Android media controls, a background playback switch and fullscreen picture-in-picture.
+- **Settings → Site settings** opens Android permissions and can enable one-time camera and microphone prompts for the active HTTPS site. **Shields** can import a hosts file, fetch a custom list by HTTPS, hide known ad containers, and opt into WebView Safe Browsing.
+- **Settings → About → Diagnostics** shows runtime information and can save a local report. The optional live console stays in memory. **Data and storage** shows estimates for the encrypted library and its records.
+- Same-origin signed-in GET downloads use the Android document picker. Dino sends cookies only to the same origin, including on redirects.
+
+## Known gaps
+
+- Downloads use Android Download Manager for ordinary web URLs and the document picker for same-origin signed-in GET requests. Blob, data, POST-backed downloads, explicit pause or resume and full MediaStore integration remain open.
+- Omnibox suggestions use local tabs, history, and bookmarks. Remote suggestions, one-time popup exceptions and extension support remain open.
+- Custom Shields lists accept hostnames and hosts-file lines. Broad EasyList rule syntax, per-cookie request counts and HTTP fallback remain open. Release builds require HTTPS.
+- Device-specific calibration, the physical-device matrix, TalkBack, output switching on real Bluetooth devices, wide-layout screenshot coverage, and long-session tests remain open.
+
+## Releases
+
+Public Android previews starting with 0.6.3 use the installed updater’s Android tag format. Each release includes an APK, its checksum and `latest.json`. The 0.6.3 release on the original Android-only repository brings older installs onto the unified GitHub feed.
+
+For 0.6.15 build 22, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
+
+The [Android release workflow](../.github/workflows/android-release.yml) uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The Android updater reads public Android release tags from the shared repository and checks the APK against the app’s installed signing certificate. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
+
+Before the first production APK, use Android Studio’s **Build > Generate Signed Bundle / APK** and **Create new** to generate a release keystore outside this repository. Choose a validity of at least 25 years, keep an encrypted backup offline, and store the passwords separately in a password manager. Record the signing certificate fingerprint and verify the public APK with `apksigner verify --print-certs`. Updates to an existing GitHub installation need its signing identity. For the Play flavor, use Play App Signing and protect the upload key. [Android signing guide](https://developer.android.com/studio/publish/app-signing)
+
+Source code is MIT licensed. See [LICENSE](LICENSE), [PRIVACY.md](PRIVACY.md), and [MANUAL_QA.md](MANUAL_QA.md).
+
+## Dino Menu and Settings
+
+Open the browser Menu for site controls, quick tiles, and searchable actions. Long-press Menu to open Settings directly. The toolbar and quick tiles can be edited under **Appearance**. Settings and command search use the same registry and accept links such as `dino://settings/shields/https-first`.
+
+See [SETTINGS.md](SETTINGS.md) for each setting, its default, and where it takes effect.

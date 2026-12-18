@@ -40,7 +40,7 @@ Registered on active browser sessions via `session.registerPreloadScript({ id: '
 - Uses `contextBridge.executeInMainWorld({ func, args })` for:
   - `Navigator.prototype.languages`, `globalPrivacyControl`, and `doNotTrack`
   - **Partial JS Farbling** (`installFarblingInPage`): deterministic per-`(siteKey, SESSION_FARBLE_SECRET)` HMAC seed (Private Windows generate an isolated per-window `farbleSecret`) covering Canvas (`getImageData`, `toDataURL`, `toBlob`), WebGL (`readPixels`, `getParameter` in Strict), Audio (`getChannelData`, `AnalyserNode`), `Navigator` caps (`hardwareConcurrency`, `deviceMemory`, `plugins`/`mimeTypes` in Strict), and `Screen`/`measureText` in Strict
-  - **Best-Effort YouTube Shields** (`installYouTubeShieldsInPage`): scoped strictly to YouTube hosts when `youtubeAdBlocking` is enabled; prunes `ytInitialPlayerResponse` / `ytInitialData` / `JSON.parse` / `Response.prototype.json` ad payloads and runs an in-player `.ad-showing` skip/mute/accelerate observer
+  - **Best-Effort YouTube Shields** (`installYouTubeShieldsInPage`): scoped to YouTube hosts when `youtubeAdBlocking` is enabled. Prunes ad payloads from `ytInitialPlayerResponse`, `ytInitialData`, `JSON.parse`, and `Response.prototype.json`. The player observer uses YouTube’s visible Skip Ad control and leaves the timeline, playback speed, mute state, and playback dialogs under YouTube’s control.
 - Injects initial cosmetic CSS via `webFrame.insertCSS` and dynamically observes DOM & open `shadowRoot`s (`MutationObserver`).
 
 ## 3. UI Overlays, Storage & Persistence

@@ -2,7 +2,7 @@ import security from 'eslint-plugin-security';
 
 export default [
   {
-    ignores: ['node_modules/**', 'dist/**', 'docs/bugs/**'],
+    ignores: ['node_modules/**', 'dist/**', 'docs/bugs/**', 'android/**'],
   },
   security.configs.recommended,
   {

@@ -226,9 +226,6 @@ function installYouTubeShieldsInPage() {
   const stats = {
     prunedObjects: 0,
     skippedAds: 0,
-    acceleratedAds: 0,
-    hiddenOverlays: 0,
-    lastAdDetectedAt: null,
   };
   window.__dinoYtShieldsStats = stats;
 
@@ -334,71 +331,23 @@ function installYouTubeShieldsInPage() {
     };
   }
 
-  let savedMutedState = null;
-  let handlingAd = false;
   let lastSkipAt = 0;
 
-  function checkAndSkipPlayerAds() {
-    const player = document.querySelector('.html5-video-player');
-    const video = player ? player.querySelector('video') : document.querySelector('video.html5-main-video');
-    const adShowing = Boolean(player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')));
-
-    const skipBtn = adShowing
-      ? document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button')
-      : null;
+  function checkAndSkipPlayerAds(player) {
+    if (!player || (!player.classList.contains('ad-showing') && !player.classList.contains('ad-interrupting'))) return;
+    // Keep YouTube's playback dialogs and media state intact. The video element is reused for content.
+    const skipBtn = player.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button');
     const now = Date.now();
-    if (skipBtn && typeof skipBtn.click === 'function' && (now - lastSkipAt) > 250) {
+    if (skipBtn?.checkVisibility() && !skipBtn.disabled && (now - lastSkipAt) > 250) {
       lastSkipAt = now;
       skipBtn.click();
       notifyStat('skippedAds');
-    }
-
-    const overlays = document.querySelectorAll('ytd-enforcement-message-view-model, .ytp-ad-overlay-container');
-    for (const overlay of overlays) {
-      if (overlay.style.display !== 'none') {
-        overlay.style.setProperty('display', 'none', 'important');
-        notifyStat('hiddenOverlays');
-      }
-    }
-
-    if (adShowing && video) {
-      stats.lastAdDetectedAt = Date.now();
-      if (!handlingAd) {
-        savedMutedState = video.muted;
-        handlingAd = true;
-      }
-      video.muted = true;
-      if (Number.isFinite(video.duration) && video.duration > 0.2 && video.currentTime < video.duration - 0.1) {
-        video.currentTime = Math.max(0, video.duration - 0.05);
-        notifyStat('acceleratedAds');
-      } else if (video.playbackRate < 16) {
-        try {
-          video.playbackRate = 16;
-          notifyStat('acceleratedAds');
-        } catch {
-          // Ignore unsupported playbackRate.
-        }
-      }
-    } else if (handlingAd && video) {
-      handlingAd = false;
-      if (savedMutedState !== null) {
-        video.muted = savedMutedState;
-        savedMutedState = null;
-      }
-      if (video.playbackRate !== 1) {
-        try {
-          video.playbackRate = 1;
-        } catch {
-          // Ignore.
-        }
-      }
     }
   }
 
   function startObserver() {
     const root = document.documentElement || document.body;
     if (!root || typeof MutationObserver !== 'function') return;
-    checkAndSkipPlayerAds();
     let observedPlayer = null;
     let playerObserver = null;
     let rootObserver = null;
@@ -408,8 +357,8 @@ function installYouTubeShieldsInPage() {
       if (player && player !== observedPlayer) {
         observedPlayer = player;
         if (playerObserver) playerObserver.disconnect();
-        checkAndSkipPlayerAds();
-        playerObserver = new MutationObserver(checkAndSkipPlayerAds);
+        checkAndSkipPlayerAds(player);
+        playerObserver = new MutationObserver(() => checkAndSkipPlayerAds(player));
         playerObserver.observe(player, {
           childList: true,
           attributes: true,
@@ -425,16 +374,14 @@ function installYouTubeShieldsInPage() {
     };
 
     if (!attachPlayerObserver()) {
-      rootObserver = new MutationObserver(() => {
-        if (!attachPlayerObserver()) checkAndSkipPlayerAds();
-      });
+      rootObserver = new MutationObserver(attachPlayerObserver);
       rootObserver.observe(root, { childList: true, subtree: true });
     }
     window.addEventListener('yt-navigate-finish', () => {
       if (window.ytInitialPlayerResponse && pruneObject(window.ytInitialPlayerResponse)) notifyStat('prunedObjects');
       if (window.ytInitialData && pruneObject(window.ytInitialData)) notifyStat('prunedObjects');
       attachPlayerObserver();
-      checkAndSkipPlayerAds();
+      checkAndSkipPlayerAds(observedPlayer);
     });
   }
 

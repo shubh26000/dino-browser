@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application' version '9.5.3'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21'
+}
+
+android {
+    namespace = 'com.shubh26000.dinobrowser.glassprobe'
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    defaultConfig {
+        applicationId = 'com.shubh26000.dinobrowser.glassprobe'
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1
+        versionName = '0.1'
+    }
+    buildFeatures { compose = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2026.12.00')
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'io.github.kyant0:backdrop:2.0.2'
+    implementation 'dev.chrisbanes.haze:haze-blur:2.2.0'
+}

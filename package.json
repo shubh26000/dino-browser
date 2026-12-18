@@ -1,6 +1,6 @@
 {
   "name": "dino-browser",
-  "version": "2.0.2",
+  "version": "2.0.5",
   "private": true,
   "description": "A lightweight Windows desktop browser built with Electron and Chromium.",
   "main": "main.js",
@@ -38,6 +38,7 @@
       "toolbar-panel.html",
       "toolbar-panel.js",
       "toolbar-panel.css",
+      "panel-motion.js",
       "gesture-overlay-preload.js",
       "gesture-overlay.html",
       "gesture-overlay.js",

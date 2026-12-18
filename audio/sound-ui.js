@@ -7,6 +7,7 @@
   const capsule = document.querySelector('#sound-capsule');
   const dock = document.querySelector('#sound-dock');
   if (!dsp || !api) return;
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
   const mini = capsule?.querySelector('.sound-mini');
   const bars = mini ? Array.from({ length: 4 }, () => {
     const bar = document.createElement('i');
@@ -16,6 +17,7 @@
   let state;
   let settingsMount;
   let dockEditor;
+  let openingPopover = false;
   let settingsEditor;
   let drawQueued = false;
   let comparing = false;
@@ -467,20 +469,27 @@
         capsule.title = state.title ? `Sound · ${state.title}` : `Sound${shortcutLabel}`;
         bars.forEach((bar, index) => {
           const group = state.spectrum?.slice(index * 6, (index + 1) * 6);
-          bar.style.height = `${3 + (group ? Math.max(...group) : 0) * 0.75}px`;
+          bar.style.setProperty('--sound-level', (3 + (group ? Math.max(...group) * .75 : 0)) / 15);
         });
       }
       if (dock) {
         const appearance = state.appearance || {};
+        const theme = !appearance.theme || ['system', 'high-contrast'].includes(appearance.theme)
+          ? (systemDark.matches ? 'night' : 'daylight') : appearance.theme;
         document.body.className = [
           'sound-popover',
-          `palette-${(!appearance.theme || ['system', 'high-contrast'].includes(appearance.theme)
-            ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'daylight') : appearance.theme)}`,
+          `palette-${theme}`,
+          theme !== 'daylight' && 'theme-dark',
           (appearance.highContrast || appearance.theme === 'high-contrast') && 'high-contrast',
           appearance.reduceMotion && 'reduce-motion',
           appearance.reduceEffects && 'reduce-effects',
         ].filter(Boolean).join(' ');
         setUi(dockEditor);
+        const reduced = appearance.reduceMotion || appearance.reduceEffects;
+        if (openingPopover || reduced) {
+          window.animateDinoPopover(dockEditor.root, reduced);
+          openingPopover = false;
+        }
       }
       if (settingsMount?.isConnected) setUi(settingsEditor);
     });
@@ -499,8 +508,10 @@
   }
   if (dock) {
     dockEditor = buildEditor(dock, false);
+    systemDark.addEventListener('change', repaint);
     api.onSoundShown(() => {
-      dock.querySelector('input,button')?.focus();
+      openingPopover = true;
+      dock.querySelector('input,button')?.focus({ preventScroll: true });
       run(api.soundGet());
     });
     window.addEventListener('keydown', (event) => {
