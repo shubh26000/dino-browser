@@ -31,13 +31,31 @@ function selectUpdate(releases, current, signed = false) {
   return best;
 }
 
-async function latest(current, signed) {
+async function fromReleases(current, signed) {
   const response = await fetch('https://api.github.com/repos/' + repo + '/releases?per_page=100', {
     signal: AbortSignal.timeout(20000), redirect: 'error',
     headers: { 'User-Agent': 'Dino-Mac-Preview', Accept: 'application/vnd.github+json' },
   });
   if (!response.ok) throw new Error('GitHub returned ' + response.status);
   return selectUpdate(await response.json(), current, signed);
+}
+
+async function latest(current, signed) {
+  try {
+    return await fromReleases(current, signed);
+  } catch (error) {
+    if (signed) throw error;
+    const response = await fetch('https://raw.githubusercontent.com/' + repo + '/main/updates/macos-arm64.json',
+      { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    if (!response.ok) throw error;
+    const { version, size, sha256 } = await response.json();
+    if (!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version) || !/^[a-f0-9]{64}$/.test(sha256) ||
+        !Number.isSafeInteger(size) || size <= 0 || size > maxSize) throw new Error('Invalid preview metadata');
+    if (compare(version, current) <= 0) return null;
+    const name = 'Dino-Browser-' + version + '-macOS-arm64-preview.dmg';
+    const url = 'https://github.com/' + repo + '/releases/download/macos-v' + version + '-preview/' + name;
+    return { version, name, url, size, digest: sha256 };
+  }
 }
 
 async function verify(file, update) {

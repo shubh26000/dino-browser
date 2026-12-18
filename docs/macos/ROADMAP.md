@@ -1,6 +1,14 @@
 # Dino Browser for Apple Silicon
 
-This preview supports **arm64 Macs only**. It uses native macOS window controls, Command shortcuts and Keychain-backed profile encryption. The Windows updater stays off in Mac builds. Install new previews manually.
+This preview supports **arm64 Macs only**. It uses native macOS window controls, Command shortcuts and Keychain-backed profile encryption. Choose Clear, Balanced or Solid in Settings → Appearance → Liquid Glass.
+
+## GitHub updates
+
+Install 2.0.6 manually from 2.0.5. Starting with 2.0.6, Dino checks for newer Apple Silicon previews at startup and hourly. Turn off automatic checks in Settings → Privacy and security. Settings → About lets you check manually and open the verified installer. Quit Dino and drag the new app to Applications. Ad hoc builds cannot silently replace themselves.
+
+Release maintainers should tag previews as `macos-vX.Y.Z-preview`, upload the matching DMG, ZIP and SHA256SUMS, then update `updates/macos-arm64.json` on main with the verified DMG version, byte count and SHA-256. Dino uses that fallback when the GitHub Releases API is unavailable.
+
+Only a future Developer ID build should set `dinoSignedMac` in packaged metadata. It requires a signed and notarized ZIP plus a Squirrel.Mac JSON feed named `mac-arm64.json` on each compatible release. Test restart and quit installation with matching identities before shipping that channel.
 
 ## Try a verified build
 
