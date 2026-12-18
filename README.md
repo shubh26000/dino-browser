@@ -1,9 +1,11 @@
 <div align="center">
   <img src="assets/browser-icon.png" width="104" alt="Dino Browser icon">
   <h1>Dino Browser</h1>
-  <p>A browser for Windows and Android with a customizable start page, per-site privacy controls, and a built-in equalizer.</p>
+  <p>A browser for Windows, Android and Apple Silicon Macs with a customizable start page, per-site privacy controls and a built-in equalizer.</p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
+    ·
+    <a href="#macos"><strong>🍎 macOS 2.0.5 preview</strong></a>
     ·
     <a href="https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk"><strong>📱 Download Android 0.6.14 preview</strong></a>
   </p>
@@ -15,6 +17,7 @@
     <a href="#screenshots">📸 Screenshots</a> ·
     <a href="#install">Install</a> ·
     <a href="#windows">🖥️ Windows</a> ·
+    <a href="#macos">🍎 macOS</a> ·
     <a href="#android">📱 Android</a> ·
     <a href="#build-and-test">🛠️ Build and test</a> ·
     <a href="#documentation">Docs</a>
@@ -56,6 +59,7 @@ Click a screenshot to view it at full size. [Windows wallpaper credits](assets/w
 | Edition | Current download | Setup |
 | --- | --- | --- |
 | **Windows** · Electron and Chromium | [2.0.5 release](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.5) | Run the `.exe` installer. In-app updates install when you restart or close Dino. |
+| **macOS** · Apple Silicon only | [2.0.5 preview DMG](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.5-preview/Dino-Browser-2.0.5-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.5-preview/Dino-Browser-2.0.5-macOS-arm64-preview.zip) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.5-preview/SHA256SUMS) | macOS 13 or later. [Read the signing and installation notes](#macos) before downloading. |
 | **Android** · Kotlin, Jetpack Compose, and Android WebView | [0.6.14 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256) | Android 8.0 or newer. Preview 0.6.15 is on hold following a Play Protect warning. Keep Play Protect enabled. |
 
 **Windows updates.** Dino checks for updates in the background when **Check for updates automatically** is enabled in **Settings → Privacy and security**. You can also check immediately under **Settings → About**. When an update is ready, close Dino or choose **Restart to update**. Dino saves your open tabs and restores them on the first launch after the update.
@@ -105,6 +109,17 @@ Dino for Windows uses Electron and Chromium. Settings puts search and a section 
 | [2.0.0](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.0) | Compact shortcut tiles, improved start-page privacy layout, and a redrawn reload button. |
 | [1.0.9](https://github.com/shubh26000/dino-browser/releases/tag/v1.0.9) | Patches 8–10 combined gesture calibration, per-site Sound controls, and the wallpaper-focused start page with smoother site colors. |
 | 1.0.1–1.0.8 | The desktop browser foundation, Dino rebrand, Windows installer and updater, Shields expansion, and precision touchpad navigation. |
+
+## macOS
+
+The [2.0.5 preview](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.5-preview) runs on **Apple Silicon Macs (M1 or newer) with macOS 13 or later**. It includes native window controls, Command shortcuts, Dock reopening and Keychain-backed profile encryption.
+
+> [!IMPORTANT]
+> This preview is ad hoc signed. It lacks an Apple Developer ID signature and notarization, so Gatekeeper may block it. Keep macOS security protections enabled.
+
+Open the DMG and drag Dino Browser into Applications, or extract the ZIP and move the app there. Both downloads contain the same app. Updates are manual.
+
+The [Apple Silicon build](https://github.com/shubh26000/dino-browser/actions/runs/50277039136) passed 113 unit tests and packaged checks for navigation, session and bookmark recovery, downloads and private browsing. See the [Mac build guide](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.5-preview/docs/macos/ROADMAP.md) for source builds and remaining hardware checks.
 
 ## Android
 
@@ -180,6 +195,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Channel | Tag | Notes |
 | --- | --- | --- |
 | Windows | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
+| macOS preview | `macos-v2.0.5-preview` | Apple Silicon DMG and ZIP with SHA-256 checksums. Install updates manually. |
 | Android preview | `android-v0.6.14` | The APK uses the existing debug preview certificate. The checksum and update manifest support in-app upgrades. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
