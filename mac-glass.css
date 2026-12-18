@@ -17,6 +17,8 @@
       background: var(--glass-shine), color-mix(in srgb, var(--chrome-paint) var(--glass-fill), transparent);
       box-shadow: inset 0 -1px #ffffff18;
     }
+    & .browser-chrome :is(.toolbar, .bookmarks-bar) { background: transparent; }
+    & .tab-strip { background: color-mix(in srgb, var(--chrome-strip-paint) 36%, transparent); }
 
     & .browser-chrome .tab.active,
     & .address-wrap {

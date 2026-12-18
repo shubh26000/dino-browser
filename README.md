@@ -1,8 +1,8 @@
 <div align="center">
   <img src="assets/browser-icon.png" width="104" alt="Dino Browser icon">
   <h1>Dino Browser</h1>
-  <p><a href="docs/macos/ROADMAP.md">macOS preview for Apple Silicon</a> · Ad hoc signed test builds</p>
-  <p>A browser for Windows and Android with a customizable start page, per-site privacy controls, and a built-in equalizer.</p>
+  <p><a href="docs/macos/ROADMAP.md">macOS 2.0.6 preview for Apple Silicon</a> · Liquid Glass and verified GitHub downloads</p>
+  <p>A browser for Windows, macOS and Android with a customizable start page, per-site privacy controls, and a built-in equalizer.</p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>
     ·
@@ -53,6 +53,10 @@
 Click a screenshot to view it at full size. [Windows wallpaper credits](assets/wallpapers/CREDITS.md) · [Android wallpaper credits](android/WALLPAPER_CREDITS.md).
 
 ## Install
+
+**Apple Silicon Macs** · [Download the macOS preview](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.6-preview) for macOS 13 or later. Install 2.0.6 manually. Future previews download automatically by default. Open Settings → About → Open installer to finish an update. These ad hoc builds lack notarization and Gatekeeper may block them. Keep security protections enabled.
+
+Choose Clear, Balanced or Solid in Settings → Appearance → Liquid Glass.
 
 | Edition | Current download | Setup |
 | --- | --- | --- |

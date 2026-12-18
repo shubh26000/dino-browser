@@ -77,11 +77,13 @@ async function run() {
     const balanced = await glass();
     console.log('Glass', balanced, await uiPage.evaluate(() => [...document.styleSheets].map(s => s.href)));
     assert.equal(balanced[1].trim(), '78%');
+    assert.equal(await uiPage.locator('.toolbar').evaluate(el => window.getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
     await uiPage.evaluate(() => window.browser.updateSettings({ macGlass: 'solid' }));
     await uiPage.waitForSelector('body[data-glass="solid"]');
     assert.notEqual((await glass())[0], balanced[0]);
     await uiPage.evaluate(() => window.browser.updateSettings({ macGlass: 'clear' }));
     await uiPage.waitForSelector('body[data-glass="clear"]');
+    assert.equal((await glass())[1].trim(), '60%');
     assert.notEqual((await glass())[0], balanced[0]);
     await media.detach();
 
