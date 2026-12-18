@@ -2,9 +2,10 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. The Android source lives here alongside the [Windows edition](../README.md).
 
-## Dino Glass 0.6.15 · distribution paused
+## Dino Glass 0.6.15 · build 22
 
-Google Play Protect blocked the original 0.6.15 build (21) during an emulator upgrade from 0.6.14. The cause is unknown. Build 22 is pending a Play Protect scan and installation test. Keep Play Protect enabled and stay on 0.6.14 if you already have it installed.
+> [!WARNING]
+> **Android 0.6.15 · Play Protect review pending.** Play Protect blocked build 21 during an upgrade test. The public download is **build 22**. We have verified its signature and checksum, but installation from 0.6.14 remains unconfirmed. Keep Play Protect enabled. If Android warns you or blocks installation, stop and stay on your current version.
 
 - **Tab gestures** let you swipe left or right to close a card. Short drags spring back. Undo shows the tab title. After closing the last regular tab, tap **+** to open a new page.
 - **Updates** require Android confirmation. If Android reports a blocked installation or verification failure, Dino discards the staged file and waits for a newer build.
@@ -65,13 +66,11 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 
 ## Download the public Android preview
 
-[**Download Dino for Android 0.6.14**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256)
+[**Download 0.6.15 · build 22**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-build22-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.15) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-build22-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14)
 
-In 0.6.13, open **Settings → Updates**, tap **Check for updates** if needed, then **Download update** and **Restart to update**. Confirm the update in Android. If you land on the home screen, reopen Dino Preview and check **Settings → Updates**.
+On 0.6.14, open **Settings → Updates → Check for updates**. Build 22 uses the same package and preview certificate as 0.6.14 with debugging disabled. Android 8.0 or newer is required.
 
-This preview is a debug APK for Android 8.0 and newer. It uses the same package and certificate as the previous public previews, so it updates in place.
-
-Android may request permission to install updates from Dino or show a Play Protect scan. Follow the system prompts. See [manual QA](MANUAL_QA.md) for physical-device checks.
+Android may ask for confirmation or a Play Protect scan. If you see a warning or block, stop. Keep Play Protect enabled. See [manual QA](MANUAL_QA.md) for physical-device checks.
 
 ## Build and run
 

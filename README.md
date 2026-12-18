@@ -18,14 +18,34 @@
 | :--- | :--- | :--- |
 | 🖥️ **Windows** | [**2.0.5 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.5/Dino-Browser-Setup-2.0.5.exe) | The installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.5) |
 | 🍎 **macOS** | [**2.0.6 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/Dino-Browser-2.0.6-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/Dino-Browser-2.0.6-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/SHA256SUMS) |
-| 📱 **Android** | [**0.6.14 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk) | Android 8.0+. Debug preview. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.14/Dino-Browser-Android-0.6.14-preview.apk.sha256) |
+| 📱 **Android** | [**0.6.15 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-build22-preview.apk) | Android 8.0+. [Build 22 · Play Protect review pending](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.15) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-build22-preview.apk.sha256) |
 
-> [!IMPORTANT]
-> **Android 0.6.15 is on hold.** Play Protect blocked installation during testing. Keep Play Protect enabled. On macOS, Gatekeeper may block the preview. Keep it enabled too.
+> [!WARNING]
+> **Android 0.6.15 · Play Protect review pending.** Play Protect blocked build 21 during an upgrade test. The public download is **build 22**. We have verified its signature and checksum, but installation from 0.6.14 remains unconfirmed. Keep Play Protect enabled. If Android warns you or blocks installation, stop and stay on your current version.
+>
+> **macOS** · Gatekeeper may block this ad hoc preview. Keep Gatekeeper enabled.
 
 ## Screenshots
 
-**Windows 2.0.2** on the left and **Android preview** on the right. Select an image to see it at full size.
+[macOS](#macos-liquid-glass) · [Windows and Android](#windows-and-android) · Select any screenshot to open it at full size.
+
+### macOS Liquid Glass
+
+[Captured on Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/50346925147) with **Dino 2.0.6**, the **Dino Night** theme and **Clear** glass. The Alpine Lake wallpaper shows through the search bar and privacy panel.
+
+<table>
+  <tr><th colspan="2">🏔️ Start page · Alpine Lake</th></tr>
+  <tr><td colspan="2"><a href="docs/screenshots/macos-start-page.png"><img src="docs/screenshots/macos-start-page.png" width="100%" alt="Dino on macOS with translucent search and privacy controls over Alpine Lake"></a></td></tr>
+  <tr><th width="50%">⚙️ Appearance · Clear glass</th><th width="50%">🎧 Equalizer · Rock preset</th></tr>
+  <tr>
+    <td><a href="docs/screenshots/macos-settings.png"><img src="docs/screenshots/macos-settings.png" width="100%" alt="Mac Appearance settings with Dino Night selected and Liquid Glass set to Clear"></a></td>
+    <td><a href="docs/screenshots/macos-equalizer.png"><img src="docs/screenshots/macos-equalizer.png" width="100%" alt="Mac Sound settings with the Rock response curve, ten frequency sliders and comparison controls"></a></td>
+  </tr>
+</table>
+
+### Windows and Android
+
+**Windows 2.0.2** on the left and **Android preview** on the right.
 
 <table>
   <tr><th colspan="2">🌲 Start page</th></tr>
@@ -45,7 +65,7 @@
   </tr>
 </table>
 
-[Windows wallpaper credits](assets/wallpapers/CREDITS.md) · [Android wallpaper credits](android/WALLPAPER_CREDITS.md)
+[Desktop wallpaper credits](assets/wallpapers/CREDITS.md) · [Android wallpaper credits](android/WALLPAPER_CREDITS.md)
 
 ## Windows
 
@@ -157,7 +177,7 @@ Protected media and streams that WebView cannot capture keep their original audi
 
 | Build | Highlights |
 | --- | --- |
-| 0.6.15 · on hold | Google Play Protect blocked installation during the in-app upgrade test. The release is paused while we investigate. Keep Play Protect enabled. |
+| [0.6.15 · build 22](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.15) | Swipe to close tabs, named Undo, bookmark search fixes and safer library recovery. Play Protect review pending. |
 | [0.6.14 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.14) | Search and sort bookmarks, open saved sites in new tabs, and switch between tab previews and a compact list. Fixes queued Undo prompts and equalizer cleanup. |
 | [0.6.13 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.13) | Shields filters YouTube player ad data and sponsored placements. Settings keeps its rounded glass panels while removing rectangular rendering artifacts. |
 | [0.6.12 preview](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.12) | Restores normal website zoom on upgrade, brings common Settings actions forward, adds a long-press search engine picker, and smooths browser panels and tab transitions. |
@@ -235,7 +255,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | --- | --- | --- |
 | Windows | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
 | macOS preview | `macos-v2.0.6-preview` | Apple Silicon DMG and ZIP with SHA-256 checksums. Automatic checks and verified downloads, with manual installation. |
-| Android preview | `android-v0.6.14` | The APK uses the existing debug preview certificate. The checksum and update manifest support in-app upgrades. |
+| Android preview | `android-v0.6.15` | Build 22 disables debugging and keeps the preview signing certificate. The updater verifies the APK before handing it to Android for confirmation. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
 </details>
