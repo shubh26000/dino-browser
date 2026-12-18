@@ -27,21 +27,7 @@
 
 ## Screenshots
 
-[macOS](#macos-liquid-glass) · [Windows and Android](#windows-and-android) · Select any screenshot to open it at full size.
-
-### macOS Liquid Glass
-
-[Captured on Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/50346925147) with **Dino 2.0.6**, the **Dino Night** theme and **Clear** glass. The Alpine Lake wallpaper shows through the search bar and privacy panel.
-
-<table>
-  <tr><th colspan="2">🏔️ Start page · Alpine Lake</th></tr>
-  <tr><td colspan="2"><a href="docs/screenshots/macos-start-page.png"><img src="docs/screenshots/macos-start-page.png" width="100%" alt="Dino on macOS with translucent search and privacy controls over Alpine Lake"></a></td></tr>
-  <tr><th width="50%">⚙️ Appearance · Clear glass</th><th width="50%">🎧 Equalizer · Rock preset</th></tr>
-  <tr>
-    <td><a href="docs/screenshots/macos-settings.png"><img src="docs/screenshots/macos-settings.png" width="100%" alt="Mac Appearance settings with Dino Night selected and Liquid Glass set to Clear"></a></td>
-    <td><a href="docs/screenshots/macos-equalizer.png"><img src="docs/screenshots/macos-equalizer.png" width="100%" alt="Mac Sound settings with the Rock response curve, ten frequency sliders and comparison controls"></a></td>
-  </tr>
-</table>
+[Windows and Android](#windows-and-android) · [macOS](#macos-liquid-glass) · Select any screenshot to open it at full size.
 
 ### Windows and Android
 
@@ -62,6 +48,20 @@
   <tr>
     <td width="78%" align="center"><a href="docs/screenshots/windows-equalizer.png"><img src="docs/screenshots/windows-equalizer.png" width="660" alt="Windows ten-band equalizer with Rock preset and response curve"></a></td>
     <td width="22%" align="center"><a href="android/docs/screenshots/dino-glass-sound.png"><img src="android/docs/screenshots/dino-glass-sound.png" width="180" alt="Android Sound controls with comparison button and equalizer sliders"></a></td>
+  </tr>
+</table>
+
+### macOS Liquid Glass
+
+[Captured on Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/50346925147) with **Dino 2.0.6**, the **Dino Night** theme and **Clear** glass. The Alpine Lake wallpaper shows through the search bar and privacy panel.
+
+<table>
+  <tr><th colspan="2">🏔️ Start page · Alpine Lake</th></tr>
+  <tr><td colspan="2"><a href="docs/screenshots/macos-start-page.png"><img src="docs/screenshots/macos-start-page.png" width="100%" alt="Dino on macOS with translucent search and privacy controls over Alpine Lake"></a></td></tr>
+  <tr><th width="50%">⚙️ Appearance · Clear glass</th><th width="50%">🎧 Equalizer · Rock preset</th></tr>
+  <tr>
+    <td><a href="docs/screenshots/macos-settings.png"><img src="docs/screenshots/macos-settings.png" width="100%" alt="Mac Appearance settings with Dino Night selected and Liquid Glass set to Clear"></a></td>
+    <td><a href="docs/screenshots/macos-equalizer.png"><img src="docs/screenshots/macos-equalizer.png" width="100%" alt="Mac Sound settings with the Rock response curve, ten frequency sliders and comparison controls"></a></td>
   </tr>
 </table>
 
