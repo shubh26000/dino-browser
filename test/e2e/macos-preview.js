@@ -37,7 +37,13 @@ async function quitMac(browser) {
   const proc = appHandle.process();
   if (proc.exitCode !== null || proc.signalCode) return;
   const stopped = new Promise(resolve => proc.once('exit', code => resolve(code)));
-  await appHandle.evaluate(({ app }) => { setImmediate(() => app.quit()); });
+  proc.stderr.on('data', data => console.log('Quit diagnostics', data.toString().slice(0, 350)));
+  await appHandle.evaluate(({ app, BrowserWindow }) => {
+    for (const name of ['before-quit', 'will-quit', 'quit']) {
+      app.on(name, () => console.error(name, BrowserWindow.getAllWindows().map(w => w.id)));
+    }
+    setImmediate(() => app.quit());
+  });
   assert.equal(await stopped, 0, 'Mac application should quit cleanly');
   console.log('Native quit finished');
 }
@@ -137,6 +143,15 @@ async function run() {
       privatePage.waitForEvent('close', { timeout: 8000 }),
       privateWindow.evaluate(win => win.close()),
     ]);
+    await privateWindow.dispose();
+    await waitForPage(browser, ui, homeUrl, 'regular window after private close');
+    assert.equal(await ui.evaluate(() => window.browser.isPrivateWindow()), false);
+    const primaryClosed = ui.waitForEvent('close', { timeout: 8000 });
+    await browser.electronApp.evaluate(({ BrowserWindow }) => {
+      const primary = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('/index.html'));
+      primary.close();
+    });
+    await primaryClosed;
     assert.deepEqual(browser.logs.rendererErrors, []);
     console.log('PASS Mac packaged navigation, Command shortcut, Dock activation, and encrypted profile restore');
   } catch (error) {
