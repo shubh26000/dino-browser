@@ -8,7 +8,11 @@ module.exports = {
   files: build.files,
   directories: { output: 'dist/mac-preview' },
   publish: null,
+  beforePack: ({ arch }) => {
+    if (arch !== require('electron-builder').Arch.arm64) throw new Error('Only Apple Silicon is supported.');
+  },
   mac: {
+    category: 'public.app-category.productivity',
     target: 'dir',
     icon: 'assets/browser-icon.png',
     identity: '-',

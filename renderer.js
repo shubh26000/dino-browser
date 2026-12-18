@@ -2303,7 +2303,7 @@ function renderSettingsPage() {
   themePicker.setAttribute('aria-label', 'Color theme');
   const selectedTheme = library.settings.theme === 'light' ? 'daylight' : library.settings.theme === 'dark' ? 'night' : library.settings.theme;
   const themes = [
-    ['system', 'System', 'Follow Windows appearance'],
+    ['system', 'System', 'Follow system appearance'],
     ['daylight', 'Daylight', 'A clear light palette'],
     ['night', 'Dino Night', 'A calm violet night palette'],
     ['aurora', 'Aurora', 'Teal and indigo'],
@@ -2340,7 +2340,7 @@ function renderSettingsPage() {
     });
     themePicker.append(button);
   }
-  addSetting('Color theme', 'Preview and apply a palette. System follows Windows light or dark mode.', themePicker);
+  addSetting('Color theme', 'Preview and apply a palette. System follows your device’s light or dark mode.', themePicker);
   const density = makeSelect(
     [['comfortable', 'Comfortable'], ['compact', 'Compact']],
     library.settings.density,
@@ -2613,13 +2613,13 @@ function openSiteDataDialog() {
   );
   buttonSetting(
     'Downloads manager',
-    'View active, completed, and interrupted downloads (Ctrl+J).',
+    isMac ? 'View active, completed, and interrupted downloads (⌘J).' : 'View active, completed, and interrupted downloads (Ctrl+J).',
     'Open downloads',
     () => run(window.browser.openInternal('downloads')),
   );
 
   section('accessibility', 'Accessibility', 'Motion and keyboard visibility.');
-  toggleSetting('reduceMotion', 'Reduce motion', library.settings.reduceMotion, 'Reduce browser UI animation. Motion is also reduced when Windows requests it.');
+  toggleSetting('reduceMotion', 'Reduce motion', library.settings.reduceMotion, 'Reduce browser animation. Your system’s reduced motion preference also applies.');
   toggleSetting('highContrast', 'High contrast', library.settings.highContrast, 'Use strong text and control contrast for the browser interface.');
   section('reset', 'Reset settings', 'Restore the original browser preferences.');
   buttonSetting('Restore default settings', 'Reset appearance, search, profile label, and Shields preferences. Bookmarks and start-page data stay.', 'Reset settings', () => {
@@ -3621,12 +3621,12 @@ function renderState(state) {
   const reloadButton = document.querySelector('#reload');
   const canStop = Boolean(activeTab?.isLoading && !activeTab.internalPage);
   setIcon(reloadButton, canStop ? 'stop' : 'reload');
-  reloadButton.title = canStop ? 'Stop loading · Esc' : 'Reload page · F5 or Ctrl+R';
+  reloadButton.title = canStop ? 'Stop loading · Esc' : isMac ? 'Reload page · ⌘R' : 'Reload page · F5 or Ctrl+R';
   reloadButton.setAttribute('aria-label', canStop ? 'Stop loading' : 'Reload page');
   reloadButton.setAttribute('aria-keyshortcuts', canStop ? 'Escape' : 'F5 Control+R');
   bookmarkButton.disabled = !activeTab || Boolean(activeTab.internalPage || activeTab.error);
   setIcon(bookmarkButton, activeTab?.isBookmarked ? 'starFilled' : 'star');
-  bookmarkButton.title = activeTab?.isBookmarked ? 'Remove bookmark · Ctrl+D' : 'Bookmark this page · Ctrl+D';
+  bookmarkButton.title = (activeTab?.isBookmarked ? 'Remove bookmark' : 'Bookmark this page') + (isMac ? ' · ⌘D' : ' · Ctrl+D');
   bookmarkButton.setAttribute('aria-label', activeTab?.isBookmarked ? 'Remove bookmark' : 'Bookmark this page');
   bookmarkButton.setAttribute('aria-pressed', String(Boolean(activeTab?.isBookmarked)));
   bookmarkButton.setAttribute('aria-keyshortcuts', 'Control+D');
@@ -4095,7 +4095,8 @@ function openGestureTestDialog() {
   feedback.setAttribute('role', 'status');
   const help = document.createElement('p');
   help.className = 'modal-description';
-  help.textContent = 'If the pad detects nothing, check your Windows touchpad settings. Mouse Back and Forward buttons and Alt+Left or Alt+Right still work.';
+  help.textContent = isMac ? 'Check Trackpad in System Settings. Use ⌘[ and ⌘] to go back and forward.'
+    : 'If the pad detects nothing, check your Windows touchpad settings. Mouse Back and Forward buttons and Alt+Left or Alt+Right still work.';
   let recommendation = null;
   let accepting = false;
   let closed = false;

@@ -31,6 +31,7 @@ async function waitForPage(browser, ui, address, step) {
 
 async function run() {
   assert.equal(process.platform, 'darwin');
+  assert.equal(process.arch, 'arm64');
   assert.ok(process.argv[2], 'Pass the executable inside the packaged Dino Browser.app.');
   const installedExecutable = path.resolve(process.argv[2]);
   await fs.access(installedExecutable);
@@ -43,6 +44,7 @@ async function run() {
   try {
     browser = await launchBrowser({ installedExecutable, userDataDir, logName: 'macos-preview' });
     const { uiPage, electronApp } = browser;
+    assert.equal(await electronApp.evaluate(() => process.arch), 'arm64');
     assert.equal(await uiPage.evaluate(() => window.browser.platform), 'darwin');
     assert.equal(await uiPage.locator('.window-controls').isVisible(), false);
     assert.equal(await electronApp.evaluate(({ Menu }) => Menu.getApplicationMenu().items.length), 3);
@@ -87,6 +89,23 @@ async function run() {
     await waitForPage(browser, browser.uiPage, homeUrl, 'session restore after quitting');
     const library = await browser.uiPage.evaluate(() => window.browser.getLibrary());
     assert.equal(library.bookmarks.some((bookmark) => bookmark.url === homeUrl), true);
+    const ui = browser.uiPage;
+    await ui.evaluate(downloadPath => window.browser.updateSettings({ downloadPath, askDownloadLocation: false }), userDataDir);
+    await browser.evalInWebView(homeUrl, 'document.location.href = "/download/attachment"');
+    await ui.waitForFunction(async () => (await window.browser.getLibrary()).downloads.some(
+      item => item.filename === 'fixture-sample.txt' && item.state === 'completed'), null, { timeout: 10000 });
+    assert.equal(await fs.readFile(path.join(userDataDir, 'fixture-sample.txt'), 'utf8'), 'Dino Fixture Attachment\n');
+    const privateReady = browser.electronApp.waitForEvent('window', { timeout: 10000 });
+    await ui.evaluate(() => window.browser.newPrivateWindow());
+    const privatePage = await privateReady;
+    await privatePage.locator('.tab').waitFor();
+    assert.equal(await privatePage.evaluate(() => window.browser.isPrivateWindow()), true);
+    const secret = homeUrl + '?private=1';
+    await privatePage.evaluate(url => window.browser.navigate(url), secret);
+    await waitForPage(browser, privatePage, secret, 'private navigation');
+    assert.equal(await ui.evaluate(async url => (await window.browser.getLibrary()).history.some(
+      entry => entry.url === url), secret), false);
+    await privatePage.close();
     assert.deepEqual(browser.logs.rendererErrors, []);
     console.log('PASS Mac packaged navigation, Command shortcut, Dock activation, and encrypted profile restore');
   } finally {

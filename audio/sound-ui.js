@@ -317,9 +317,9 @@
     const crossfeed = check('Headphone crossfeed', (value) => update({ crossfeed: value }));
     const layoutRow = labeled('Output layout', layout);
     const capability = el('p', 'sound-description');
-    output.append(el('p', 'sound-description', 'System spatial audio: Unknown. Enable system spatial sound in Windows. Use one spatial effect at a time.'),
+    output.append(el('p', 'sound-description', 'Check spatial audio in your system sound settings. Use one spatial effect at a time.'),
       labeled('Software spatial audio', mode), labeled('Stereo width', width), crossfeed.node, layoutRow, capability,
-      button('Open Windows Sound settings', () => run(api.soundSystem())),
+      button(api.platform === 'darwin' ? 'Open Mac Sound settings' : 'Open Windows Sound settings', () => run(api.soundSystem())),
       button('Copy diagnostics', () => run(api.soundCopy().then(() => notice('Sound diagnostics copied.')))));
 
     wrapper.append(title, status, controls, canvas, bandRow, macros, warning, level, output);

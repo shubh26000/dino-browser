@@ -1,6 +1,7 @@
 <div align="center">
   <img src="assets/browser-icon.png" width="104" alt="Dino Browser icon">
   <h1>Dino Browser</h1>
+  <p><a href="docs/macos/ROADMAP.md">macOS preview for Apple Silicon</a> · Ad hoc signed test builds</p>
   <p>A browser for Windows and Android with a customizable start page, per-site privacy controls, and a built-in equalizer.</p>
   <p>
     <a href="https://github.com/shubh26000/dino-browser/releases/latest"><strong>🖥️ Download for Windows</strong></a>

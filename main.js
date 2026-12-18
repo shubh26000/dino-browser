@@ -1673,7 +1673,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     tab.error = {
       title: outOfMemory ? 'This tab ran out of memory' : 'This tab crashed',
       description: outOfMemory
-        ? 'The page used more memory than Windows could provide. Reload the tab to try again.'
+        ? 'The page ran out of memory. Reload the tab to try again.'
         : 'The page stopped responding. Reload the tab to try again.',
       code: details?.reason || 'render-process-gone',
       url: contents.getURL(),

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('browser', {
+  platform: process.platform,
   soundGet: () => ipcRenderer.invoke('browser:sound-get'),
   soundUpdate: (patch) => ipcRenderer.invoke('browser:sound-update', patch),
   soundSite: (value) => ipcRenderer.invoke('browser:sound-site', value),
