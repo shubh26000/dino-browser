@@ -32,6 +32,16 @@ async function waitForPage(browser, ui, address, step) {
   }
 }
 
+async function quitMac(browser) {
+  const appHandle = browser.electronApp;
+  const proc = appHandle.process();
+  if (proc.exitCode !== null || proc.signalCode) return;
+  const stopped = new Promise(resolve => proc.once('exit', code => resolve(code)));
+  await appHandle.evaluate(({ app }) => { setImmediate(() => app.quit()); });
+  assert.equal(await stopped, 0, 'Mac application should quit cleanly');
+  console.log('Native quit finished');
+}
+
 async function run() {
   assert.equal(process.platform, 'darwin');
   assert.equal(process.arch, 'arm64');
@@ -91,9 +101,11 @@ async function run() {
       BrowserWindow.getAllWindows().filter(win => win.webContents.getURL().endsWith('/index.html')).length), 1);
     assert.deepEqual(browser.logs.rendererErrors, []);
     console.log('Quitting for profile restore');
-    await browser.close();
+    await quitMac(browser);
+    browser = null;
 
     // A new process should recover the real profile through the platform key provider.
+    console.log('Relaunching with saved profile');
     browser = await launchBrowser({ installedExecutable, userDataDir, logName: 'macos-preview-restart' });
     await waitForPage(browser, browser.uiPage, homeUrl, 'session restore after quitting');
     const library = await browser.uiPage.evaluate(() => window.browser.getLibrary());
@@ -132,7 +144,7 @@ async function run() {
     throw error;
   } finally {
     console.log('Closing browser and fixtures');
-    await browser?.close();
+    if (browser) await quitMac(browser);
     await fixture.close();
     await fs.rm(userDataDir, { recursive: true, force: true });
   }
