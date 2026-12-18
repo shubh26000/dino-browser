@@ -1,26 +1,30 @@
-# Dino Browser macOS roadmap
+# Dino Browser for Apple Silicon
 
-Dino will share its Electron browser engine, tabs, start page, Settings, and Shields across Windows and macOS. The first target is an Apple Silicon preview for development and testing.
+This preview supports **arm64 Macs only**. It uses native macOS window controls, Command shortcuts and Keychain-backed profile encryption. The Windows updater stays off in Mac builds. Install new previews manually.
 
-| Milestone | Work | Acceptance |
-|---|---|---|
-| **1. Apple Silicon preview** | Add an ad hoc-signed `.app` build and macOS CI. Use native title bars and the application menu, adapt Command shortcuts, restore the browser from the Dock, and use Electron's existing encrypted storage through macOS Keychain. Keep GitHub self-updates disabled in the Mac preview. | On macOS, the packaged app launches, navigates a local site, recognizes Command+[, and restores its saved tabs and bookmarks after closing the window or quitting. The Windows build and updater pass their existing checks. |
-| **2. Mac browser interactions** | Verify keyboard navigation, full-screen behavior, trackpad direction and cancellation, private windows, downloads, and system light and dark mode. Update Settings labels and help text for Mac conventions. | Exercise the same history on real Apple Silicon hardware through the toolbar, Command shortcuts, and trackpad swipes. Verify no accidental navigation while scrolling or dragging. |
-| **3. Sound, permissions, and Intel** | Test output switching, microphone and camera consent, and audio device behavior on a Mac. Replace Windows-specific Sound controls. Build and smoke-test Intel separately before announcing support for it. | Supported media plays, EQ changes are audible, blocking site access displays the right result, and packaged builds work on both architectures. |
-| **4. Public distribution** | Configure a Developer ID Application certificate, hardened-runtime entitlements, and Apple notarization. Publish an installer DMG plus the signed ZIP and Mac update metadata. Verify first install, a real update, and continued Keychain access across builds. | Gatekeeper accepts a clean install, the updater verifies the publisher and restores the session, and GitHub exposes the right assets for each operating system. |
+## Try a verified build
 
-## Test the first milestone
+1. Open the [macOS preview workflow](https://github.com/shubh26000/dino-browser/actions/workflows/macos-preview.yml?query=branch%3Afeature%2Fmacos-preview) and choose a successful run on the preview branch.
+2. Download the Dino-Browser-macOS-arm64-preview artifact and extract the outer archive. Actions retains the files for 14 days. From the extracted directory, run `shasum -a 256 -c SHA256SUMS` to verify the DMG and ZIP.
+3. The DMG contains the application and an Applications shortcut. The ZIP contains the same application. Choose one format.
 
-Run on an Apple Silicon Mac from the project checkout.
+These test builds use an ad hoc signature. macOS may block downloaded copies because they lack a Developer ID signature and notarization. Keep Gatekeeper enabled. You can build from a reviewed checkout on an Apple Silicon Mac using the commands below.
+
+## Build and test
+
+Use an arm64 Node.js 22 installation on macOS with Xcode command line tools.
 
 ```sh
 npm ci
-npm run build:mac:preview -- --arm64
-node test/e2e/macos-preview.js 'dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser'
+node node_modules/electron/install.js
+npm test
+npm run package:mac:preview
 ```
 
-The macOS Actions job builds and runs that same smoke test. It saves the preview ZIP as a CI artifact after verification. Real trackpad, Retina scaling, and hardware audio still require a Mac. Public distribution requires Apple signing and notarization credentials.
+The build checks the executable architecture and code signature, then runs the packaged browser with a temporary profile. It exercises navigation, Command+[ history, Dock reopening, encrypted session and bookmark recovery, file downloads and private browsing history isolation. It creates and verifies a disk image and ZIP in `dist/mac-preview` and writes SHA256SUMS.
 
-- [GitHub-hosted macOS runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
-- [Electron Keychain storage](https://www.electronjs.org/docs/latest/api/safe-storage)
-- [Apple signing and notarization](https://developer.apple.com/developer-id/)
+## Before public distribution
+
+- Check full screen, Retina scaling, trackpad direction and cancelled swipes on physical Apple Silicon hardware.
+- Test microphone and camera consent, equalizer output and device switching with real equipment.
+- Configure Developer ID signing, hardened runtime and Apple notarization. Verify a clean install, update and Keychain continuity before enabling automatic updates.

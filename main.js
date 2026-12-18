@@ -4138,7 +4138,19 @@ function captureLastSession() {
     pendingUpdate ? app.getVersion() : undefined);
 }
 
+// Native window creation can itself trigger another macOS activation.
+let creatingPrimaryWindow = false;
 function createWindow(launchUrl = null) {
+  if (creatingPrimaryWindow || (browserWindow && !browserWindow.isDestroyed())) return;
+  creatingPrimaryWindow = true;
+  try {
+    openPrimaryWindow(launchUrl);
+  } finally {
+    creatingPrimaryWindow = false;
+  }
+}
+
+function openPrimaryWindow(launchUrl) {
   findBarOpen = false;
   fullscreenChromeVisible = false;
   browserWindow = new BrowserWindow({
@@ -4236,7 +4248,9 @@ function createWindow(launchUrl = null) {
     captureLastSession();
     if (IS_MAC && quitPhase === 'idle' && storeReady) scheduleLibrarySave();
   });
+  const owner = browserWindow;
   browserWindow.on('closed', () => {
+    if (browserWindow !== owner) return;
     clearTimeout(toastTimer);
     gestureController.cancelActive('window-closed');
     gestureOverlayManager.destroy();
@@ -4253,7 +4267,7 @@ function createWindow(launchUrl = null) {
     }
   });
   browserWindow.webContents.once('did-finish-load', () => {
-    if (SHOW_THEME_GALLERY) return;
+    if (browserWindow !== owner || SHOW_THEME_GALLERY) return;
     sendLibrary();
     const savedSession = store.state.lastSession;
     const afterUpdate = savedSession.resumeAfterUpdateFrom && savedSession.resumeAfterUpdateFrom !== app.getVersion();

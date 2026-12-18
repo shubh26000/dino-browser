@@ -17,10 +17,12 @@ async function waitForPage(browser, ui, address, step) {
     const chrome = await ui.evaluate(async () => ({
       address: document.querySelector('#address').value,
       tabs: [...document.querySelectorAll('.tab-title')].map((tab) => tab.getAttribute('aria-label')),
-      savedSession: (await window.browser.getLibrary()).lastSession,
+      savedSession: await window.browser.getLibrary().then(lib => lib.lastSession, err => err.message),
     })).catch(() => null);
     console.error(step, JSON.stringify({
       chrome,
+      windows: await browser.electronApp.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().map(win => [win.webContents.id, win.webContents.getURL()])),
       webViews: await browser.getWebViewUrls().catch(() => []),
       errors: browser.logs.rendererErrors,
       mainLog: browser.logs.mainStderr.slice(-6),
@@ -68,19 +70,24 @@ async function run() {
 
     // Closing the primary window should leave the Mac application running and allow Dock activation.
     const closed = uiPage.waitForEvent('close', { timeout: 8000 });
-    await electronApp.evaluate(({ BrowserWindow }) => {
+    await electronApp.evaluate(async ({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().endsWith('/index.html'));
-      win.close();
+      await new Promise(resolve => {
+        win.once('closed', () => resolve());
+        win.close();
+      });
     });
     await closed;
     const reopened = electronApp.waitForEvent('window', {
       predicate: (page) => page.waitForURL('**/index.html', { timeout: 3500 }).then(() => true, () => false),
       timeout: 8000,
     });
-    await electronApp.evaluate(({ app }) => { app.emit('activate'); });
+    await electronApp.evaluate(({ app }) => { app.emit('activate'); app.emit('activate'); });
     const reopenedPage = await reopened;
     reopenedPage.on('pageerror', (error) => browser.logs.rendererErrors.push(error.message));
     await waitForPage(browser, reopenedPage, homeUrl, 'Dock session restore');
+    assert.equal(await electronApp.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().filter(win => win.webContents.getURL().endsWith('/index.html')).length), 1);
     assert.deepEqual(browser.logs.rendererErrors, []);
     await browser.close();
 
