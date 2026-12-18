@@ -70,7 +70,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  body.macos:not(.reduce-effects, .high-contrast, [data-glass="solid"]) :is(.home-search, .start-shortcut-icon, .start-customize-button) {
+  body.macos:not(.reduce-motion, .reduce-effects, .high-contrast, [data-glass="solid"]) :is(.home-search, .start-shortcut-icon, .start-customize-button) {
     transition: translate 180ms ease-out, box-shadow 180ms ease-out;
     &:hover { translate: 0 -2px; }
     &:active { translate: 0 1px; }

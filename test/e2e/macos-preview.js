@@ -64,14 +64,26 @@ async function run() {
     assert.equal(await uiPage.locator('.window-controls').isVisible(), false);
     assert.equal(await electronApp.evaluate(({ Menu }) => Menu.getApplicationMenu().items.length), 3);
     assert.equal(await uiPage.evaluate(() => window.browser.getUpdateStatus().then(status => status.state)), 'idle');
-    const glass = () => uiPage.locator('.browser-chrome').evaluate(el => window.getComputedStyle(el).backgroundColor);
+    const media = await uiPage.context().newCDPSession(uiPage);
+    await media.send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-reduced-transparency', value: 'no-preference' },
+      { name: 'forced-colors', value: 'none' },
+    ] });
+    await uiPage.waitForSelector('body[data-glass="balanced"]');
+    const glass = () => uiPage.locator('.browser-chrome').evaluate(el => {
+      const style = window.getComputedStyle(el);
+      return [style.backgroundColor, style.getPropertyValue('--glass-fill'), document.body.className];
+    });
     const balanced = await glass();
+    console.log('Glass', balanced, await uiPage.evaluate(() => [...document.styleSheets].map(s => s.href)));
+    assert.equal(balanced[1].trim(), '78%');
     await uiPage.evaluate(() => window.browser.updateSettings({ macGlass: 'solid' }));
     await uiPage.waitForSelector('body[data-glass="solid"]');
-    assert.notEqual(await glass(), balanced);
+    assert.notEqual((await glass())[0], balanced[0]);
     await uiPage.evaluate(() => window.browser.updateSettings({ macGlass: 'clear' }));
     await uiPage.waitForSelector('body[data-glass="clear"]');
-    assert.notEqual(await glass(), balanced);
+    assert.notEqual((await glass())[0], balanced[0]);
+    await media.detach();
 
     await uiPage.evaluate(() => window.browser.updateSettings({ startupBehavior: 'continue' }));
     await uiPage.evaluate((url) => window.browser.navigate(url), homeUrl);
@@ -158,6 +170,24 @@ async function run() {
     });
     await primaryClosed;
     assert.deepEqual(browser.logs.rendererErrors, []);
+    await quitMac(browser);
+    browser = null;
+    console.log('Testing packaged updater with simulated older version');
+    const updateProfile = path.join(userDataDir, 'update-test');
+    browser = await launchBrowser({ installedExecutable, userDataDir: updateProfile, logName: 'mac-update' });
+    const page = browser.uiPage;
+    assert.equal((await page.evaluate(() => window.browser.getAbout())).version,
+      require('../../build/macos-preview').extraMetadata.version);
+    await browser.electronApp.evaluate(({ app }) => { app.getVersion = () => '2.0.4'; });
+    await page.evaluate(() => window.browser.openInternal('settings'));
+    await page.locator('.update-status').waitFor({ state: 'attached' });
+    const result = await page.evaluate(() => window.browser.checkForUpdates());
+    assert.equal(result.state, 'installer-ready', result.error);
+    await page.getByRole('button', { name: 'Open installer' }).waitFor();
+    const dmg = path.join(updateProfile, 'MacUpdates', 'Dino-Browser-' + result.availableVersion + '-macOS-arm64-preview.dmg');
+    await fs.appendFile(dmg, 'tampered');
+    await assert.rejects(page.evaluate(() => window.browser.installUpdate()), /Unexpected installer size/);
+    console.log('Packaged updater verified a public preview and refused a modified disk image');
     console.log('PASS Mac packaged navigation, Command shortcut, Dock activation, and encrypted profile restore');
   } catch (error) {
     console.error('Packaged smoke test failed', error);
@@ -173,5 +203,5 @@ async function run() {
 setTimeout(() => {
   console.error('Mac smoke test stalled');
   process.exit(1);
-}, 60000).unref();
+}, 180000).unref();
 run().catch((error) => { console.error(error); process.exitCode = 1; });
