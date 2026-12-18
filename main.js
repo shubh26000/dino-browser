@@ -19,7 +19,7 @@ const {
   shell,
   contentTracing,
 } = require('electron');
-const { autoUpdater } = require('electron-updater');
+const { autoUpdater: windowsUpdater } = require('electron-updater');
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
@@ -59,7 +59,12 @@ const {
 
 const UI_URL = pathToFileURL(path.join(__dirname, 'index.html')).href;
 const IS_MAC = process.platform === 'darwin';
-const SUPPORTS_APP_UPDATES = process.platform === 'win32' && app.isPackaged;
+const MAC_PREVIEW = IS_MAC && app.isPackaged && process.arch === 'arm64';
+// Enable Squirrel only in a Developer ID build with a signed ZIP feed.
+const MAC_SIGNED = MAC_PREVIEW && require('./package.json').dinoSignedMac === true;
+const autoUpdater = IS_MAC ? require('electron').autoUpdater : windowsUpdater;
+const SUPPORTS_APP_UPDATES = (process.platform === 'win32' && app.isPackaged) || MAC_PREVIEW;
+let macInstaller;
 const THEME_GALLERY_URL = pathToFileURL(path.join(__dirname, 'docs', 'design', 'theme-gallery.html')).href;
 const TOAST_WINDOW_WIDTH = 440;
 const TOAST_WINDOW_HEIGHT = 132;
@@ -189,8 +194,7 @@ function setUpdateStatus(state, details = {}) {
   }
 }
 
-function configureAutoUpdater() {
-  if (!SUPPORTS_APP_UPDATES) return;
+function configureWindowsUpdater() {
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -219,6 +223,16 @@ function configureAutoUpdater() {
     setUpdateStatus(installing ? 'install-error' : 'error', { error: error.message || 'Update failed.' });
   });
 
+}
+
+function configureAutoUpdater() {
+  if (!SUPPORTS_APP_UPDATES) return;
+  if (!IS_MAC) configureWindowsUpdater();
+  if (MAC_SIGNED) {
+    autoUpdater.on('error', error => setUpdateStatus('error', { error: error.message }));
+    autoUpdater.on('update-not-available', () => setUpdateStatus('not-available'));
+    autoUpdater.on('update-downloaded', () => setUpdateStatus('downloaded', { percent: 100 }));
+  }
   updateCheckTimer = setTimeout(() => {
     if (store?.state.settings.autoUpdateApp !== false) {
       void checkForBrowserUpdates();
@@ -239,7 +253,28 @@ async function checkForBrowserUpdates() {
 
   setUpdateStatus('checking', { error: null });
   try {
-    await autoUpdater.checkForUpdates();
+    if (MAC_PREVIEW) {
+      const mac = require('./mac-update');
+      const update = await mac.latest(app.getVersion(), MAC_SIGNED);
+      if (!update) {
+        setUpdateStatus('not-available', { availableVersion: null, percent: 0 });
+      } else {
+        setUpdateStatus('downloading', { availableVersion: update.version, percent: 0 });
+        if (MAC_SIGNED) {
+          autoUpdater.setFeedURL({ url: update.url, serverType: 'json' });
+          autoUpdater.checkForUpdates();
+        } else {
+          const file = await mac.download(path.join(app.getPath('userData'), 'MacUpdates'), update,
+            percent => setUpdateStatus('downloading', { percent }));
+          const notify = macInstaller?.update.digest !== update.digest;
+          macInstaller = { file, update };
+          setUpdateStatus('installer-ready', { percent: 100 });
+          if (notify) sendError('Dino ' + update.version + ' is ready. Open Settings → About to install.');
+        }
+      }
+    } else {
+      await autoUpdater.checkForUpdates();
+    }
   } catch (error) {
     console.error('Unable to check for Dino Browser updates:', error);
     setUpdateStatus('error', { error: error.message || 'Update check failed.' });
@@ -279,7 +314,7 @@ function getWindowBackgroundColor() {
 function syncBackgroundColor() {
   const color = getWindowBackgroundColor();
   if (browserWindow && !browserWindow.isDestroyed()) {
-    browserWindow.setBackgroundColor(color);
+    browserWindow.setBackgroundColor(IS_MAC ? '#00000000' : color);
   }
   for (const tab of tabs.values()) {
     if (tab.view && !tab.view.webContents.isDestroyed()) {
@@ -3478,8 +3513,15 @@ ipcMain.handle('browser:check-updates', (event) => {
   assertTrustedUiSender(event);
   return checkForBrowserUpdates();
 });
-ipcMain.handle('browser:install-update', (event) => {
+ipcMain.handle('browser:install-update', async (event) => {
   assertTrustedUiSender(event);
+  if (MAC_PREVIEW && !MAC_SIGNED && updateStatus.state === 'installer-ready' && macInstaller) {
+    const { file, update } = macInstaller;
+    await require('./mac-update').verify(file, update);
+    const error = await shell.openPath(file);
+    if (error) throw new Error(error);
+    return 'opened';
+  }
   if (!SUPPORTS_APP_UPDATES || updateStatus.state !== 'downloaded') {
     throw new Error('There is no downloaded update ready to install.');
   }
@@ -4160,8 +4202,9 @@ function openPrimaryWindow(launchUrl) {
     minHeight: 480,
     icon: path.join(__dirname, 'assets', 'browser-icon.ico'),
     frame: IS_MAC,
+    ...(IS_MAC ? { vibrancy: 'sidebar', visualEffectState: 'followWindow' } : {}),
     autoHideMenuBar: true,
-    backgroundColor: getWindowBackgroundColor(),
+    backgroundColor: IS_MAC ? '#00000000' : getWindowBackgroundColor(),
     webPreferences: {
       ...(SHOW_THEME_GALLERY ? {} : { preload: path.join(__dirname, 'preload.js') }),
       contextIsolation: true,
@@ -4458,7 +4501,7 @@ app.on('before-quit', (event) => {
   void Promise.allSettled(flushTasks).then(async () => {
     const restart = restartOnQuit;
     restartOnQuit = false;
-    const installUpdate = restart && SUPPORTS_APP_UPDATES && updateStatus.state === 'downloaded';
+    const installUpdate = (restart || MAC_SIGNED) && SUPPORTS_APP_UPDATES && updateStatus.state === 'downloaded';
     if (SUPPORTS_APP_UPDATES && updateStatus.state === 'downloaded' && !await savingProfile) {
       if (installUpdate) {
         quitPhase = 'idle';
@@ -4471,7 +4514,8 @@ app.on('before-quit', (event) => {
     quitPhase = 'ready';
     if (installUpdate) {
       setUpdateStatus('installing');
-      autoUpdater.quitAndInstall(true, true);
+      if (MAC_SIGNED) autoUpdater.quitAndInstall();
+      else autoUpdater.quitAndInstall(true, true);
       return;
     }
     if (restart) app.relaunch();

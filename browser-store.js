@@ -93,6 +93,7 @@ function defaultState() {
       customDnsTemplate: null,
       alignLocaleHeaders: true,
       autoUpdateApp: true,
+      macGlass: 'balanced',
       cookiePolicy: 'block_third_party',
       forgetSitesOnClose: false,
       httpsMode: 'standard',
@@ -710,6 +711,8 @@ class BrowserStore {
       } else if (key === 'shieldsMode' && SHIELDS_MODES.has(value)) {
         next.shieldsMode = value;
         next.shieldsEnabled = value !== 'off';
+      } else if (key === 'macGlass' && ['clear', 'balanced', 'solid'].includes(value)) {
+        next.macGlass = value;
       } else if ((key === 'adsBlocking' || key === 'trackersBlocking' || key === 'cosmeticFiltering' || key === 'blockPrefetch' || key === 'alignLocaleHeaders' || key === 'autoUpdateApp') && typeof value === 'boolean') {
         next[key] = value;
       } else if (key === 'webrtcPolicy' && WEBRTC_POLICIES.has(value)) {
@@ -1294,6 +1297,7 @@ function parseState(text) {
       customDnsTemplate: customDnsTemplate ? customDnsTemplate.trim() : null,
       alignLocaleHeaders,
       autoUpdateApp,
+      macGlass: ['clear', 'solid'].includes(saved.settings.macGlass) ? saved.settings.macGlass : 'balanced',
       cookiePolicy,
       forgetSitesOnClose,
       httpsMode,

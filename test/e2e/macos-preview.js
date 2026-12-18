@@ -63,7 +63,15 @@ async function run() {
     assert.equal(await uiPage.evaluate(() => window.browser.platform), 'darwin');
     assert.equal(await uiPage.locator('.window-controls').isVisible(), false);
     assert.equal(await electronApp.evaluate(({ Menu }) => Menu.getApplicationMenu().items.length), 3);
-    assert.equal(await uiPage.evaluate(() => window.browser.checkForUpdates().then((status) => status.state)), 'unsupported');
+    assert.equal(await uiPage.evaluate(() => window.browser.getUpdateStatus().then(status => status.state)), 'idle');
+    const glass = () => uiPage.locator('.browser-chrome').evaluate(el => window.getComputedStyle(el).backgroundColor);
+    const balanced = await glass();
+    await uiPage.evaluate(() => window.browser.updateSettings({ macGlass: 'solid' }));
+    await uiPage.waitForSelector('body[data-glass="solid"]');
+    assert.notEqual(await glass(), balanced);
+    await uiPage.evaluate(() => window.browser.updateSettings({ macGlass: 'clear' }));
+    await uiPage.waitForSelector('body[data-glass="clear"]');
+    assert.notEqual(await glass(), balanced);
 
     await uiPage.evaluate(() => window.browser.updateSettings({ startupBehavior: 'continue' }));
     await uiPage.evaluate((url) => window.browser.navigate(url), homeUrl);
@@ -110,6 +118,7 @@ async function run() {
     console.log('Relaunching with saved profile');
     browser = await launchBrowser({ installedExecutable, userDataDir, logName: 'macos-preview-restart' });
     await waitForPage(browser, browser.uiPage, homeUrl, 'session restore after quitting');
+    assert.equal(await browser.uiPage.getAttribute('body', 'data-glass'), 'clear');
     const library = await browser.uiPage.evaluate(() => window.browser.getLibrary());
     assert.equal(library.bookmarks.some((bookmark) => bookmark.url === homeUrl), true);
     const ui = browser.uiPage;

@@ -166,7 +166,8 @@ function renderUpdateStatus(status) {
   const version = status.availableVersion ? ` ${status.availableVersion}` : '';
   const percent = Number.isFinite(status.percent) ? ` (${status.percent}%)` : '';
   const labels = {
-    idle: 'Updates are checked automatically. You can also check now.',
+    idle: library.settings.autoUpdateApp === false ? 'Automatic checks are off.' : 'Updates are checked automatically. You can also check now.',
+    'installer-ready': `Dino${version} is verified. Open the disk image, quit Dino and drag the app to Applications.`,
     checking: 'Checking for updates…',
     downloading: `Downloading update${version}${percent}…`,
     downloaded: `Update${version} will install in the background when you restart or close Dino Browser.`,
@@ -180,8 +181,9 @@ function renderUpdateStatus(status) {
   const busy = ['checking', 'downloading'].includes(status.state);
   checkUpdateButton.disabled = busy || status.state === 'unsupported' || status.state === 'installing';
   checkUpdateButton.textContent = busy ? 'Checking…' : 'Check for updates';
-  restartUpdateButton.hidden = status.state !== 'downloaded';
-  restartUpdateButton.disabled = status.state !== 'downloaded';
+  restartUpdateButton.textContent = status.state === 'installer-ready' ? 'Open installer' : 'Restart to update';
+  restartUpdateButton.hidden = !['downloaded', 'installer-ready'].includes(status.state);
+  restartUpdateButton.disabled = restartUpdateButton.hidden;
 }
 
 function isWebPageActive(state = browserState) {
@@ -2398,6 +2400,11 @@ function renderSettingsPage() {
   wallpaperAccent.addEventListener('click', () => run(setWallpaperAccentMode()));
   accentControl.append(swatches, accentHex, paletteAccent, wallpaperAccent);
   addSetting('Accent color', 'Choose a custom accent, use the theme default, or sample your local wallpaper.', accentControl);
+  if (isMac) {
+    addSetting('Liquid Glass', 'Adjust translucency on the toolbar, start page and Settings. Reduce effects and high contrast override glass.',
+      makeSelect([['clear', 'Clear'], ['balanced', 'Balanced'], ['solid', 'Solid']], library.settings.macGlass || 'balanced',
+        macGlass => window.browser.updateSettings({ macGlass }), 'Liquid Glass'));
+  }
   toggleSetting('ambient', 'Ambient glow', library.settings.ambient, 'Show a soft animated color glow around the toolbar.');
   toggleSetting('adaptiveTheme', 'Adaptive website colors', library.settings.adaptiveTheme !== false, 'Blend the tab bar and toolbar smoothly with the active website theme color.');
   toggleSetting('reduceEffects', 'Reduce effects', library.settings.reduceEffects, 'Turn off blur, glow, and heavy shadows.');
@@ -2549,9 +2556,7 @@ function openSiteDataDialog() {
   dialog.showModal();
 }
 
-  if (!isMac) {
-    toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
-  }
+  toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
   buttonSetting('Manage cookies and site data', 'Inspect stored cookies by site and clear individual domains.', 'Manage site data…', () => openSiteDataDialog());
   toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Clears local visit history automatically when Dino Browser closes.');
@@ -2662,7 +2667,11 @@ function openSiteDataDialog() {
   restartUpdateButton.hidden = true;
   restartUpdateButton.addEventListener('click', () => {
     restartUpdateButton.disabled = true;
-    run(window.browser.installUpdate().then(() => {
+    run(window.browser.installUpdate().then((result) => {
+      if (result === 'opened') {
+        restartUpdateButton.disabled = false;
+        return;
+      }
       updateStatusLine.textContent = 'Saving your session before restarting…';
     }).catch((error) => {
       restartUpdateButton.disabled = false;
@@ -2672,7 +2681,7 @@ function openSiteDataDialog() {
   updateControls.append(updateStatusLine, checkUpdateButton, restartUpdateButton);
   addSetting(
     'Updates',
-    isMac ? 'Mac preview builds are updated manually.'
+    isMac ? 'Dino checks GitHub for Apple Silicon previews. Ad hoc builds require manual installation. Keep Gatekeeper enabled.'
       : 'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
     updateControls,
   );
@@ -3686,6 +3695,7 @@ let themeTransitionTimer;
 
 function applyAppearance(animate = false) {
   const settings = library.settings;
+  if (isMac) document.body.dataset.glass = settings.macGlass || 'balanced';
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const requestedTheme = settings.theme;
   const resolvedTheme = requestedTheme === 'system'

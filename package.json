@@ -52,6 +52,7 @@
       "privacy/**",
       "index.html",
       "styles.css",
+      "mac-glass.css",
       "tokens.css",
       "navigation.js",
       "tab-organization.js",

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 out=dist/mac-preview
 app="$out/mac-arm64/Dino Browser.app"
 exe="$app/Contents/MacOS/Dino Browser"
-version="$(node -p "require('./package.json').version")"
+version="$(node -p "require('./build/macos-preview').extraMetadata.version")"
 name="Dino-Browser-$version-macOS-arm64-preview"
 npm run build:mac:preview
 [[ "$(lipo -archs "$exe")" == arm64 ]]

@@ -5,7 +5,8 @@ const { build } = require('../package.json');
 module.exports = {
   appId: build.appId,
   productName: build.productName,
-  files: build.files,
+  files: [...build.files, 'mac-update.js'],
+  extraMetadata: { version: '2.0.6' },
   directories: { output: 'dist/mac-preview' },
   publish: null,
   beforePack: ({ arch }) => {
