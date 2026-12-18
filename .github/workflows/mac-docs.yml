@@ -1,0 +1,27 @@
+name: Mac preview screenshots
+on:
+  push:
+    branches: [docs/mac-screenshots]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm ci --ignore-scripts
+          curl -fsSL --retry 3 -o preview.zip https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.6-preview/Dino-Browser-2.0.6-macOS-arm64-preview.zip
+          echo '4cba33aa86c63e16b0d74779bdbcc76bdc495237b014dbe61e4f12a926e5f5d6  preview.zip' | shasum -a 256 -c -
+          ditto -x -k preview.zip "$RUNNER_TEMP/preview"
+          node test/e2e/mac-docs.js "$RUNNER_TEMP/preview/Dino Browser.app/Contents/MacOS/Dino Browser"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-docs
+          path: captures/*.png
+          retention-days: 3
