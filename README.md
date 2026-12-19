@@ -2,8 +2,13 @@
   <img src="docs/screenshots/dino-browser-banner.png" width="100%" alt="Dino Browser for Windows, macOS and Android. Windows and Android start pages with forest wallpapers.">
   <p><strong>Dino Browser for Windows, macOS and Android</strong><br>
   Customize your start page, set privacy rules per site and tune audio with a ten-band equalizer.</p>
+</div>
+
+https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
+
+<div align="center">
   <p>
-    <strong><a href="https://www.linkedin.com/feed/update/urn:li:activity:7539983844536565761/">▶ Watch the 60-second demo on LinkedIn</a></strong> ·
+    <strong>Dino Browser in 60 seconds</strong> ·
     <a href="https://github.com/shubh26000/dino-browser/releases/download/dino-browser-film/Dino-Browser-60s.mp4">Download MP4 (1080p)</a> ·
     <a href="https://github.com/shubh26000/dino-browser/releases/download/dino-browser-film/dino-browser-60s.srt">English subtitles</a>
   </p>
