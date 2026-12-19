@@ -41,6 +41,14 @@ async function launchBrowser({
   proc?.stderr?.on('data', (d) => logs.mainStderr.push(d.toString()));
 
   const uiPage = await electronApp.firstWindow({ timeout: 60000 }).catch(error => {
+    if (process.platform === 'darwin') {
+      const { execFileSync } = require('node:child_process');
+      const report = path.join(os.tmpdir(), 'dino-startup-sample.txt');
+      execFileSync('sample', [String(proc.pid), '1', '-file', report]);
+      const lines = fs.readFileSync(report, 'utf8').split('\n');
+      console.error('Startup wait', lines.filter(line => /Keychain|SecItem|SecAccess|SecKey|SafeStorage|OSCrypt|NSAlert|runModal/.test(line)).slice(0, 15));
+      console.error('Main thread', lines.slice(25, 45));
+    }
     console.error('Startup diagnostics', logs.mainStderr.slice(-12), logs.mainStdout.slice(-5));
     throw error;
   });
