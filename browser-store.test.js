@@ -608,3 +608,22 @@ test('persists bookmark folders and safe data-URI favicons while rejecting unsaf
   assert.equal(docs.folder, 'other');
   assert.equal(docs.favicon, tinyPng);
 });
+
+test('history ranges retain prior visits after restart', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-range-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const store = new BrowserStore(path.join(dir, 'profile'), makeEncryption());
+  for (const time of [1, 100, 101]) store.recordVisit('https://example.org/', 'Page', time);
+  await store.save();
+  await store.load();
+  store.clearHistorySince(100);
+  assert.equal(store.state.history[0].visitedAt, 1);
+  assert.equal(store.state.history[0].visits, 1);
+});
+
+test('bookmark variants resolve to one entry', () => {
+  const store = new BrowserStore('unused', makeEncryption());
+  assert.equal(store.importBookmarks(['https://example.org', 'https://example.org/'].map(url => ({ url, title: 'Test' }))), 1);
+  assert.equal(store.addBookmark('https://example.org', 'Test'), false);
+  assert.equal(store.toggleBookmark('https://example.org/'), false);
+});

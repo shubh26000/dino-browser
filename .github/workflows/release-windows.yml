@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     env:
       DINO_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3", "v2.0.4", "v2.0.5"]'), inputs.tag || github.ref_name) }}
+      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3", "v2.0.4", "v2.0.5", "v2.0.6"]'), inputs.tag || github.ref_name) }}
       DINO_VERIFY_ONLY: ${{ inputs.verify_only || false }}
     steps:
       - name: Check out source
@@ -48,13 +48,14 @@ jobs:
           if ($env:DINO_RELEASE_TAG -cne "v$appVersion") {
             throw "Release tag $env:DINO_RELEASE_TAG does not match package.json version $appVersion"
           }
-          if ($env:DINO_VERIFY_ONLY -eq 'true' -and $env:DINO_RELEASE_TAG -cnotin @('v2.0.3', 'v2.0.4', 'v2.0.5')) {
+          if ($env:DINO_VERIFY_ONLY -eq 'true' -and $env:DINO_RELEASE_TAG -cnotin @('v2.0.3', 'v2.0.4', 'v2.0.5', 'v2.0.6')) {
             throw 'Verification-only requires a release with a configured predecessor.'
           }
           $previousVersion = switch -CaseSensitive ($env:DINO_RELEASE_TAG) {
             'v2.0.3' { '2.0.2' }
             'v2.0.4' { '2.0.3' }
             'v2.0.5' { '2.0.4' }
+            'v2.0.6' { '2.0.5' }
             default { '2.0.1' }
           }
           "DINO_PREVIOUS_VERSION=$previousVersion" >> $env:GITHUB_ENV
@@ -187,6 +188,17 @@ jobs:
             }
           }
 
+          if ($tag -eq 'v2.0.6') {
+            $notes = @(
+              "> [!WARNING]"
+              "> This GitHub installer is unsigned. Microsoft Store installations update separately through the Store."
+              ""
+              "Numeric searches and selected text now go to your search engine. Pasted URLs with spaces open directly."
+              "Bookmark imports recognize equivalent URLs. Clearing recent history preserves earlier visits recorded by this version."
+              "GitHub installations of 2.0.5 can update on restart or exit."
+            ) -join "`n"
+          }
+
           $draft = gh release view $tag --repo $repository --json isDraft --jq '.isDraft' 2>$null
           if ($LASTEXITCODE -ne 0) {
             $notesPath = Join-Path $env:RUNNER_TEMP "dino-$version-release-notes.md"
@@ -221,7 +233,7 @@ jobs:
 
       - name: Verify automatic update from the public GitHub release
         shell: pwsh
-        if: env.DINO_RELEASE_TAG == 'v2.0.3' || env.DINO_RELEASE_TAG == 'v2.0.4' || env.DINO_RELEASE_TAG == 'v2.0.5'
+        if: env.DINO_RELEASE_TAG == 'v2.0.3' || env.DINO_RELEASE_TAG == 'v2.0.4' || env.DINO_RELEASE_TAG == 'v2.0.5' || env.DINO_RELEASE_TAG == 'v2.0.6'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

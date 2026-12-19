@@ -17,6 +17,10 @@ function getSearchEngine(searchEngine = 'google') {
   return Object.hasOwn(SEARCH_ENGINES, searchEngine) ? SEARCH_ENGINES[searchEngine] : SEARCH_ENGINES.google;
 }
 
+function searchUrl(input, searchEngine) {
+  return getSearchEngine(searchEngine).search + encodeURIComponent(input.trim().toWellFormed());
+}
+
 function normalizeAddress(input, searchEngine = 'google') {
   const engine = getSearchEngine(searchEngine);
   const value = input.trim().toWellFormed();
@@ -24,12 +28,15 @@ function normalizeAddress(input, searchEngine = 'google') {
     return engine.home;
   }
 
-  if (/\s/.test(value)) {
-    return `${engine.search}${encodeURIComponent(value)}`;
+  // Avoid WHATWG shorthand IPv4 coercion for ordinary numeric searches.
+  const parts = value.split('.', 4);
+  const authority = value.replace(/^https?:\/\//i, '').split(/[/?#]/, 1)[0];
+  if ((parts.length < 4 && parts.every(part => /^\d+$/.test(part))) || /\s/.test(authority)) {
+    return searchUrl(value, searchEngine);
   }
 
   try {
-    const hasScheme = value.includes('://');
+    const hasScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(value);
     const candidate = new URL(hasScheme ? value : `https://${value}`);
     const looksLikeHost = hasScheme
       || candidate.hostname.includes('.')
@@ -106,4 +113,5 @@ module.exports = {
   isCanceledNavigation,
   isTrustedUiUrl,
   normalizeAddress,
+  searchUrl,
 };

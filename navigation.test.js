@@ -7,6 +7,7 @@ const {
   isAllowedViewSource,
   isTrustedUiUrl,
   normalizeAddress,
+  searchUrl,
 } = require('./navigation');
 
 test('normalizes web addresses and keeps their paths', () => {
@@ -62,4 +63,12 @@ test('describes common navigation failures with safe recovery guidance', () => {
   );
   assert.equal(describeNavigationError(-105, 'ERR_NAME_NOT_RESOLVED').title, 'We couldn’t find that site');
   assert.equal(describeNavigationError(-200, 'ERR_CERT_COMMON_NAME_INVALID').title, 'The connection isn’t private');
+});
+
+test('search intent, numeric queries and pasted URLs', () => {
+  for (const text of ['123', '3.14', '123.45.6']) assert.equal(normalizeAddress(text), searchUrl(text));
+  assert.equal(normalizeAddress('127.0.0.1:8000'), 'https://127.0.0.1:8000/');
+  assert.equal(normalizeAddress('https://example.org/a file.pdf'), 'https://example.org/a%20file.pdf');
+  assert.equal(normalizeAddress('example.org/?next=https://example.net'), 'https://example.org/?next=https://example.net');
+  assert.equal(searchUrl('example.org', 'bing'), 'https://www.bing.com/search?q=example.org');
 });
