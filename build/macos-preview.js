@@ -6,7 +6,7 @@ module.exports = {
   appId: build.appId,
   productName: build.productName,
   files: [...build.files, 'mac-update.js'],
-  extraMetadata: { version: '2.0.6' },
+  extraMetadata: { version: '2.0.7' },
   directories: { output: 'dist/mac-preview' },
   publish: null,
   beforePack: ({ arch }) => {
