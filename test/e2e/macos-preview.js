@@ -42,6 +42,11 @@ async function quitMac(browser) {
     console.error('Waiting for native quit', browser.logs.mainStderr.slice(-8));
   }, 15000);
   try {
+    await appHandle.evaluate(({ app }) => {
+      for (const event of ['before-quit', 'will-quit', 'quit']) {
+        app.on(event, () => console.error('Mac lifecycle', event));
+      }
+    });
     await appHandle.close();
     assert.equal(await stopped, 0, 'Mac application should quit cleanly');
   } finally {
@@ -56,7 +61,10 @@ async function run() {
   assert.ok(process.argv[2], 'Pass the executable inside the packaged Dino Browser.app.');
   const installedExecutable = path.resolve(process.argv[2]);
   await fs.access(installedExecutable);
-  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-mac-preview-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-mac-preview-'));
+  const userDataDir = path.join(root, 'profile');
+  const downloadDir = path.join(root, 'downloads');
+  await fs.mkdir(downloadDir);
   const fixture = await startFixtureServers();
   const homeUrl = `${fixture.httpUrl}/normal`;
   const pageUrl = `${fixture.httpUrl}/page2`;
@@ -143,11 +151,19 @@ async function run() {
     assert.equal(library.bookmarks.some((bookmark) => bookmark.url === homeUrl), true);
     const ui = browser.uiPage;
     console.log('Checking download');
-    await ui.evaluate(downloadPath => window.browser.updateSettings({ downloadPath, askDownloadLocation: false }), userDataDir);
+    await ui.evaluate(downloadPath => window.browser.updateSettings({ downloadPath, askDownloadLocation: false }), downloadDir);
     await browser.evalInWebView(homeUrl, 'document.location.href = "/download/attachment"');
     await ui.waitForFunction(async () => (await window.browser.getLibrary()).downloads.some(
       item => item.filename === 'fixture-sample.txt' && item.state === 'completed'), null, { timeout: 10000 });
-    assert.equal(await fs.readFile(path.join(userDataDir, 'fixture-sample.txt'), 'utf8'), 'Dino Fixture Attachment\n');
+    const savedFile = path.join(downloadDir, 'fixture-sample.txt');
+    const download = await ui.evaluate(async () => (await window.browser.getLibrary()).downloads.find(
+      item => item.filename === 'fixture-sample.txt' && item.state === 'completed'));
+    console.log('Completed fixture download', download.savePath, await fs.readdir(downloadDir));
+    await fs.access(savedFile, fs.constants.R_OK).catch(async () => {
+      // Allow for the final filesystem rename after Chromium reports completion.
+      await require('node:timers/promises').setTimeout(500);
+    });
+    assert.equal(await fs.readFile(savedFile, 'utf8'), 'Dino Fixture Attachment\n');
     console.log('Opening private window');
     const privateReady = browser.electronApp.waitForEvent('window', {
       predicate: page => page.waitForURL('**/index.html', { timeout: 3500 }).then(() => true, () => false),
@@ -204,7 +220,7 @@ async function run() {
     console.log('Closing browser and fixtures');
     if (browser) await quitMac(browser);
     await fixture.close();
-    await fs.rm(userDataDir, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true });
   }
 }
 
