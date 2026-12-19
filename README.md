@@ -3,6 +3,11 @@
   <p><strong>Dino Browser for Windows, macOS and Android</strong><br>
   Customize your start page, set privacy rules per site and tune audio with a ten-band equalizer.</p>
   <p>
+    <strong><a href="https://www.linkedin.com/feed/update/urn:li:activity:7539983844536565761/">▶ Watch the 60-second demo on LinkedIn</a></strong> ·
+    <a href="https://github.com/shubh26000/dino-browser/releases/download/dino-browser-film/Dino-Browser-60s.mp4">Download MP4 (1080p)</a> ·
+    <a href="https://github.com/shubh26000/dino-browser/releases/download/dino-browser-film/dino-browser-60s.srt">English subtitles</a>
+  </p>
+  <p>
     <a href="#install">Downloads</a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#windows">Windows</a> ·
