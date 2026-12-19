@@ -37,10 +37,16 @@ async function quitMac(browser) {
   const proc = appHandle.process();
   if (proc.exitCode !== null || proc.signalCode) return;
   const stopped = new Promise(resolve => proc.once('exit', code => resolve(code)));
-  await appHandle.evaluate(({ app }) => {
-    setTimeout(() => app.quit(), 0);
-  });
-  assert.equal(await stopped, 0, 'Mac application should quit cleanly');
+  // Playwright also disconnects its Node inspector so native quit can finish.
+  const diagnostic = setTimeout(() => {
+    console.error('Waiting for native quit', browser.logs.mainStderr.slice(-8));
+  }, 15000);
+  try {
+    await appHandle.close();
+    assert.equal(await stopped, 0, 'Mac application should quit cleanly');
+  } finally {
+    clearTimeout(diagnostic);
+  }
   console.log('Native quit finished');
 }
 
