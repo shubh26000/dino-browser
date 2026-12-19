@@ -12,6 +12,14 @@ import org.junit.Test
 
 class AndroidRevisionTest {
     @Test
+    fun presetImportsNeverEvictExistingCurves() {
+        val full = (1..24).associate { "Curve $it" to List(10) { 1 } }
+        validatePresetImport(full, full)
+        assertThrows(IllegalArgumentException::class.java) { validatePresetImport(full, mapOf("Extra" to List(10) { 0 })) }
+        assertThrows(IllegalArgumentException::class.java) { validatePresetImport(full, mapOf("Curve 1" to List(10) { 0 })) }
+    }
+
+    @Test
     fun hostImportAndExceptionsMatchByDomainBoundary() {
         val hosts = parseHosts(
             """# fixture

@@ -128,6 +128,7 @@ internal fun rememberDistributionActions(activity: MainActivity, preferences: Pr
                     }
                 }
                 if (shown is UpdateState.Ready) {
+                    shown.checkError?.let { Text(it) }
                     Button(onClick = {
                         if (!activity.packageManager.canRequestPackageInstalls()) {
                             permissions.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName)))
@@ -137,11 +138,11 @@ internal fun rememberDistributionActions(activity: MainActivity, preferences: Pr
                     }) { Text(stringResource(R.string.update_restart)) }
                 }
                 if (shown is UpdateState.Failed) {
-                    TextButton(onClick = { scope.launch { updater.restore() } }) {
+                    TextButton(onClick = { scope.launch { updater.retry() } }) {
                         Text(stringResource(R.string.update_retry))
                     }
                 }
-                TextButton(enabled = !busy && shown !is UpdateState.Ready, onClick = { scope.launch { updater.check() } }) {
+                TextButton(enabled = !busy, onClick = { scope.launch { updater.check() } }) {
                     Text(stringResource(R.string.update_check))
                 }
                 TextButton(enabled = !busy, onClick = { importer.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }) {

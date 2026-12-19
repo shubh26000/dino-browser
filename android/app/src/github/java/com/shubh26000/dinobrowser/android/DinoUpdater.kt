@@ -52,11 +52,17 @@ internal sealed interface UpdateState {
     data object Blocked : UpdateState
     data class Available(val release: AndroidRelease, val asset: URL) : UpdateState
     data class Progress(val percent: Int) : UpdateState
-    data class Ready(val version: String, val code: Long) : UpdateState
+    data class Ready(val version: String, val code: Long, val checkError: String? = null) : UpdateState
     data class Failed(val message: String) : UpdateState
 }
 
-internal class DinoUpdater(private val context: Context) {
+internal fun retainedUpdate(ready: UpdateState.Ready?, installed: Long, remote: Long, blocked: Long): UpdateState? = when {
+    remote <= (ready?.code ?: installed) -> ready ?: UpdateState.Current
+    remote == blocked -> ready ?: UpdateState.Blocked
+    else -> null
+}
+
+internal class DinoUpdater(private val context: Context, private val lookup: (() -> JSONObject?)? = null) {
     private val store = context.getSharedPreferences("android-updater", 0)
     private val directory = File(context.noBackupFilesDir, "android-updates").apply { mkdirs() }
     private val downloaded = File(directory, "candidate.apk")
@@ -67,40 +73,66 @@ internal class DinoUpdater(private val context: Context) {
     private val current: Long get() = versionCode(installed)
 
     suspend fun restore() = exclusive {
+        if (_state.value != UpdateState.Installing) _state.value = staged() ?: UpdateState.Idle
+    }
+
+    private fun staged(): UpdateState.Ready? {
         if (downloaded.isFile) {
             val verified = runCatching { validate(downloaded) }.getOrNull()
             if (verified != null) {
-                _state.value = UpdateState.Ready(verified.versionName.orEmpty(), versionCode(verified))
+                return UpdateState.Ready(verified.versionName.orEmpty(), versionCode(verified))
             } else {
                 downloaded.delete()
             }
         }
+        return null
+    }
+
+    suspend fun retry() = exclusive {
+        val ready = staged()
+        if (ready != null) {
+            _state.value = ready
+        } else {
+            refresh(false)
+        }
     }
 
     suspend fun check(downloadAutomatically: Boolean = false) = exclusive {
-        if (_state.value is UpdateState.Ready || _state.value == UpdateState.Installing) return@exclusive
+        if (_state.value != UpdateState.Installing) refresh(downloadAutomatically)
+    }
+
+    private fun refresh(downloadAutomatically: Boolean) {
+        val ready = staged()
         _state.value = UpdateState.Checking
+        try {
+            queryRelease(ready, downloadAutomatically)
+        } catch (canceled: CancellationException) {
+            _state.value = ready ?: UpdateState.Idle
+            throw canceled
+        } catch (error: Exception) {
+            if (ready == null) throw error
+            _state.value = ready.copy(checkError = error.message ?: "Update check failed")
+        }
+    }
+
+    private fun queryRelease(ready: UpdateState.Ready?, downloadAutomatically: Boolean) {
         val publish = try {
-            findAndroidRelease()
+            if (lookup == null) findAndroidRelease() else lookup()
         } catch (_: MissingRelease) {
             null
         }
         if (publish == null) {
-            _state.value = UpdateState.NoRelease
-            return@exclusive
+            _state.value = ready ?: UpdateState.NoRelease
+            return
         }
         val metadata = publish.assets().first { it.optString("name") == "latest.json" }
         val release = https(URL(metadata.getString("browser_download_url"))) { input, _ ->
             AndroidRelease.parse(JSONObject(readBounded(input, 65_536)))
         }
         require(publish.optString("tag_name") == "android-v" + release.version) { "The release tag and metadata disagree." }
-        if (release.versionCode <= current) {
-            _state.value = UpdateState.Current
-            return@exclusive
-        }
-        if (release.versionCode == store.getLong("blockedVersion", -1)) {
-            _state.value = UpdateState.Blocked
-            return@exclusive
+        retainedUpdate(ready, current, release.versionCode, store.getLong("blockedVersion", -1))?.let {
+            _state.value = it
+            return
         }
         require(release.minSdk <= Build.VERSION.SDK_INT) { "This release requires a newer Android version." }
         val asset = publish.assets().firstOrNull { it.optString("name") == release.name }

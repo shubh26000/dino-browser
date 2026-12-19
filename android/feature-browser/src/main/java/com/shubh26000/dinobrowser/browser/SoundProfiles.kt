@@ -71,6 +71,11 @@ internal fun outputCurve(route: SoundOutput): List<Int> = when (route) {
     else -> listOf(3, 3, 2, 0, -1, 0, 1, 2, 1, 0)
 }
 
+internal fun validatePresetImport(saved: Map<String, List<Int>>, incoming: Map<String, List<Int>>) {
+    require((saved.keys + incoming.keys).size <= 24) { "Import exceeds 24 presets. Remove a preset first." }
+    require(incoming.none { (name, bands) -> name in saved && saved[name] != bands }) { "Rename conflicting presets before importing." }
+}
+
 internal fun decodePresets(text: String): Map<String, List<Int>> {
     val root = JSONObject(text)
     require(root.optInt("version") == 1) { "Unsupported preset file version." }
@@ -117,7 +122,11 @@ internal fun PresetPanel(p: Preferences, route: SoundOutput, current: List<Int>?
                         context.contentResolver.openInputStream(source)?.use { decodePresets(readAtMost(it, 32 * 1024).toString(Charsets.UTF_8)) }
                             ?: error("Could not open the preset file.")
                     }
-                    update { before -> before.copy(customPresets = (presets + before.customPresets).entries.take(24).associate { it.toPair() }) }
+                    validatePresetImport(p.customPresets, presets)
+                    update { before ->
+                        validatePresetImport(before.customPresets, presets)
+                        before.copy(customPresets = before.customPresets + presets)
+                    }
                 }.fold({ "Presets imported" }, { it.message.orEmpty() })
             }
         }

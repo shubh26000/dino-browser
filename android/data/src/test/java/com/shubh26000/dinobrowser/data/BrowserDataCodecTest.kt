@@ -12,6 +12,13 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class BrowserDataCodecTest {
+    @Test
+    fun allDomainExceptionsSurviveRestart() {
+        val domains = (1..125).map { "host$it.example.org" }.toSet()
+        val data = BrowserData(preferences = Preferences(sites = mapOf("example.org" to SitePreferences(allowedDomains = domains))))
+        assertEquals(domains, BrowserDataCodec.decode(BrowserDataCodec.encode(data)).preferences.sites["example.org"]?.allowedDomains)
+    }
+
     @org.junit.Test
     fun revisionPreferencesAndTabOrderRoundTrip() {
         val preferences = Preferences(

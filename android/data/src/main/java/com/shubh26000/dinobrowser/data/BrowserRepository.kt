@@ -95,10 +95,14 @@ class BrowserRepository(private val context: Context) {
         val all = (library.value as? LibraryState.Ready)?.data?.bookmarks ?: error("The library is unavailable.")
         val html = buildString {
             append("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Dino bookmarks</TITLE>\n<DL><p>\n")
-            for (bookmark in all) {
-                append("<DT><A HREF=\"")
-                append(Html.escapeHtml(bookmark.url).replace("\"", "&quot;"))
-                append("\">").append(Html.escapeHtml(bookmark.title)).append("</A>\n")
+            for ((folder, items) in all.groupBy(Bookmark::folder)) {
+                if (folder.isNotEmpty()) append("<DT><H3>").append(Html.escapeHtml(folder)).append("</H3>\n<DL><p>\n")
+                for (bookmark in items) {
+                    append("<DT><A HREF=\"")
+                    append(Html.escapeHtml(bookmark.url).replace("\"", "&quot;"))
+                    append("\">").append(Html.escapeHtml(bookmark.title)).append("</A>\n")
+                }
+                if (folder.isNotEmpty()) append("</DL><p>\n")
             }
             append("</DL><p>\n")
         }
@@ -108,23 +112,38 @@ class BrowserRepository(private val context: Context) {
     suspend fun importBookmarks(source: Uri): Int {
         val parsed = withContext(Dispatchers.IO) {
             val text = readDocument(source, 3 * 1024 * 1024).toString(Charsets.UTF_8)
-            BOOKMARK_LINK.findAll(text).take(MAX_BOOKMARKS).mapNotNull { entry ->
-                val url = Html.fromHtml(entry.groupValues[2], Html.FROM_HTML_MODE_COMPACT).toString()
-                if (!isWebAddress(url)) {
-                    null
-                } else {
-                    Bookmark(
-                        UUID.randomUUID().toString(),
-                        url,
-                        Html.fromHtml(entry.groupValues[3], Html.FROM_HTML_MODE_COMPACT).toString().trim().ifBlank { url }.take(512)
-                    )
+            val folders = mutableListOf<String>()
+            var pending = ""
+            fun decode(value: String) = Html.fromHtml(value, Html.FROM_HTML_MODE_COMPACT).toString().trim()
+            BOOKMARK_LINK.findAll(text).mapNotNull { entry ->
+                val values = entry.groupValues
+                when {
+                    entry.value.startsWith("<h3", true) -> pending = decode(values[4]).take(160)
+                    entry.value.startsWith("<dl", true) -> {
+                        folders.add(pending)
+                        pending = ""
+                    }
+                    entry.value.startsWith("</dl", true) -> folders.removeLastOrNull()
+                    else -> {
+                        val url = decode(values[2])
+                        if (isWebAddress(url)) {
+                            return@mapNotNull Bookmark(
+                                UUID.randomUUID().toString(),
+                                url,
+                                decode(values[3]).ifBlank { url }.take(512),
+                                folders.lastOrNull().orEmpty()
+                            )
+                        }
+                    }
                 }
-            }.toList()
+                null
+            }.distinctBy(Bookmark::url).take(MAX_BOOKMARKS + 1).toList()
         }
         if (parsed.isEmpty()) return 0
         var added = 0
         update { before ->
-            val merged = (before.bookmarks + parsed).distinctBy(Bookmark::url).take(MAX_BOOKMARKS)
+            val merged = (before.bookmarks + parsed).distinctBy(Bookmark::url)
+            check(merged.size <= MAX_BOOKMARKS) { "Import exceeds the $MAX_BOOKMARKS bookmark limit. No changes made." }
             added = merged.size - before.bookmarks.size
             before.copy(bookmarks = merged)
         }
@@ -186,7 +205,7 @@ class BrowserRepository(private val context: Context) {
 
     private companion object {
         val BOOKMARK_LINK = Regex(
-            """<a\b[^>]*?\bhref\s*=\s*(["'])([^"'<>]{1,8192})\1[^>]*>(.{0,1024}?)</a\s*>""",
+            """<a\b[^>]*?\bhref\s*=\s*(["'])([^"'<>]{1,8192})\1[^>]*>(.{0,8192}?)</a\s*>|<h3\b[^>]*>(.{0,2048}?)</h3\s*>|</?dl\b[^>]*>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         )
     }
@@ -207,7 +226,7 @@ class BrowserRepository(private val context: Context) {
             val next = if (existing) {
                 all.bookmarks.filterNot { it.url == url }
             } else {
-                if (all.bookmarks.size >= MAX_BOOKMARKS) return@update all
+                check(all.bookmarks.size < MAX_BOOKMARKS) { "Bookmark limit reached ($MAX_BOOKMARKS). Remove a bookmark first." }
                 all.bookmarks + Bookmark(UUID.randomUUID().toString(), url, title.take(512), folder.trim().take(160))
             }
             all.copy(bookmarks = next)
@@ -246,8 +265,8 @@ class BrowserRepository(private val context: Context) {
     suspend fun bookmarkPages(pages: List<Pair<String, String>>) = update { data ->
         val saved = data.bookmarks.mapTo(mutableSetOf(), Bookmark::url)
         val additions = pages.asSequence().filter { (url, _) -> isWebAddress(url) && saved.add(url) }
-            .take((MAX_BOOKMARKS - data.bookmarks.size).coerceAtLeast(0))
             .map { (url, title) -> Bookmark(UUID.randomUUID().toString(), url, title.take(512)) }.toList()
+        check(saved.size <= MAX_BOOKMARKS) { "Selection exceeds the $MAX_BOOKMARKS bookmark limit. No changes made." }
         data.copy(bookmarks = data.bookmarks + additions)
     }
 

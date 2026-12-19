@@ -112,7 +112,7 @@ internal object BrowserDataCodec {
                                     put("muted", rule.muted)
                                     put("equalizer", rule.equalizer)
                                     put("bands", JSONArray(rule.bands.take(10)))
-                                    put("allowed", JSONArray(rule.allowedDomains.take(100)))
+                                    put("allowed", JSONArray(rule.allowedDomains.toList()))
                                     put("aggressive", rule.aggressive)
                                     put("blockScripts", rule.blockScripts)
                                 }
@@ -356,7 +356,7 @@ internal object BrowserDataCodec {
                     muted = rule.flag("muted"),
                     equalizer = rule.flag("equalizer"),
                     bands = List(10) { index -> (rule.optJSONArray("bands")?.opt(index) as? Int ?: 0).coerceIn(-12, 12) },
-                    allowedDomains = (0 until minOf(100, allowed?.length() ?: 0))
+                    allowedDomains = (0 until (allowed?.length() ?: 0))
                         .mapNotNull { allowed?.opt(it) as? String }
                         .filter { it.length <= 253 && isWebAddress("https://$it/") }.toSet(),
                     aggressive = rule.opt("aggressive") as? Boolean,
