@@ -5,7 +5,7 @@ Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and An
 ## Dino Glass 0.6.15 · build 22
 
 > [!WARNING]
-> **Android 0.6.15 · Play Protect review pending.** Play Protect blocked build 21 during an upgrade test. The public download is **build 22**. We have verified its signature and checksum, but installation from 0.6.14 remains unconfirmed. Keep Play Protect enabled. If Android warns you or blocks installation, stop and stay on your current version.
+> **Android 0.6.16 (build 23) is on hold.** Google Play Protect blocked installation during an upgrade test from 0.6.15. The [source changes](https://github.com/shubh26000/dino-browser/commit/f84bc65) are available for review. The public APK and in-app channel remain on 0.6.15 (build 22), whose Play Protect status is unconfirmed. Keep Play Protect enabled and stop if Android warns you.
 
 - **Tab gestures** let you swipe left or right to close a card. Short drags spring back. Undo shows the tab title. After closing the last regular tab, tap **+** to open a new page.
 - **Updates** require Android confirmation. If Android reports a blocked installation or verification failure, Dino discards the staged file and waits for a newer build.
