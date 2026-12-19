@@ -27,14 +27,16 @@ async function verify() {
   } finally {
     await old.electronApp.close();
   }
+  await fs.rename(path.join(root, 'old/Dino Browser.app'), path.join(root, 'previous.app'));
   const mount = path.join(root, 'image');
   execFileSync('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, dmg]);
   try {
-    execFileSync('ditto', [path.join(mount, 'Dino Browser.app'), path.join(root, 'new/Dino Browser.app')]);
+    execFileSync('ditto', [path.join(mount, 'Dino Browser.app'), path.join(root, 'old/Dino Browser.app')]);
   } finally {
     execFileSync('hdiutil', ['detach', mount]);
   }
-  const next = await start('new');
+  console.log('Reopening at original application path');
+  const next = await start('old');
   try {
     assert.equal((await next.uiPage.evaluate(() => window.browser.getAbout())).version, '2.0.7');
     assert.equal((await next.uiPage.evaluate(() => window.browser.getLibrary())).settings.macGlass, 'clear');
@@ -44,4 +46,4 @@ async function verify() {
   }
 }
 setTimeout(() => process.exit(1), 240000).unref();
-verify().catch(error => { console.error(error); process.exitCode = 1; });
+verify().catch(error => { console.error(error); process.exit(1); });

@@ -40,7 +40,10 @@ async function launchBrowser({
   proc?.stdout?.on('data', (d) => logs.mainStdout.push(d.toString()));
   proc?.stderr?.on('data', (d) => logs.mainStderr.push(d.toString()));
 
-  const uiPage = await electronApp.firstWindow();
+  const uiPage = await electronApp.firstWindow({ timeout: 60000 }).catch(error => {
+    console.error('Startup diagnostics', logs.mainStderr.slice(-12), logs.mainStdout.slice(-5));
+    throw error;
+  });
   uiPage.on('console', (msg) => logs.rendererConsole.push(`[${msg.type()}] ${msg.text()}`));
   uiPage.on('pageerror', (err) => logs.rendererErrors.push(err.message));
 
