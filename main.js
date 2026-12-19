@@ -55,6 +55,7 @@ const {
   isCanceledNavigation,
   isTrustedUiUrl,
   normalizeAddress,
+  searchUrl,
 } = require('./navigation');
 
 const UI_URL = pathToFileURL(path.join(__dirname, 'index.html')).href;
@@ -2078,7 +2079,7 @@ function showPageContextMenu(contents, params, controller = null) {
     }
     if (params.selectionText) {
       template.push(
-        { label: 'Search for selected text', click: () => openTab(normalizeAddress(params.selectionText, store.state.settings.searchEngine)) },
+        { label: 'Search for selected text', click: () => openTab(searchUrl(params.selectionText, store.state.settings.searchEngine)) },
         { role: 'copy' },
         { type: 'separator' },
       );

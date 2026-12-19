@@ -443,7 +443,7 @@ class BrowserStore {
   snapshot() {
     return {
       sound: normalizeSound(this.state.sound),
-      history: this.state.history.map((entry) => ({ ...entry })),
+      history: globalThis.structuredClone(this.state.history),
       bookmarks: this.state.bookmarks.map((entry) => ({ ...entry })),
       downloads: this.state.downloads.map((entry) => ({ ...entry })),
       settings: globalThis.structuredClone(this.state.settings),
@@ -493,6 +493,11 @@ class BrowserStore {
     const existing = this.state.history.find((entry) => entry.url === url);
     if (existing) {
       existing.title = safeTitle;
+      // Keep one anchor before the longest selectable deletion range.
+      const floor = visitedAt - 30 * 86400000;
+      const previous = [...(existing.previousVisits || []), existing.visitedAt];
+      const anchor = previous.findLastIndex(time => time < floor);
+      existing.previousVisits = previous.slice(Math.max(0, anchor));
       existing.visitedAt = visitedAt;
       existing.visits += 1;
     } else {
@@ -526,6 +531,7 @@ class BrowserStore {
   }
 
   toggleBookmark(url, title, options = {}) {
+    url = getNormalizedBookmarkUrl(url);
     if (!isAllowedNavigation(url) || url.length > 4096) {
       throw new TypeError('Only HTTP and HTTPS pages can be bookmarked.');
     }
@@ -550,6 +556,7 @@ class BrowserStore {
   }
 
   upsertBookmark(url, { title, folder, favicon } = {}) {
+    url = getNormalizedBookmarkUrl(url);
     if (!isAllowedNavigation(url) || url.length > 4096) {
       throw new TypeError('Only HTTP and HTTPS pages can be bookmarked.');
     }
@@ -653,10 +660,11 @@ class BrowserStore {
     }
     const existingUrls = new Set(this.state.bookmarks.map((entry) => entry.url));
     let imported = 0;
-    for (const entry of entries) {
+    for (const raw of entries) {
+      if (!isRecord(raw) || typeof raw.url !== 'string') continue;
+      const entry = { ...raw, url: getNormalizedBookmarkUrl(raw.url) };
       if (
-        !isRecord(entry)
-        || typeof entry.title !== 'string'
+        typeof entry.title !== 'string'
         || typeof entry.url !== 'string'
         || entry.url.length > 4096
         || !isAllowedNavigation(entry.url)
@@ -870,7 +878,17 @@ class BrowserStore {
   clearHistorySince(cutoff) {
     if (!Number.isFinite(cutoff)) throw new TypeError('History cutoff must be a timestamp.');
     const previousLength = this.state.history.length;
-    this.state.history = this.state.history.filter((entry) => entry.visitedAt < cutoff);
+    this.state.history = this.state.history.filter((entry) => {
+      if (entry.visitedAt < cutoff) return true;
+      const kept = (entry.previousVisits || []).filter(time => time < cutoff);
+      if (!kept.length) return false;
+      entry.visits -= entry.previousVisits.length + 1 - kept.length;
+      entry.visitedAt = kept.pop();
+      entry.previousVisits = kept;
+      entry.title = entry.url.slice(0, ENTRY_TITLE_MAX_LENGTH);
+      delete entry.favicon;
+      return true;
+    }).sort((a, b) => b.visitedAt - a.visitedAt);
     return previousLength - this.state.history.length;
   }
 
@@ -924,6 +942,7 @@ class BrowserStore {
   }
 
   addBookmark(url, title, options = {}) {
+    url = getNormalizedBookmarkUrl(url);
     if (!isAllowedNavigation(url) || url.length > 4096) return false;
     if (this.state.bookmarks.some((entry) => entry.url === url)) return false;
     if (this.state.bookmarks.length >= BOOKMARK_LIMIT) throw new Error(`The bookmark limit of ${BOOKMARK_LIMIT} has been reached.`);
@@ -1255,6 +1274,11 @@ function parseState(text) {
 
   let historyIcons = 0;
   const history = saved.history.slice(0, HISTORY_LIMIT).map(({ favicon, ...entry }) => {
+    if (entry.visits > 1 && Array.isArray(entry.previousVisits)) {
+      entry.previousVisits = entry.previousVisits.filter(Number.isFinite).slice(1 - entry.visits);
+    } else {
+      delete entry.previousVisits;
+    }
     entry.title = entry.title.slice(0, ENTRY_TITLE_MAX_LENGTH);
     const safeFavicon = sanitizeBookmarkFavicon(favicon);
     if (safeFavicon && historyIcons < HISTORY_FAVICON_LIMIT) {
@@ -1269,6 +1293,7 @@ function parseState(text) {
     sound: normalizeSound(saved.sound),
     bookmarks: saved.bookmarks.slice(0, BOOKMARK_LIMIT).map((entry) => ({
       ...entry,
+      url: getNormalizedBookmarkUrl(entry.url).length <= 4096 ? getNormalizedBookmarkUrl(entry.url) : entry.url,
       title: entry.title.slice(0, ENTRY_TITLE_MAX_LENGTH),
       folder: sanitizeBookmarkFolder(entry.folder),
       favicon: sanitizeBookmarkFavicon(entry.favicon),

@@ -26,3 +26,12 @@ test('Mac feed rejects mismatched assets and corrupted downloads', async () => {
   }
   await assert.rejects(verify(__filename, { size: require('node:fs').statSync(__filename).size, digest: 'bad' }), /checksum/);
 });
+
+test('Mac discovery continues past a full page of other platforms', async () => {
+  const pages = [Array(100).fill({ tag_name: 'v3.0.0' }), [release('2.0.8')]];
+  const found = await require('./mac-update').fromReleases('2.0.5', false, async url => {
+    const page = Number(new URL(url).searchParams.get('page'));
+    return { ok: true, json: async () => pages[page - 1] };
+  });
+  assert.equal(found.version, '2.0.8');
+});

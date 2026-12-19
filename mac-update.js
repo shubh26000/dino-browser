@@ -31,13 +31,19 @@ function selectUpdate(releases, current, signed = false) {
   return best;
 }
 
-async function fromReleases(current, signed) {
-  const response = await fetch('https://api.github.com/repos/' + repo + '/releases?per_page=100', {
-    signal: AbortSignal.timeout(20000), redirect: 'error',
-    headers: { 'User-Agent': 'Dino-Mac-Preview', Accept: 'application/vnd.github+json' },
-  });
-  if (!response.ok) throw new Error('GitHub returned ' + response.status);
-  return selectUpdate(await response.json(), current, signed);
+async function fromReleases(current, signed, request = fetch) {
+  const signal = AbortSignal.timeout(20000);
+  let best = null;
+  for (let page = 1; ; page++) {
+    const response = await request('https://api.github.com/repos/' + repo + '/releases?per_page=100&page=' + page, {
+      signal, redirect: 'error',
+      headers: { 'User-Agent': 'Dino-Mac-Preview', Accept: 'application/vnd.github+json' },
+    });
+    if (!response.ok) throw new Error('GitHub returned ' + response.status);
+    const releases = await response.json();
+    best = selectUpdate(releases, best?.version || current, signed) || best;
+    if (releases.length < 100) return best;
+  }
 }
 
 async function latest(current, signed) {
@@ -102,4 +108,4 @@ async function download(directory, update, progress) {
     await fs.promises.rm(temp, { recursive: true, force: true });
   }
 }
-module.exports = { latest, selectUpdate, download, verify };
+module.exports = { fromReleases, latest, selectUpdate, download, verify };
