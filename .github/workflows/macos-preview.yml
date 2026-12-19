@@ -27,19 +27,13 @@ jobs:
           node node_modules/electron/install.js
           npm test
 
-      - name: Verify public GitHub Mac update download and quarantine
-        run: node test/e2e/mac-download.js
-
-      - name: Build, test and verify Apple Silicon preview
-        run: npm run package:mac:preview
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Dino-Browser-macOS-arm64-preview
-          path: |
-            dist/mac-preview/*-arm64-preview.zip
-            dist/mac-preview/*-arm64-preview.dmg
-            dist/mac-preview/SHA256SUMS
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 14
+      - name: Verify upgrade from the public 2.0.6 package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh release download macos-v2.0.6-preview --repo "$GITHUB_REPOSITORY" -p '*.zip' -p SHA256SUMS
+          grep '[.]zip$' SHA256SUMS | shasum -a 256 -c -
+          ditto -xk Dino-Browser-2.0.6-macOS-arm64-preview.zip old
+          cd "$GITHUB_WORKSPACE"
+          node test/e2e/mac-live-upgrade.js
