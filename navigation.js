@@ -29,9 +29,10 @@ function normalizeAddress(input, searchEngine = 'google') {
   }
 
   // Avoid WHATWG shorthand IPv4 coercion for ordinary numeric searches.
-  if (/^\d+(?:\.\d+){0,2}$/.test(value)
-      || (/\s/.test(value) && !/^(?:https?:\/\/)?[^\s/?#]+[/?#]/i.test(value))) {
-    return `${engine.search}${encodeURIComponent(value)}`;
+  const parts = value.split('.', 4);
+  const authority = value.replace(/^https?:\/\//i, '').split(/[/?#]/, 1)[0];
+  if ((parts.length < 4 && parts.every(part => /^\d+$/.test(part))) || /\s/.test(authority)) {
+    return searchUrl(value, searchEngine);
   }
 
   try {
