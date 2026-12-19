@@ -2,6 +2,8 @@
   <img src="docs/screenshots/dino-browser-banner.png" width="100%" alt="Dino Browser for Windows, macOS and Android. Windows and Android start pages with forest wallpapers.">
   <p><strong>Dino Browser for Windows, macOS and Android</strong><br>
   Customize your start page, set privacy rules per site and tune audio with a ten-band equalizer.</p>
+  <p><a href="https://apps.microsoft.com/detail/9NK7PGR9XBSZ"><strong>Get Dino Browser on the Microsoft Store</strong></a><br>
+  Free public preview for Windows · Published by Shubham Pandey</p>
 </div>
 
 https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
@@ -27,7 +29,8 @@ https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
 
 | Platform | Download | Before you install |
 | :--- | :--- | :--- |
-| 🖥️ **Windows** | [**2.0.6 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.6/Dino-Browser-Setup-2.0.6.exe) | The installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.6) |
+| 🖥️ **Windows · Store** | [**Get the free preview**](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store handles installation and updates. |
+| 🖥️ **Windows · GitHub** | [**2.0.6 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.6/Dino-Browser-Setup-2.0.6.exe) | The standalone installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.6) |
 | 🍎 **macOS** | [**2.0.7 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.7-preview/Dino-Browser-2.0.7-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.7-preview/Dino-Browser-2.0.7-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.7-preview/SHA256SUMS) |
 | 📱 **Android** | [**0.6.15 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-build22-preview.apk) | Android 8.0+. [Build 22 · Play Protect review pending](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.15) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.15/Dino-Browser-Android-0.6.15-build22-preview.apk.sha256) |
 
@@ -90,7 +93,12 @@ Dino runs on Electron and Chromium. Try **Settings → Gestures → Set up gestu
 | 🛡️ Privacy | Adjust Shields per site, open isolated private windows and grant one-time media permissions on secure sites. Windows DPAPI protects your local library. |
 | 🧰 Tools | Search bookmarks and history, manage downloads, print pages and inspect source. Local unpacked extensions are experimental. |
 
-**GitHub updates** · Check **Settings → About** or let Dino download updates in the background. Choose **Restart to update** or close the browser. Dino restores your session when you reopen it. Microsoft Store installations receive updates through the Store on a separate schedule.
+### Which Windows edition should I install?
+
+- **Microsoft Store** · Open [Dino Browser - Private Browsing](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) and select **Get**. The Store manages updates on its own schedule.
+- **GitHub** · If you already use the standalone edition, check **Settings → About** or let Dino download updates in the background. Choose **Restart to update** or close the browser. Dino restores your session when you reopen it.
+
+The two editions use [separate local profiles](PRIVACY.md). If you switch editions, your bookmarks, history and settings won’t appear automatically.
 
 <details>
 <summary><strong>Keyboard shortcuts</strong></summary>
@@ -270,7 +278,8 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 
 | Channel | Tag | Notes |
 | --- | --- | --- |
-| Windows | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
+| Windows Store preview | [Microsoft Store](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store manages updates independently of GitHub releases. |
+| Windows standalone | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
 | macOS preview | `macos-v2.0.7-preview` | Apple Silicon DMG and ZIP with SHA-256 checksums. Automatic checks and verified downloads, with manual installation. |
 | Android preview | `android-v0.6.15` | Build 22 disables debugging and keeps the preview signing certificate. The updater verifies the APK before handing it to Android for confirmation. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
