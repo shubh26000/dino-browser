@@ -37,6 +37,13 @@ async function check() {
     assert.equal(counts[2], 0);
     assert.deepEqual(app.logs.rendererErrors, []);
     console.log('PASS settings, encrypted file round trip and duplicate handling');
+  } catch (error) {
+    console.error(app.logs.rendererErrors, await app.uiPage.evaluate(() => ({
+      page: document.querySelector('#internal-page h1')?.textContent,
+      search: document.querySelector('#internal-page .page-search')?.value,
+      address: document.querySelector('#address')?.value
+    })));
+    throw error;
   } finally { await app.close(); }
 }
 

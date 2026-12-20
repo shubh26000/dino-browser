@@ -2331,7 +2331,25 @@ function renderSettingsPage() {
       });
       transfer.append(action);
     }
-    addSetting('Transfer bookmarks', 'Move bookmark titles and links between Dino devices with a passphrase. Import merges by URL. Keep your passphrase separate from the file.', transfer);
+    const syncStatus = document.createElement('span');
+    syncStatus.setAttribute('role', 'status');
+    const checkSync = mode => {
+      if (mode === 'sync' && phrase.value.length < 8) return phrase.focus();
+      const request = window.browser.transferLinks(mode, mode === 'sync' ? phrase.value : '');
+      if (mode !== 'status') phrase.value = '';
+      run(request.then(status => { syncStatus.textContent = 'Sync · ' + status; }));
+    };
+    for (const mode of ['sync', 'stop']) {
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'secondary-button';
+      action.textContent = mode === 'sync' ? 'Sync shared folder' : 'Stop sync';
+      action.onclick = () => checkSync(mode);
+      transfer.append(action);
+    }
+    transfer.append(syncStatus);
+    checkSync('status');
+    addSetting('Transfer bookmarks', 'Sync all titles and links every 30 seconds until quit. Choose the same dedicated synced folder and passphrase on each device. Additions only. Deleted links can return on reconnect.', transfer);
   }
   const startupBehavior = makeSelect(
     [['home', 'Open start page'], ['continue', 'Continue where you left off']],
@@ -3204,15 +3222,12 @@ function renderInternalPage(page, preserveSearch = false) {
   else if (page === 'settings') renderSettingsPage();
   else if (page === 'shields') renderShieldsSettingsPage();
   else if (page === 'extensions') renderExtensionsPage();
-  else if (page === 'tab-search') renderTabSearchPage();
+  else if (page === 'tab-search') renderTabSearchPage(searchQuery, restoreSearchFocus);
   else if (page === 'downloads') renderDownloadsPage(searchQuery, restoreSearchFocus);
   else if (page === 'error') renderErrorPage(browserState.error);
 }
 
-function renderTabSearchPage() {
-  const previousSearch = internalPage.querySelector('.tab-search-input');
-  const previousQuery = previousSearch?.value || '';
-  const restoreSearchFocus = document.activeElement === previousSearch;
+function renderTabSearchPage(previousQuery, restoreSearchFocus) {
   tabSearchSignature = getTabSearchSignature();
   internalPage.append(makePageHeading('Search tabs', 'Find an open tab or restore a recently closed one.'));
   const search = document.createElement('input');
@@ -3255,7 +3270,7 @@ function renderTabSearchPage() {
     const updateLabel = () => {
       filter.textContent = search.dataset.duplicates ? 'Show all tabs' : `Show duplicate tabs (${duplicateCount})`;
     };
-    search.dataset.duplicates = previousSearch?.dataset.duplicates || '';
+    search.dataset.duplicates = '';
     filter.addEventListener('click', () => {
       search.dataset.duplicates = search.dataset.duplicates ? '' : 'yes';
       updateLabel();
@@ -3290,7 +3305,7 @@ function renderTabSearchPage() {
   };
   search.addEventListener('input', renderMatches);
   renderMatches();
-  if (restoreSearchFocus || !previousSearch) search.focus();
+  if (restoreSearchFocus || !previousQuery) search.focus();
 }
 
 function formatDownloadSource(url) {
@@ -3738,6 +3753,7 @@ function renderState(state) {
     || tabSearchChanged
   )) {
     renderInternalPage(state.internalPage);
+    applyPendingSearch();
     if (state.internalPage !== previousInternalPage && state.internalPage !== 'home'
       && !document.body.classList.contains('reduce-motion')) {
       const style = window.getComputedStyle(internalPage);
@@ -4308,6 +4324,17 @@ newTabButton.addEventListener('auxclick', (event) => {
     run(window.browser.newTab());
   }
 });
+let pendingSearch;
+function applyPendingSearch() {
+  if (!pendingSearch || browserState.activeTabId !== pendingSearch.id || browserState.internalPage !== pendingSearch.page) return;
+  const input = internalPage.querySelector('.page-search');
+  if (!input) return;
+  input.value = pendingSearch.query;
+  pendingSearch = null;
+  input.dispatchEvent(new window.Event('input'));
+  input.focus();
+}
+
 function submitAddress(value) {
   const match = /^@(tabs|history|bookmarks)(?=\s|$)/i.exec(value.trim());
   if (!match) return run(window.browser.navigate(value));
@@ -4316,15 +4343,9 @@ function submitAddress(value) {
   const query = value.trim().slice(match[0].length).trim();
   if (isPrivateWindow) return showToast('Local library search is available in a regular window.');
   run(window.browser.openInternal(page).then(id => {
-    // State IPC is coalesced until the next paint. Only target the tab we opened.
-    requestAnimationFrame(() => {
-      if (browserState.activeTabId !== id || browserState.internalPage !== page) return;
-      const input = internalPage.querySelector('.page-search');
-      if (!input) return;
-      input.value = query;
-      input.dispatchEvent(new window.Event('input'));
-      input.focus();
-    });
+    pendingSearch = { id, page, query };
+    applyPendingSearch();
+    window.setTimeout(() => { if (pendingSearch?.id === id) pendingSearch = null; }, 10000);
   }));
 }
 document.querySelector('#address-form').addEventListener('submit', (event) => {

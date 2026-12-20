@@ -3582,10 +3582,53 @@ ipcMain.handle('browser:restart', (event) => {
   assertTrustedUiSender(event);
   restartBrowser();
 });
+let linkSession;
+let linkStatus = 'Off';
+function stopLinkSync(status = 'Off') {
+  linkSession?.stop();
+  clearTimeout(linkSession?.timer);
+  linkSession = null;
+  linkStatus = status;
+}
+app.on('will-quit', () => stopLinkSync());
+
+async function mergeLinks(entries) {
+  const urls = new Set([...store.snapshot().bookmarks, ...entries].map(entry => entry.url));
+  if (urls.size > require('./browser-store').BOOKMARK_LIMIT) throw new Error('Transfer exceeds the bookmark limit. No changes made.');
+  const count = store.importBookmarks(entries);
+  if (count) await persistAndSendLibrary({ errorMessage: 'Imported bookmarks could not be saved.' });
+  return count;
+}
+
+async function startLinkSync(folder, phrase) {
+  stopLinkSync('Connecting');
+  const session = require('./privacy/link-sync').createSync(folder, phrase, () => store.snapshot().bookmarks, mergeLinks);
+  linkSession = session;
+  const cycle = async () => {
+    try {
+      await session.tick();
+      if (linkSession !== session) return;
+      linkStatus = 'Active';
+      session.timer = setTimeout(cycle, 30000);
+    } catch {
+      if (linkSession === session) stopLinkSync('Stopped. Check folder, passphrase and bookmark limits.');
+    }
+  };
+  await cycle();
+  return linkStatus;
+}
+
 ipcMain.handle('browser:transfer-links', async (event, mode, phrase) => {
   if (assertTrustedUiSender(event)) throw new Error('Use a regular window for bookmark transfers.');
-  if (!['import', 'export'].includes(mode) || typeof phrase !== 'string' || phrase.length < 8 || phrase.length > 1024) {
+  if (mode === 'status') return linkStatus;
+  if (mode === 'stop') { stopLinkSync(); return linkStatus; }
+  if (!['import', 'export', 'sync'].includes(mode) || typeof phrase !== 'string' || phrase.length < 8 || phrase.length > 1024) {
     throw new Error('Provide a passphrase of 8 to 1024 characters.');
+  }
+  if (mode === 'sync') {
+    const picked = await dialog.showOpenDialog(browserWindow, { title: 'Sync all bookmarks to a dedicated shared folder', properties: ['openDirectory'] });
+    if (picked.canceled || picked.filePaths.length !== 1) return linkStatus;
+    return startLinkSync(picked.filePaths[0], phrase);
   }
   const { encryptLinks, decryptLinks, limit } = require('./privacy/link-transfer');
   const filters = [{ name: 'Encrypted Dino bookmarks', extensions: ['dinolinks'] }];
@@ -3615,11 +3658,7 @@ ipcMain.handle('browser:transfer-links', async (event, mode, phrase) => {
   } finally {
     await file.close();
   }
-  const urls = new Set([...store.snapshot().bookmarks, ...entries].map(entry => entry.url));
-  if (urls.size > require('./browser-store').BOOKMARK_LIMIT) throw new Error('Transfer exceeds the bookmark limit. No changes made.');
-  const count = store.importBookmarks(entries);
-  if (count) await persistAndSendLibrary({ errorMessage: 'Imported bookmarks could not be saved.' });
-  return count;
+  return mergeLinks(entries);
 });
 ipcMain.handle('browser:import-bookmarks', async (event) => {
   assertTrustedUiSender(event);
