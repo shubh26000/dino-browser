@@ -11,6 +11,7 @@ async function verify() {
   const exe = 'Dino Browser.app/Contents/MacOS/Dino Browser';
   const start = folder => launchBrowser({ installedExecutable: path.join(root, folder, exe), userDataDir });
   const old = await start('old');
+  console.log('Source application', await old.electronApp.evaluate(({ app }) => app.getName()));
   let encrypted;
   const dmg = path.join(userDataDir, 'MacUpdates', 'Dino-Browser-2.0.7-macOS-arm64-preview.dmg');
   try {
@@ -42,6 +43,8 @@ async function verify() {
     execFileSync('hdiutil', ['detach', mount]);
   }
   console.log('Reopening at original application path');
+  const identity = folder => execFileSync('codesign', ['-d', '-r-', path.join(root, folder, 'Dino Browser.app')], { encoding: 'utf8' });
+  assert.equal(identity('old'), identity('reference'), 'Installed image must match the reference app');
   const next = await start('old');
   try {
     assert.equal((await next.uiPage.evaluate(() => window.browser.getAbout())).version, '2.0.7');

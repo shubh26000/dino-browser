@@ -64,11 +64,6 @@ jobs:
           for dir in old reference; do
             codesign --verify --deep --strict "$dir/Dino Browser.app"
           done
-          # The two ad hoc builds have different identities. Model an explicit
-          # grant on a new random test item only. Never edit an existing item.
           test "$HOST_TYPE" = github-hosted
-          security add-generic-password -a 'Dino Browser' -s 'Dino Browser Safe Storage' \
-            -w "$(openssl rand -base64 16)" \
-            -T "$PWD/old/Dino Browser.app" -T "$PWD/reference/Dino Browser.app"
       - name: Verify actual in-app download and encrypted migration after Keychain authorization
-        run: node test/e2e/mac-live-upgrade.js
+        run: bash test/e2e/mac-upgrade-fixture.sh
