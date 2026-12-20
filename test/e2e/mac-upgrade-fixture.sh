@@ -31,9 +31,28 @@ identity() {
 first="$(identity "$old")"
 second="$(identity "$new")"
 [[ "$first" != "$second" ]]
-# Grant only the two pinned binaries access to this synthetic credential.
-security add-generic-password -a 'dino-browser' -s 'dino-browser Safe Storage' \
-  -w "$(openssl rand -base64 16)" -T "$old" -T "$new" "$fixture"
-security set-generic-password-partition-list -a 'dino-browser' -s 'dino-browser Safe Storage' \
+# Discover Electron's storage label in an empty keychain with a throwaway profile.
+# Read only the service/account attributes, never the generated password.
+node <<'JS'
+const { launchBrowser } = require('./test/e2e/harness');
+const path = require('node:path');
+(async () => {
+  const probe = await launchBrowser({
+    installedExecutable: path.join(process.env.RUNNER_TEMP, 'old/Dino Browser.app/Contents/MacOS/Dino Browser'),
+    userDataDir: path.join(process.env.RUNNER_TEMP, 'name-probe')
+  });
+  await probe.electronApp.close();
+})().catch(err => { console.error(err); process.exit(1); });
+JS
+attributes="$(security find-generic-password "$fixture")"
+account="$(awk -F'"' '/"acct"/{print $4}' <<< "$attributes")"
+service="$(awk -F'"' '/"svce"/{print $4}' <<< "$attributes")"
+echo "Fixture service: $service, account: $account"
+[[ "$service" == *" Safe Storage" && -n "$account" ]]
+security delete-generic-password -a "$account" -s "$service" "$fixture"
+# Grant only the two pinned executables access to this synthetic credential.
+security add-generic-password -a "$account" -s "$service" \
+  -w "$(openssl rand -base64 16)" -T "$old/Contents/MacOS/Dino Browser" -T "$new/Contents/MacOS/Dino Browser" "$fixture"
+security set-generic-password-partition-list -a "$account" -s "$service" \
   -S "$first,$second" -k "$password" "$fixture" >/dev/null
 node test/e2e/mac-live-upgrade.js
