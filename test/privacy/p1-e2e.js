@@ -330,24 +330,31 @@ async function runP1E2E() {
 
     // 7. Forget this site when closed
     await ui.evaluate(() => window.browser.setSiteOverride('ephemeral.example', { forgetOnClose: true }));
-    const ephemeralTabId = await ui.evaluate((u) => window.browser.newTab(u), `https://ephemeral.example:${httpsPort}/forget?write=1`);
-    await sleep(1000);
-    const beforeClose = await app.evaluate(({ webContents }) => {
-      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('ephemeral.example'));
-      return wc.executeJavaScript('({ ls: localStorage.getItem("ephemeral_key"), c: document.cookie })');
-    });
+    const readEphemeral = async (url, expression) => {
+      const deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        const snapshot = await app.evaluate(({ webContents }, { url, expression }) => {
+          const wc = webContents.getAllWebContents().find(c => !c.isDestroyed() && c.getURL() === url);
+          if (!wc || wc.isLoadingMainFrame()) return null;
+          return wc.executeJavaScript(expression);
+        }, { url, expression });
+        if (snapshot) return snapshot;
+        await sleep(100);
+      }
+      throw new Error('Timed out waiting for ' + url);
+    };
+    const readUrl = `https://ephemeral.example:${httpsPort}/forget`;
+    const writeUrl = readUrl + '?write=1';
+    const ephemeralTabId = await ui.evaluate((u) => window.browser.newTab(u), writeUrl);
+    const beforeClose = await readEphemeral(writeUrl, '({ ls: localStorage.getItem("ephemeral_key"), c: document.cookie })');
     assert.equal(beforeClose.ls, 'saved_secret');
     assert.ok(beforeClose.c.includes('ephemeral_sid=xyz'));
 
     // Close ephemeral tab and wait > 2s grace timer
     await ui.evaluate((id) => window.browser.closeTab(id), ephemeralTabId);
     await sleep(2700);
-    await ui.evaluate((u) => window.browser.newTab(u), `https://ephemeral.example:${httpsPort}/forget`);
-    await sleep(1000);
-    const afterReopen = await app.evaluate(({ webContents }) => {
-      const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('ephemeral.example'));
-      return wc.executeJavaScript('({ ls: window.__beforeLs, c: window.__beforeCookie })');
-    });
+    await ui.evaluate((u) => window.browser.newTab(u), readUrl);
+    const afterReopen = await readEphemeral(readUrl, '({ ls: window.__beforeLs, c: window.__beforeCookie })');
     assert.equal(afterReopen.ls, null, 'localStorage must be cleared after tab closed with forgetOnClose');
     assert.equal(afterReopen.c, '', 'Cookies must be cleared after tab closed with forgetOnClose');
 
