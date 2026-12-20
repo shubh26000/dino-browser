@@ -257,4 +257,18 @@ jobs:
           if (-not (Test-Path -LiteralPath $previousPath)) {
             gh release download "v$previousVersion" --pattern $previousInstaller --dir $env:RUNNER_TEMP
           }
+          # Wait for the public endpoint used by electron-updater, which can
+          # lag behind the authenticated API immediately after publication.
+          $endpoint = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest"
+          $deadline = [DateTime]::UtcNow.AddMinutes(4)
+          do {
+            try {
+              $published = Invoke-RestMethod -Uri $endpoint -Headers @{ Accept = 'application/json' } -TimeoutSec 15
+              if ($published.tag_name -ceq $env:DINO_RELEASE_TAG) { break }
+            } catch {
+              Write-Warning "The public update feed is not ready yet."
+            }
+            if ([DateTime]::UtcNow -ge $deadline) { throw "Public feed did not reach $env:DINO_RELEASE_TAG" }
+            Start-Sleep -Seconds 10
+          } while ($true)
           node test/e2e/installer-lifecycle.js $previousPath $previousVersion --automatic
