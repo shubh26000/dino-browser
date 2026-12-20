@@ -154,11 +154,17 @@ async function run() {
     console.log('Checking download');
     await ui.evaluate(downloadPath => window.browser.updateSettings({ downloadPath, askDownloadLocation: false }), downloadDir);
     await browser.evalInWebView(homeUrl, 'document.location.href = "/download/attachment"');
-    const completed = await ui.waitForFunction(async () => (await window.browser.getLibrary()).downloads.find(
-      item => item.filename === 'fixture-sample.txt' && item.state === 'completed' && item.savePath), null, { timeout: 15000 });
+    // Await each IPC response before deciding whether to poll again.
+    let download;
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      download = await ui.evaluate(async () => (await window.browser.getLibrary()).downloads.find(
+        item => item.filename === 'fixture-sample.txt'));
+      if (download?.state === 'completed') break;
+      await require('node:timers/promises').setTimeout(150);
+    }
+    assert.equal(download?.state, 'completed', JSON.stringify(download ?? 'No fixture download recorded'));
     const savedFile = path.join(downloadDir, 'fixture-sample.txt');
-    const download = await completed.jsonValue();
-    await completed.dispose();
     assert.equal(download.savePath, savedFile);
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     console.log('Completed fixture download', download.savePath, await fs.readdir(downloadDir));
