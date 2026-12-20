@@ -28,6 +28,11 @@ jobs:
           npm run lint -- --max-warnings=0
           npm test
 
+      - name: Exercise search, settings and encrypted transfers on Apple Silicon
+        run: |
+          test "$(uname -m)" = arm64
+          node test/e2e/device-tools.js
+
       - name: Verify live Apple Silicon download
         run: node test/e2e/mac-download.js
 

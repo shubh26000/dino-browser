@@ -1240,7 +1240,7 @@ function renderStartPageContent(focusSearch = false) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const query = search.value.trim();
-    if (query) run(window.browser.navigate(query));
+    if (query) submitAddress(query);
   });
   const provider = document.createElement('span');
   provider.className = 'home-search-provider';
@@ -2303,6 +2303,36 @@ function renderSettingsPage() {
     'Choose bookmarks file…',
     () => run(window.browser.importBookmarks().then((count) => showToast(count ? `Imported ${count} bookmarks.` : 'No new bookmarks imported.'))),
   );
+  if (!isPrivateWindow) {
+    const transfer = document.createElement('div');
+    transfer.className = 'page-actions';
+    const phrase = document.createElement('input');
+    phrase.type = 'password';
+    phrase.autocomplete = 'new-password';
+    phrase.placeholder = 'Passphrase (8+ characters)';
+    phrase.setAttribute('aria-label', 'Bookmark transfer passphrase');
+    phrase.maxLength = 1024;
+    transfer.append(phrase);
+    for (const mode of ['export', 'import']) {
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'secondary-button';
+      action.textContent = mode === 'export' ? 'Export encrypted file' : 'Merge from file';
+      action.addEventListener('click', () => {
+        if (phrase.value.length < 8) {
+          phrase.focus();
+          return showToast('Enter a passphrase with at least 8 characters.');
+        }
+        const operation = window.browser.transferLinks(mode, phrase.value);
+        phrase.value = '';
+        run(operation.then(count => {
+          if (count !== null) showToast((mode === 'export' ? 'Exported ' : 'Added ') + count + ' bookmarks.');
+        }));
+      });
+      transfer.append(action);
+    }
+    addSetting('Transfer bookmarks', 'Move bookmark titles and links between Dino devices with a passphrase. Import merges by URL. Keep your passphrase separate from the file.', transfer);
+  }
   const startupBehavior = makeSelect(
     [['home', 'Open start page'], ['continue', 'Continue where you left off']],
     library.settings.startupBehavior,
@@ -3213,11 +3243,33 @@ function renderTabSearchPage() {
     closed.append(row);
   }
   if (!closed.childElementCount) closed.append(makeEmptyState('No recently closed tabs.'));
+  const counts = new Map();
+  for (const tab of browserState.tabs) {
+    if (/^https?:/i.test(tab.url)) counts.set(tab.url, (counts.get(tab.url) || 0) + 1);
+  }
+  const duplicateCount = [...counts.values()].filter(n => n > 1).reduce((sum, n) => sum + n, 0);
+  if (duplicateCount) {
+    const filter = document.createElement('button');
+    filter.className = 'secondary-button';
+    filter.type = 'button';
+    const updateLabel = () => {
+      filter.textContent = search.dataset.duplicates ? 'Show all tabs' : `Show duplicate tabs (${duplicateCount})`;
+    };
+    search.dataset.duplicates = previousSearch?.dataset.duplicates || '';
+    filter.addEventListener('click', () => {
+      search.dataset.duplicates = search.dataset.duplicates ? '' : 'yes';
+      updateLabel();
+      renderMatches();
+    });
+    updateLabel();
+    internalPage.append(filter);
+  }
   internalPage.append(list, closedTitle, closed);
   const renderMatches = () => {
     list.replaceChildren();
     const query = search.value.trim().toLowerCase();
     const matches = browserState.tabs.filter((tab) => tab.id !== browserState.activeTabId
+      && (!search.dataset.duplicates || counts.get(tab.url) > 1)
       && `${tab.title} ${tab.url}`.toLowerCase().includes(query));
     for (const tab of matches) {
       const row = document.createElement('article');
@@ -3230,7 +3282,7 @@ function renderTabSearchPage() {
       open.addEventListener('click', () => run(window.browser.switchTab(tab.id)));
       const details = document.createElement('p');
       details.className = 'entry-details';
-      details.textContent = tab.url || 'Start page';
+      details.textContent = counts.get(tab.url) > 1 ? `Duplicate · ${tab.url}` : tab.url || 'Start page';
       row.append(open, details);
       list.append(row);
     }
@@ -4256,9 +4308,28 @@ newTabButton.addEventListener('auxclick', (event) => {
     run(window.browser.newTab());
   }
 });
+function submitAddress(value) {
+  const match = /^@(tabs|history|bookmarks)(?=\s|$)/i.exec(value.trim());
+  if (!match) return run(window.browser.navigate(value));
+  const name = match[1].toLowerCase();
+  const page = name === 'tabs' ? 'tab-search' : name;
+  const query = value.trim().slice(match[0].length).trim();
+  if (isPrivateWindow) return showToast('Local library search is available in a regular window.');
+  run(window.browser.openInternal(page).then(id => {
+    // State IPC is coalesced until the next paint. Only target the tab we opened.
+    requestAnimationFrame(() => {
+      if (browserState.activeTabId !== id || browserState.internalPage !== page) return;
+      const input = internalPage.querySelector('.page-search');
+      if (!input) return;
+      input.value = query;
+      input.dispatchEvent(new window.Event('input'));
+      input.focus();
+    });
+  }));
+}
 document.querySelector('#address-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  run(window.browser.navigate(addressInput.value));
+  submitAddress(addressInput.value);
   addressInput.blur();
   if (browserState.isFullScreen) run(window.browser.setFullscreenChrome(false));
 });
@@ -4273,6 +4344,11 @@ addressInput.addEventListener('focus', () => {
 });
 addressInput.addEventListener('keydown', (event) => {
   if (event.isComposing || event.keyCode === 229 || event.key !== 'Enter') return;
+  if (/^@(tabs|history|bookmarks)(?:\s|$)/i.test(addressInput.value.trim())) {
+    event.preventDefault();
+    submitAddress(addressInput.value);
+    return;
+  }
   if (event.altKey && addressInput.value.trim()) {
     event.preventDefault();
     run(window.browser.newTab(addressInput.value));

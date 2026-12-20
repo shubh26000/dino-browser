@@ -24,6 +24,12 @@ function searchUrl(input, searchEngine) {
 function normalizeAddress(input, searchEngine = 'google') {
   const engine = getSearchEngine(searchEngine);
   const value = input.trim().toWellFormed();
+  const shortcut = /^@(youtube|github)\s+(.+)$/i.exec(value);
+  if (shortcut) {
+    const target = shortcut[1].toLowerCase() === 'youtube'
+      ? 'https://www.youtube.com/results?search_query=' : 'https://github.com/search?q=';
+    return target + encodeURIComponent(shortcut[2]);
+  }
   if (!value) {
     return engine.home;
   }

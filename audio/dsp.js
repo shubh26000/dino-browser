@@ -8,6 +8,7 @@
     flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     bass: [4, 5, 3, 1, 0, 0, 0, 0, 0, 0],
     treble: [0, 0, 0, 0, 0, 0, 1, 3, 4, 4],
+    podcast: [-6, -5, -3, -2, 0, 2, 3, 2, -1, -3],
     vocal: [-3, -2, -1, 0, 1, 3, 4, 3, 0, -1],
     cinema: [3, 4, 2, 0, -1, 0, 2, 3, 2, 1],
     night: [-5, -4, -3, -2, 0, 1, 2, 1, -1, -2],
@@ -258,7 +259,21 @@
     return { input, output, filters, configure, spatialize };
   }
 
-  const dsp = { FREQUENCIES, PRESET_NAMES, normalizeSettings, headroomDb, createGraph };
+  function portableCurves(text) {
+    if (typeof text !== 'string' || text.length > 16384) throw new Error('Invalid preset file');
+    const data = JSON.parse(text);
+    if (data?.version !== 1 || !data.presets || typeof data.presets !== 'object' || Array.isArray(data.presets)) throw new Error('Invalid presets');
+    const curves = Object.entries(data.presets);
+    if (!curves.length || curves.length > 24) throw new Error('Invalid preset count');
+    for (const [name, gains] of curves) {
+      if (!name || name.trim() !== name || name.length > 40 || /[\p{Cc}\p{Cf}]/u.test(name)
+        || !Array.isArray(gains) || gains.length !== 10
+        || !gains.every(g => Number.isInteger(g) && Math.abs(g) <= 12)) throw new Error('Invalid curve');
+    }
+    return curves;
+  }
+
+  const dsp = { portableCurves, FREQUENCIES, PRESET_NAMES, normalizeSettings, headroomDb, createGraph };
   if (typeof window === 'object' && typeof process === 'object' && process.sandboxed && typeof require === 'function') {
     installSoundPreload();
   } else if (typeof module === 'object' && module.exports) module.exports = dsp;

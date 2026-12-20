@@ -367,6 +367,47 @@
           text.focus();
           text.select();
         }));
+      const transfer = el('details', 'sound-details');
+      const file = el('input');
+      file.type = 'file';
+      file.accept = '.json,application/json';
+      file.setAttribute('aria-label', 'Open Dino preset file');
+      const choices = el('div', 'sound-controls');
+      file.addEventListener('change', async () => {
+        const selected = file.files[0];
+        choices.replaceChildren();
+        if (!selected) return;
+        try {
+          if (selected.size > 16384) throw new Error('Too large');
+          const curves = dsp.portableCurves(await selected.text());
+          if (selected !== file.files[0]) return;
+          for (const [name, gains] of curves) {
+            choices.append(button('Apply ' + name, () => {
+              const bands = dsp.normalizeSettings().bands.map((band, i) => ({ ...band, gain: gains.at(i) }));
+              edit({ advanced: false, preset: 'custom', bands }, true);
+              notice('Applied ' + name);
+            }));
+          }
+        } catch { notice('Choose a Dino preset JSON file with ten whole numbers per curve.'); }
+      });
+      const curveName = el('input');
+      curveName.type = 'text';
+      curveName.maxLength = 40;
+      curveName.value = 'Desktop mix';
+      transfer.append(el('summary', null, 'Transfer sound between devices'),
+        el('p', 'sound-description', 'Share ten band gains only. Values round to whole dB. Open a Dino JSON file to choose a curve.'),
+        labeled('Curve name', curveName),
+        button('Save curve for another device', () => {
+          const gains = eqValue().bands.map(band => Math.round(band.gain));
+          if (gains.some(gain => Math.abs(gain) > 12)) return notice('Keep each band within 12 dB for portable curves.');
+          const text = JSON.stringify({ version: 1, presets: { [curveName.value.trim()]: gains } });
+          try { dsp.portableCurves(text); } catch { return notice('Enter a valid curve name up to 40 characters.'); }
+          const link = el('a');
+          link.download = 'Dino-sound-presets.json';
+          link.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(text);
+          link.click();
+        }), file, choices);
+      wrapper.append(transfer);
       siteList = el('div', 'sound-sites');
       wrapper.append(labeled('Sound button', appearance), labeled('Sound shortcut', shortcut), gate, details, siteList);
     } else {

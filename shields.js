@@ -55,7 +55,7 @@ function isShieldException(topLevelUrl, exceptions = []) {
   return exceptions.some((exception) => matchesDomain(topLevelHost, exception));
 }
 
-function cleanTrackingParameters(address) {
+function cleanTrackingParameters(address, preserveSigned = false) {
   let parsed;
   try {
     parsed = new URL(address);
@@ -64,6 +64,9 @@ function cleanTrackingParameters(address) {
   }
   if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.search || parsed.search === '?') return address;
 
+  if (preserveSigned) for (const key of parsed.searchParams.keys()) {
+    if (['signature', 'sig', 'x-amz-signature', 'x-goog-signature'].includes(key.toLowerCase())) return address;
+  }
   const rawPairs = parsed.search.slice(1).split('&');
   let changed = false;
   const kept = [];
@@ -189,7 +192,19 @@ function evaluateRequest(details, settings = {}) {
   return { type: 'block', category: rule.category, domain: rule.domain };
 }
 
+function downloadWarning(filename, mime = '') {
+  if (/[\u202a-\u202e\u2066-\u2069]/u.test(filename)) return 'disguised';
+  const extensions = new Set(['exe', 'scr', 'com', 'msi', 'msix', 'cmd', 'bat', 'ps1', 'vbs', 'js', 'jse',
+    'lnk', 'hta', 'jar', 'apk', 'dmg', 'pkg', 'app', 'command', 'sh', 'reg', 'url', 'desktop']);
+  const parts = filename.toLowerCase().split('.').slice(1);
+  return parts.some(part => extensions.has(part.trim())) ||
+    ['application/x-msdownload', 'application/x-msdos-program', 'application/java-archive',
+      'application/vnd.android.package-archive', 'application/x-apple-diskimage'].includes(mime.split(';')[0].trim().toLowerCase())
+    ? 'software' : '';
+}
+
 module.exports = {
+  downloadWarning,
   BUILTIN_RULES,
   cleanTrackingParameters,
   evaluateRequest,

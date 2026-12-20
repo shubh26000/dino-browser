@@ -73,6 +73,8 @@ window.createDinoGestureStage = function createDinoGestureStage(root) {
     edgeShadow.style.opacity = String(visual.shadowOpacity);
     arrowBadge.style.opacity = String(visual.arrowOpacity);
     arrowBadge.classList.toggle('ready', visual.ready);
+    const reveal = frame.reducedMotion ? 1 : clamp(visual.depth / 64, 0, 1);
+    arrowSvg.style.transform = 'scale(' + (0.72 + reveal * 0.28).toFixed(3) + ')';
     const inset = frame.reducedMotion ? 16 : clamp(visual.depth * 0.45 - 10, 6, 26);
     const x = side === 'right' ? frame.viewWidth - inset - 32 : inset;
     const y = visual.centerY - 16;
