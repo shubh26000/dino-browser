@@ -84,7 +84,9 @@ if (require.main === module) {
     const args = process.argv.slice(2);
     const path = args.find((arg) => !arg.startsWith('--'));
     if (!path) throw new Error('Usage: node test/gestures/replay-capture.js <capture.json> [--legacy] [--mouse] [--expect=back,forward,none]');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     if (fs.statSync(path).size > MAX_CAPTURE_BYTES) throw new Error('Capture exceeds 8 MiB.');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     const capture = JSON.parse(fs.readFileSync(path, 'utf8'));
     const result = replayCapture(capture, {
       swipeLegacyLineScroll: args.includes('--legacy'),

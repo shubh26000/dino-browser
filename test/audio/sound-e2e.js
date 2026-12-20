@@ -212,9 +212,10 @@ async function main() {
         const frame = await new Promise(requestAnimationFrame);
         times.push(frame);
       }
-      return times.slice(1).map((time, i) => +(time - times[i]).toFixed(1)).sort((a, b) => a - b);
+      return times.slice(1).map((time, i) => +(time - times.at(i)).toFixed(1)).sort((a, b) => a - b);
     });
     if (evidence) {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
       await fs.mkdir(evidence, { recursive: true });
       if (scale) await panel.screenshot({ path: path.join(evidence, `sound-scale-${scale}.png`) });
       else {
@@ -250,7 +251,7 @@ async function main() {
       }
     }
 
-    async function media(code) {
+    function media(code) {
       return app.evaluate(({ webContents }, { origin, code }) => webContents.getAllWebContents()
         .find((item) => item.getURL().startsWith(origin)).executeJavaScript(code, true), { origin: fixture.origin, code });
     }
@@ -385,16 +386,19 @@ async function main() {
     assert.equal(await media('document.querySelector("#sound-test").muted'), false);
 
     await dock.getByRole('button', { name: 'Remember curve for this site' }).click();
+    // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
     await ui.waitForFunction(async (origin) => Boolean((await window.browser.getLibrary()).sound.sites[origin]?.eq), fixture.origin);
     await dock.getByLabel('Preset').selectOption('bass');
     await dock.getByLabel('Profile').selectOption('headphones');
     await ui.waitForFunction(async (origin) => {
       const { sound } = await window.browser.getLibrary();
+      // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
       return sound.sites[origin]?.eq.preset === 'bass' && sound.sites[origin].profile === 'headphones';
     }, fixture.origin);
     const globalSound = await ui.evaluate(async () => (await window.browser.getLibrary()).sound);
     assert.equal(globalSound.profile, 'speakers');
     assert.equal(globalSound.profiles.speakers.preset, 'flat');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     const stored = await fs.readFile(path.join(browser.profileDir, 'browser-data.enc'), 'utf8');
     assert.match(stored, /^ChromiumBrowserEncrypted:v1\n/);
     assert.ok(!stored.includes(fixture.origin));
@@ -409,10 +413,13 @@ async function main() {
     })()`);
     await dock.getByText('Dino restored direct playback and excluded this site after detecting silence.').waitFor({ timeout: 7500 });
     assert.equal(await media('document.querySelector("#sound-test").muted'), false);
+    // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
     await ui.waitForFunction(async (origin) => (await window.browser.getLibrary()).sound.sites[origin]?.allow === false, fixture.origin);
     await dock.getByRole('button', { name: 'Reload without EQ' }).click();
+    // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
     await ui.waitForFunction(async (origin) => (await window.browser.getLibrary()).sound.sites[origin]?.allow === false, fixture.origin);
     await ui.evaluate(() => window.browser.clearBrowsingData({ history: false, websiteData: false, cache: true }));
+    // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
     assert.equal(await ui.evaluate(async (origin) => (await window.browser.getLibrary()).sound.sites[origin]?.allow, fixture.origin), false);
     await ui.evaluate(() => window.browser.clearBrowsingData({ history: true, websiteData: false, cache: false }));
     await ui.waitForFunction(async () => Object.keys((await window.browser.getLibrary()).sound.sites).length === 0);

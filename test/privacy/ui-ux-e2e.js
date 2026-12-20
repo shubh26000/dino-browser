@@ -96,6 +96,7 @@ async function runUiUxE2E() {
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-uiux-e2e-'));
   const profile = path.join(root, 'profile');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(profile, { recursive: true });
   const executablePath = PACKAGED
     ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
@@ -348,6 +349,7 @@ foreach ($p in $pts) {
     const intermediate = frames.filter(({ toolbar: [red] }) => red > 32 && red < 245);
     assert.ok(new Set(intermediate.map(({ toolbar: [red] }) => red)).size >= 4, 'Chrome must animate through distinct intermediate colors');
     const drift = frames.find(({ toolbar, activeTab, bookmarks }) =>
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       toolbar.some((channel, index) => Math.abs(channel - activeTab[index]) > 2 || Math.abs(channel - bookmarks[index]) > 2));
     assert.equal(drift, undefined, 'The toolbar, bookmarks and active tab must stay in sync');
     const dip = frames.findIndex(({ toolbar: [red] }, index) => index > 0 && red < frames[index - 1].toolbar[0] - 1);
@@ -358,7 +360,7 @@ foreach ($p in $pts) {
     const luminance = (rgb) => rgb.map((channel) => {
       const value = channel / 255;
       return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
-    }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+    }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722].at(index), 0);
     assert.ok(intermediate.every(({ toolbar, title }) => {
       const [dark, light] = [luminance(toolbar), luminance(title)].sort((a, b) => a - b);
       return (light + .05) / (dark + .05) >= 4.45;
@@ -370,7 +372,7 @@ foreach ($p in $pts) {
     assert.equal(await ui.getAttribute('#bookmark', 'aria-expanded'), 'true');
     assert.equal(await ui.getAttribute('#bookmark', 'aria-pressed'), 'true');
 
-    const bmPanelDump = await app.evaluate(async ({ webContents }) => {
+    const bmPanelDump = await app.evaluate(({ webContents }) => {
       const tp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('toolbar-panel.html'));
       if (!tp) return null;
       return tp.executeJavaScript(`({
@@ -441,7 +443,7 @@ foreach ($p in $pts) {
     await ui.click('#extensions-button');
     await sleep(400);
     assert.equal(await ui.getAttribute('#extensions-button', 'aria-expanded'), 'true');
-    const extDump = await app.evaluate(async ({ webContents }) => {
+    const extDump = await app.evaluate(({ webContents }) => {
       const tp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('toolbar-panel.html'));
       return tp?.executeJavaScript("({ title: document.querySelector('.tp-title')?.textContent, hasManage: Boolean(document.querySelector('[data-tp-test=\"ext-manage\"]')) })");
     });
@@ -454,7 +456,7 @@ foreach ($p in $pts) {
     await ui.click('#browser-menu-button');
     await sleep(400);
     assert.equal(await ui.getAttribute('#browser-menu-button', 'aria-expanded'), 'true');
-    const menuDump = await app.evaluate(async ({ webContents }) => {
+    const menuDump = await app.evaluate(({ webContents }) => {
       const tp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('toolbar-panel.html'));
       return tp?.executeJavaScript("({ hasZoom: Boolean(document.querySelector('.tp-zoom-row')), hasSettings: Boolean(document.querySelector('[data-tp-test=\"menu-settings\"]')), hasShields: Boolean(document.querySelector('[data-tp-test=\"menu-shields\"]')) })");
     });
@@ -475,7 +477,7 @@ foreach ($p in $pts) {
     const expandedOpen = await ui.getAttribute('#shields-button', 'aria-expanded');
     assert.equal(expandedOpen, 'true');
 
-    const panelDump = await app.evaluate(async ({ webContents }) => {
+    const panelDump = await app.evaluate(({ webContents }) => {
       const sp = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('shields-panel.html'));
       if (!sp) return null;
       return sp.executeJavaScript(`({
@@ -503,7 +505,7 @@ foreach ($p in $pts) {
     });
     await sleep(700);
     await waitForPage(app, ['darksite.example', '/dark']);
-    const scriptRan = await app.evaluate(async ({ webContents }) => {
+    const scriptRan = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('darksite.example'));
       return wc.executeJavaScript('Boolean(window.__inlineActive)');
     });

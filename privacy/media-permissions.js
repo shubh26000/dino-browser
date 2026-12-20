@@ -68,7 +68,7 @@ function createMediaPermissionPolicy({ getOwner, showPrompt, reportDenied }) {
 
     const controller = new globalThis.AbortController();
     const epoch = state.epoch;
-    const devices = unresolved.map((type) => DEVICE_NAMES[type]).join(' and ');
+    const devices = unresolved.map((type) => Object.getOwnPropertyDescriptor(DEVICE_NAMES, type)?.value).join(' and ');
     windowPrompts.set(owner.win, controller);
     state.prompt = controller;
     const abort = () => controller.abort();

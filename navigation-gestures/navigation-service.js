@@ -19,7 +19,7 @@ function makeEntryId() {
 }
 
 function getInternalTitle(page) {
-  return INTERNAL_PAGE_TITLES[page] || (page ? page[0].toUpperCase() + page.slice(1) : 'New tab');
+  return Object.getOwnPropertyDescriptor(INTERNAL_PAGE_TITLES, page)?.value || (page ? page[0].toUpperCase() + page.slice(1) : 'New tab');
 }
 
 function getInternalUrl(page) {
@@ -121,8 +121,8 @@ function rebasePrunedWebEntries(nav, entries, activeIndex) {
   const indexes = new Map();
   let index = activeIndex - 1;
   for (let i = prior.length - 1; i >= 0 && index >= 0; i -= 1) {
-    const entry = prior[i];
-    if (entry.kind === 'web' && entry.url === entries[index].url) indexes.set(entry, index--);
+    const entry = prior.at(i);
+    if (entry.kind === 'web' && entry.url === entries.at(index).url) indexes.set(entry, index--);
   }
   if (index !== -1 || !indexes.has(current)) return;
   nav.timeline = prior.filter((entry) => entry.kind === 'internal' || indexes.has(entry));
@@ -187,12 +187,12 @@ class NavigationService {
     const items = [];
     if (direction === 'back') {
       for (let i = cursor - 1; i >= 0; i -= 1) {
-        const entry = timeline[i];
+        const entry = timeline.at(i);
         items.push({ index: i, kind: entry.kind, page: entry.page, title: entry.title || entry.url, url: entry.url, favicon: entry.favicon || null });
       }
     } else if (direction === 'forward') {
       for (let i = cursor + 1; i < timeline.length; i += 1) {
-        const entry = timeline[i];
+        const entry = timeline.at(i);
         items.push({ index: i, kind: entry.kind, page: entry.page, title: entry.title || entry.url, url: entry.url, favicon: entry.favicon || null });
       }
     }
@@ -220,7 +220,7 @@ class NavigationService {
   getLastWebEntryBeforeOrAt(tab, index) {
     const { timeline } = tab.nav;
     for (let i = Math.min(index, timeline.length - 1); i >= 0; i -= 1) {
-      if (timeline[i].kind === 'web') return { entry: timeline[i], timelineIndex: i };
+      if (timeline.at(i).kind === 'web') return { entry: timeline.at(i), timelineIndex: i };
     }
     return null;
   }
@@ -240,7 +240,7 @@ class NavigationService {
       return false;
     }
 
-    const target = timeline[targetIndex];
+    const target = timeline.at(targetIndex);
     tab.nav.cursor = targetIndex;
     tab.nav.targetRevision += 1;
     tab.nav.reconcileAttempts = 0;
@@ -326,7 +326,7 @@ class NavigationService {
     return true;
   }
 
-  prepareNavigateToWebUrl(tab, targetUrl) {
+  prepareNavigateToWebUrl(tab, _targetUrl) {
     const nav = this.ensureNav(tab);
     const prevCursor = nav.cursor;
     const hadForward = prevCursor < nav.timeline.length - 1;
@@ -414,11 +414,13 @@ class NavigationService {
     const { entries: wcEntries, activeIndex: wcActive } = readWcHistory(contents);
     const currentUrl = contents.getURL();
     const rawTitle = contents.getTitle() || currentUrl;
+    // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
     const activeWcEntry = wcEntries[wcActive];
     const resolvedTitle = activeWcEntry?.title || rawTitle;
 
     if (nav.pendingTargetCursor !== null) {
       const idx = Math.max(0, Math.min(nav.timeline.length - 1, nav.pendingTargetCursor));
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       const target = nav.timeline[idx];
       if (target && target.kind === 'web') {
         if (wcActive !== target.wcIndex) {
@@ -456,15 +458,15 @@ class NavigationService {
       && wcEntries.length === expectedWcLen
       && activeWcEntry
       && activeWcEntry.url === currentUrl
-      && nav.timeline[matchedIdx].url === currentUrl
+      && nav.timeline.at(matchedIdx).url === currentUrl
     ) {
       nav.cursor = matchedIdx;
       nav.optimisticUrl = null;
       nav.optimisticTitle = null;
-      nav.timeline[matchedIdx].title = resolvedTitle || nav.timeline[matchedIdx].title;
+      nav.timeline.at(matchedIdx).title = resolvedTitle || nav.timeline.at(matchedIdx).title;
       if (tab.kind === 'web') {
         tab.url = currentUrl;
-        tab.title = nav.timeline[matchedIdx].title;
+        tab.title = nav.timeline.at(matchedIdx).title;
       }
       return;
     }
@@ -527,9 +529,9 @@ class NavigationService {
     const matchedIdx = nav.timeline.findIndex((item) => item.kind === 'web' && item.wcIndex === wcActive);
     if (matchedIdx >= 0) {
       nav.cursor = matchedIdx;
-      nav.timeline[matchedIdx].url = currentUrl || nav.timeline[matchedIdx].url;
-      tab.url = nav.timeline[matchedIdx].url;
-      tab.title = contents.getTitle() || nav.timeline[matchedIdx].title;
+      nav.timeline.at(matchedIdx).url = currentUrl || nav.timeline.at(matchedIdx).url;
+      tab.url = nav.timeline.at(matchedIdx).url;
+      tab.title = contents.getTitle() || nav.timeline.at(matchedIdx).title;
     }
   }
 

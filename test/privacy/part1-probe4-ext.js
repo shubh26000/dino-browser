@@ -14,7 +14,9 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-ext-wr-'));
   const prof = path.join(root, 'p');
   const ext = path.join(root, 'e');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(prof);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(ext);
 
   const hits = [];
@@ -32,6 +34,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const port = srv.address().port;
 
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify({
     manifest_version: 2,
     name: 'WR Ext',
@@ -39,6 +42,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
     permissions: ['webRequest', 'webRequestBlocking', '<all_urls>'],
     background: { scripts: ['bg.js'], persistent: true },
   }));
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.writeFileSync(path.join(ext, 'bg.js'), `
     window.__err = null;
     try {
@@ -79,7 +83,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
     }
   }, ext);
   await sleep(600);
-  const bgState = await app2.evaluate(async ({ session }) => {
+  const bgState = await app2.evaluate(({ session }) => {
     const s = session.fromPartition('persist:browser-session');
     return s.extensions.getAllExtensions().map((e) => ({ id: e.id, name: e.name }));
   });

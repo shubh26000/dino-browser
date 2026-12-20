@@ -14,7 +14,7 @@ const SEARCH_ENGINES = {
 };
 
 function getSearchEngine(searchEngine = 'google') {
-  return Object.hasOwn(SEARCH_ENGINES, searchEngine) ? SEARCH_ENGINES[searchEngine] : SEARCH_ENGINES.google;
+  return Object.hasOwn(SEARCH_ENGINES, searchEngine) ? Object.getOwnPropertyDescriptor(SEARCH_ENGINES, searchEngine)?.value : SEARCH_ENGINES.google;
 }
 
 function searchUrl(input, searchEngine) {
@@ -29,9 +29,11 @@ function normalizeAddress(input, searchEngine = 'google') {
   }
 
   // Avoid WHATWG shorthand IPv4 coercion for ordinary numeric searches.
-  const parts = value.split('.', 4);
-  const authority = value.replace(/^https?:\/\//i, '').split(/[/?#]/, 1)[0];
-  if ((parts.length < 4 && parts.every(part => /^\d+$/.test(part))) || /\s/.test(authority)) {
+  const explicit = value.startsWith('//') || /^https?:\/\//i.test(value);
+  const authority = value.replace(/^https?:\/\/|^\/\//i, '').split(/[/?#\\]/, 1)[0];
+  const parts = authority.replace(/\.$/, '').split('.');
+  const numericQuery = parts.length < 4 && parts.every(part => /^\d+$/.test(part));
+  if ((!explicit && numericQuery) || /\s/.test(authority)) {
     return searchUrl(value, searchEngine);
   }
 
@@ -96,7 +98,7 @@ function describeNavigationError(errorCode, errorDescription, url) {
     || /CERT|SSL/i.test(errorDescription || '');
   const [title, description] = isCertificateError
     ? ['The connection isn’t private', 'The site’s security certificate could not be verified. The browser blocked this connection.']
-    : knownErrors[errorCode] || ['This page can’t be reached', 'Something interrupted the connection. Check the address and try again.'];
+    : Object.getOwnPropertyDescriptor(knownErrors, errorCode)?.value || ['This page can’t be reached', 'Something interrupted the connection. Check the address and try again.'];
   return {
     title,
     description,

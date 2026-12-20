@@ -198,7 +198,9 @@ async function main() {
   }
   const tagArg = process.argv.find((a) => a.startsWith('--tag='))?.slice(6) || 'baseline';
   const outPath = path.join(REPO_ROOT, 'docs', 'perf', 'raw', `interactive-${tagArg}.json`);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
   fs.writeFileSync(outPath, JSON.stringify({ rows }, null, 2));
 }
 

@@ -33,15 +33,15 @@
     const preset = hasPreset ? PRESETS[raw.preset] : PRESETS.flat;
     const advanced = raw.advanced === true;
     const bands = FREQUENCIES.map((frequency, index) => {
-      const band = Array.isArray(raw.bands) && raw.bands[index] && typeof raw.bands[index] === 'object'
-        ? raw.bands[index] : {};
+      const band = Array.isArray(raw.bands) && raw.bands.at(index) && typeof raw.bands.at(index) === 'object'
+        ? raw.bands.at(index) : {};
       const type = index === 0 ? 'lowshelf' : index === 9 ? 'highshelf' : 'peaking';
       const maxGain = advanced ? 24 : 12;
       return {
         type: advanced && FILTERS.has(band.type) ? band.type : type,
         frequency: advanced ? clamp(band.frequency, 20, 20000, frequency) : frequency,
         q: advanced ? clamp(band.q, 0.1, 18, 1.4) : 1.4,
-        gain: clamp(band.gain, -maxGain, maxGain, preset[index]),
+        gain: clamp(band.gain, -maxGain, maxGain, preset.at(index)),
       };
     });
     return {
@@ -67,6 +67,7 @@
       const magnitude = Math.abs(x);
       const limited = magnitude <= knee ? magnitude
         : knee + (ceiling - knee) * Math.tanh((magnitude - knee) / (ceiling - knee));
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       table[i] = Math.sign(x) * limited;
     }
     return table;
@@ -164,7 +165,7 @@
       set(preamp.gain, dbToLinear(headroomDb(settings)));
       updateCompressors(set);
       filters.forEach((filter, index) => {
-        const band = settings.bands[index];
+        const band = settings.bands.at(index);
         filter.type = band.type;
         set(filter.frequency, Math.min(band.frequency, context.sampleRate * 0.48));
         set(filter.Q, band.q);
@@ -206,7 +207,7 @@
             } else {
               const pan = context.createPanner();
               pan.panningModel = 'HRTF';
-              const angle = angles[channel] * Math.PI / 180;
+              const angle = angles.at(channel) * Math.PI / 180;
               pan.positionX.value = Math.sin(angle);
               pan.positionZ.value = -Math.cos(angle);
               level.connect(pan).connect(spatialWet);
@@ -366,7 +367,7 @@
         const lower = Math.floor((output.length / 2) ** (i / 24)) - 1;
         const upper = Math.max(lower + 1, Math.floor((output.length / 2) ** ((i + 1) / 24)));
         let max = 0;
-        for (let x = lower; x < upper; x += 1) max = Math.max(max, output[x]);
+        for (let x = lower; x < upper; x += 1) max = Math.max(max, output.at(x));
         return Math.round(max / 17);
       });
     }

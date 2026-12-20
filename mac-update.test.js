@@ -29,9 +29,9 @@ test('Mac feed rejects mismatched assets and corrupted downloads', async () => {
 
 test('Mac discovery continues past a full page of other platforms', async () => {
   const pages = [Array(100).fill({ tag_name: 'v3.0.0' }), [release('2.0.8')]];
-  const found = await require('./mac-update').fromReleases('2.0.5', false, async url => {
+  const found = await require('./mac-update').fromReleases('2.0.5', false, url => {
     const page = Number(new URL(url).searchParams.get('page'));
-    return { ok: true, json: async () => pages[page - 1] };
+    return { ok: true, json: () => pages[page - 1] };
   });
   assert.equal(found.version, '2.0.8');
 });

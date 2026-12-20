@@ -331,6 +331,7 @@ async function runPart1Audit() {
     // 1. Clean profile NetLog idle + basic page launch
     {
       const netProfile = path.join(rootDir, 'netlog-profile');
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
       fs.mkdirSync(netProfile, { recursive: true });
       const appNet = await _electron.launch({
         executablePath: path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron.exe'),
@@ -375,17 +376,17 @@ async function runPart1Audit() {
     await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/matrix')), 10000, 'matrix load');
     await sleep(2000);
 
-    const matrixInPage = await app.evaluate(async ({ webContents }) => {
+    const matrixInPage = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/matrix'));
       if (!wc) return { error: 'no wc' };
       return wc.executeJavaScript('(async () => ({ matrix: window.__matrix, swResolved: await window.__swPromise }))()');
     });
-    const uiTabState = await ui.evaluate(async () => new Promise((resolve) => {
+    const uiTabState = await ui.evaluate(() => new Promise((resolve) => {
       // Trigger getLibrary vs reading badge + active state
       const badge = document.querySelector('#shields-count')?.textContent;
       resolve({ badge });
     }));
-    const mainTabStats = await app.evaluate(async ({ BrowserWindow, webContents }) => {
+    const mainTabStats = await app.evaluate(({ BrowserWindow, webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/matrix'));
       return { url: wc?.getURL(), title: wc?.getTitle(), winCount: BrowserWindow.getAllWindows().length };
     });
@@ -419,7 +420,7 @@ async function runPart1Audit() {
       await wc.executeJavaScript('document.getElementById("click-utm").click()');
     });
     await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/dest')), 6000, 'click-utm');
-    const clickedUrl = await app.evaluate(async ({ webContents }) => {
+    const clickedUrl = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/dest'));
       return wc.getURL();
     });
@@ -429,7 +430,7 @@ async function runPart1Audit() {
     srv.clearHits();
     await ui.evaluate((u) => window.browser.navigate(u), `https://firstparty.test:${port}/redir-utm`);
     await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/dest')), 6000, 'redir-utm');
-    const redirFinalUrl = await app.evaluate(async ({ webContents }) => {
+    const redirFinalUrl = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/dest'));
       return wc.getURL();
     });
@@ -440,7 +441,7 @@ async function runPart1Audit() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://firstparty.test:${port}/webrtc`);
     await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/webrtc')), 6000, 'webrtc');
     await sleep(1200);
-    const iceCandidates = await app.evaluate(async ({ webContents }) => {
+    const iceCandidates = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/webrtc'));
       return wc.executeJavaScript('window.__iceResult');
     });
@@ -450,7 +451,7 @@ async function runPart1Audit() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://firstparty.test:${port}/perms`);
     await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/perms')), 6000, 'perms');
     await sleep(1200);
-    const permsResult = await app.evaluate(async ({ webContents }) => {
+    const permsResult = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/perms'));
       return wc.executeJavaScript('window.__permProbe');
     });
@@ -492,9 +493,11 @@ async function runPart1Audit() {
     // Check profileDir on disk after quit for plaintext leaks (cookies/ls/idb/cache)
     const walkFiles = (dir) => {
       const out = [];
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, entry.name);
         if (entry.isDirectory()) out.push(...walkFiles(p));
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
         else out.push({ path: path.relative(profileDir, p), size: fs.statSync(p).size });
       }
       return out;
@@ -503,6 +506,7 @@ async function runPart1Audit() {
     const plaintextLeaks = [];
     for (const f of filesOnDisk) {
       if (f.size > 5 * 1024 * 1024 || f.path === 'browser-data.enc') continue;
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
       const content = fs.readFileSync(path.join(profileDir, f.path));
       for (const needle of ['secret_cookie_val', 'secret_ls_val', 'secret_ss_val', 'secret_idb_val', 'secret_cache_val', 'Privacy Audit Matrix']) {
         if (content.includes(needle)) plaintextLeaks.push({ file: f.path, needle });
@@ -520,7 +524,7 @@ async function runPart1Audit() {
     await ui2.evaluate((u) => window.browser.navigate(u), `https://firstparty.test:${port}/storage-check`);
     await waitFor(() => ui2.evaluate(() => document.querySelector('#address').value.includes('/storage-check')), 6000, 'storage-check');
     await sleep(800);
-    const afterRestartStorage = await app2.evaluate(async ({ webContents }) => {
+    const afterRestartStorage = await app2.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/storage-check'));
       return wc.executeJavaScript('window.__readStorage');
     });
@@ -535,8 +539,11 @@ async function runPart1Audit() {
     // G. Extension chrome.webRequest vs Shields check
     const extRoot = path.join(rootDir, 'test-ext');
     const extProfile = path.join(rootDir, 'ext-profile');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     fs.mkdirSync(extRoot, { recursive: true });
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     fs.mkdirSync(extProfile, { recursive: true });
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     fs.writeFileSync(path.join(extRoot, 'manifest.json'), JSON.stringify({
       manifest_version: 3,
       name: 'Audit Net Ext',
@@ -544,6 +551,7 @@ async function runPart1Audit() {
       host_permissions: ['<all_urls>'],
       background: { service_worker: 'bg.js' },
     }));
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     fs.writeFileSync(path.join(extRoot, 'bg.js'), `
       setTimeout(() => { fetch('https://doubleclick.net:${port}/r/ext-sw-beacon').catch(() => {}); }, 400);
     `);

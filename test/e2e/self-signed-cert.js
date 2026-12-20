@@ -49,7 +49,7 @@ function derOid(oid) {
   const parts = oid.split('.').map(Number);
   const out = [parts[0] * 40 + parts[1]];
   for (let i = 2; i < parts.length; i += 1) {
-    let val = parts[i];
+    let val = parts.at(i);
     const encoded = [val & 0x7f];
     val >>= 7;
     while (val > 0) {

@@ -58,6 +58,7 @@ async function run(mode) {
       if (!uiPage.isClosed()) throw error;
     });
     await closing;
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     const install = JSON.parse(await fs.readFile(logPath, 'utf8'));
     console.log(JSON.stringify({ mode, ...install }));
     assert.equal(install.isSilent, true, 'The update must request a silent NSIS upgrade');

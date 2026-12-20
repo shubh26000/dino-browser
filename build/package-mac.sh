@@ -10,6 +10,11 @@ name="Dino-Browser-$version-macOS-arm64-preview"
 npm run build:mac:preview
 [[ "$(lipo -archs "$exe")" == arm64 ]]
 codesign --verify --deep --strict --verbose=2 "$app"
+if [[ -n "${DINO_MAC_TEAM_ID:-}" ]]; then
+  signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
+  grep -Fx "TeamIdentifier=$DINO_MAC_TEAM_ID" <<< "$signature"
+  grep -F 'Authority=Developer ID Application:' <<< "$signature"
+fi
 node test/e2e/macos-preview.js "$exe"
 stage="$(mktemp -d "$out/image.XXXXXX")"
 ditto "$app" "$stage/Dino Browser.app"

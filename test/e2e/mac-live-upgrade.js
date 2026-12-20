@@ -27,6 +27,7 @@ async function verify() {
   } finally {
     await old.electronApp.close();
   }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.rename(path.join(root, 'old/Dino Browser.app'), path.join(root, 'previous.app'));
   const mount = path.join(root, 'image');
   execFileSync('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, dmg]);

@@ -32,6 +32,7 @@ async function run() {
       await app.electronApp.evaluate(() => globalThis.auditReportWrite.release.resolve());
     }
     await Promise.all([add, clear]);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     const saved = await fs.readFile(path.join(app.profileDir, 'breakage-reports.json'), 'utf8');
     assert.deepEqual(JSON.parse(saved), []);
   } finally {

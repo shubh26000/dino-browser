@@ -66,6 +66,11 @@ test('describes common navigation failures with safe recovery guidance', () => {
 });
 
 test('search intent, numeric queries and pasted URLs', () => {
+  for (const input of ['10/2', '3.14/2', '2026/12/19', '1/2 cup', '2026#1', '2024?', '123.']) {
+    assert.equal(normalizeAddress(input, 'bing'), searchUrl(input, 'bing'));
+  }
+  assert.equal(normalizeAddress('https://127.1/'), 'https://127.0.0.1/');
+  assert.equal(normalizeAddress('192.0.2.1/docs'), 'https://192.0.2.1/docs');
   for (const text of ['123', '3.14', '123.45.6']) assert.equal(normalizeAddress(text), searchUrl(text));
   assert.equal(normalizeAddress('127.0.0.1:8000'), 'https://127.0.0.1:8000/');
   assert.equal(normalizeAddress('https://example.org/a file.pdf'), 'https://example.org/a%20file.pdf');

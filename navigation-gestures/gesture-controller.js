@@ -323,7 +323,7 @@ class GestureController {
 
   scheduleHideAfterAnimation(phase) {
     this.clearStageTimer();
-    const duration = this.getReducedMotion() ? gestureReleaseDuration.reduced : gestureReleaseDuration[phase];
+    const duration = this.getReducedMotion() ? gestureReleaseDuration.reduced : Object.getOwnPropertyDescriptor(gestureReleaseDuration, phase)?.value;
     // The live page can load before the fade finishes. Keep the native overlay
     // around for the final transparent frame, with a short scheduling margin.
     this.stageHideTimer = setTimeout(() => {

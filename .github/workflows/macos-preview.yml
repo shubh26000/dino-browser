@@ -25,7 +25,25 @@ jobs:
         run: |
           npm ci
           node node_modules/electron/install.js
+          npm run lint -- --max-warnings=0
           npm test
+
+      - name: Verify live Apple Silicon download
+        run: node test/e2e/mac-download.js
+
+      - name: Build, verify, launch and restore the current Apple Silicon app
+        run: npm run package:mac:preview
+
+  published-upgrade:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
 
       - name: Verify upgrade from the public 2.0.6 package
         env:

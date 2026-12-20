@@ -255,6 +255,7 @@ async function capabilities() {
         return info.supported;
       } catch (error) { return error.name; }
     }
+    // eslint-disable-next-line security/detect-object-injection -- Named measurement from the local benchmark.
     codecs[label] = {
       mse: MediaSource.isTypeSupported(type), decoding: await decoding(false), decodingSpatial: await decoding(true),
     };

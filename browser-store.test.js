@@ -71,6 +71,7 @@ test('persists settings, history, and bookmarks across loads', async (context) =
   store.recordVisit('https://example.com/', 'Updated example', 200);
   await store.save();
 
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   const savedText = await fs.readFile(filePath, 'utf8');
   assert.equal(savedText.includes('example.com'), false);
 
@@ -102,6 +103,7 @@ test('loads titles generated from a long URL by current and previous versions', 
   current.bookmarks[0].title = url;
   current.history[0].title = url;
   const encrypted = encryption.encryptString(JSON.stringify(current));
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(filePath, 'ChromiumBrowserEncrypted:v1\n' + encrypted.toString('base64'));
   const recovered = await new BrowserStore(filePath, encryption).load();
   assert.deepEqual(recovered.bookmarks.map(({ title, url }) => ({ title, url })), [{ title: url.slice(0, 500), url }]);
@@ -141,6 +143,7 @@ test('migrates plaintext browser data to encryption before removing the old file
   const oldStore = new BrowserStore(path.join(directory, 'unused.enc'), makeEncryption());
   oldStore.recordVisit('https://example.com/', 'Example', 100);
   oldStore.toggleBookmark('https://example.com/', 'Example');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(legacyPath, JSON.stringify(oldStore.snapshot()), 'utf8');
 
   const migrated = new BrowserStore(encryptedPath, makeEncryption(), legacyPath);
@@ -149,6 +152,7 @@ test('migrates plaintext browser data to encryption before removing the old file
   assert.equal(state.history[0].url, 'https://example.com/');
   assert.equal(state.bookmarks[0].url, 'https://example.com/');
   await assert.rejects(fs.access(legacyPath), { code: 'ENOENT' });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   assert.equal((await fs.readFile(encryptedPath, 'utf8')).includes('example.com'), false);
 });
 
@@ -156,6 +160,7 @@ test('preserves legacy data if encryption fails during migration', async (contex
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chromium-browser-migration-failure-'));
   context.after(() => fs.rm(directory, { recursive: true, force: true }));
   const legacyPath = path.join(directory, 'browser-data.json');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(legacyPath, JSON.stringify({
     history: [],
     bookmarks: [],
@@ -170,6 +175,7 @@ test('preserves legacy data if encryption fails during migration', async (contex
   const store = new BrowserStore(path.join(directory, 'browser-data.enc'), encryption, legacyPath);
 
   await assert.rejects(store.load(), /Encryption failed/);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   assert.equal(await fs.readFile(legacyPath, 'utf8').then(Boolean), true);
 });
 
@@ -187,9 +193,9 @@ test('supports async encryption availability checks without failing closed', asy
   const filePath = path.join(directory, 'browser-data.enc');
 
   const asyncEncryption = {
-    isAsyncEncryptionAvailable: async () => true,
-    encryptStringAsync: async (value) => Buffer.from(`encrypted:${Buffer.from(value).toString('base64')}`),
-    decryptStringAsync: async (value) => ({
+    isAsyncEncryptionAvailable: () => Promise.resolve(true),
+    encryptStringAsync: (value) => Promise.resolve(Buffer.from(`encrypted:${Buffer.from(value).toString('base64')}`)),
+    decryptStringAsync: (value) => Promise.resolve({
       result: Buffer.from(value.toString().slice('encrypted:'.length), 'base64').toString(),
       shouldReEncrypt: false,
     }),
@@ -204,7 +210,7 @@ test('supports async encryption availability checks without failing closed', asy
   assert.equal(state.history[0].title, 'Async Example');
 
   const unavailableStore = new BrowserStore(path.join(os.tmpdir(), 'unused-async.enc'), {
-    isAsyncEncryptionAvailable: async () => false,
+    isAsyncEncryptionAvailable: () => Promise.resolve(false),
   });
   await assert.rejects(unavailableStore.load(), /encryption is unavailable/);
 });
@@ -213,6 +219,7 @@ test('does not accept plaintext at the encrypted store path', async (context) =>
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chromium-browser-plaintext-'));
   context.after(() => fs.rm(directory, { recursive: true, force: true }));
   const filePath = path.join(directory, 'browser-data.enc');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(filePath, JSON.stringify({
     history: [],
     bookmarks: [],
@@ -222,7 +229,7 @@ test('does not accept plaintext at the encrypted store path', async (context) =>
   await assert.rejects(new BrowserStore(filePath, makeEncryption()).load(), /not encrypted/);
 });
 
-test('updates duplicate visits and rejects unsafe bookmarks', async () => {
+test('updates duplicate visits and rejects unsafe bookmarks', () => {
   const store = new BrowserStore(path.join(os.tmpdir(), 'unused-browser-data.json'));
   store.recordVisit('https://example.com/', 'Old title', 100);
   store.recordVisit('https://example.com/', 'Updated title', 200);
@@ -376,7 +383,7 @@ test('persists start page layout, custom shortcuts, widgets, tasks, and notes', 
   assert.throws(() => loaded.updateStartPage({ notes: 'x'.repeat(5001) }), /invalid/);
 });
 
-test('imports safe bookmark entries once and restores setting defaults', async () => {
+test('imports safe bookmark entries once and restores setting defaults', () => {
   const store = new BrowserStore(path.join(os.tmpdir(), 'unused-browser-data.json'));
   const imported = store.importBookmarks([
     { title: 'Example', url: 'https://example.com/' },
@@ -463,6 +470,7 @@ test('fills appearance defaults when loading settings saved by an older version'
   context.after(() => fs.rm(directory, { recursive: true, force: true }));
   const encryptedPath = path.join(directory, 'browser-data.enc');
   const legacyPath = path.join(directory, 'browser-data.json');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(legacyPath, JSON.stringify({
     history: [],
     bookmarks: [],
@@ -553,24 +561,34 @@ test('migrates legacy browser-data.enc together with Local State and repairs mis
   context.after(() => fs.rm(root, { recursive: true, force: true }));
   const legacyDir = path.join(root, 'chromium-desktop-browser');
   const targetDir = path.join(root, 'dino-browser');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.mkdir(legacyDir, { recursive: true });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(path.join(legacyDir, 'browser-data.enc'), 'ChromiumBrowserEncrypted:v1\nLEGACY_DATA', 'utf8');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(path.join(legacyDir, 'Local State'), '{"os_crypt":{"encrypted_key":"LEGACY_KEY"}}', 'utf8');
 
   // Fresh upgrade copies both browser-data.enc and Local State.
   assert.equal(migrateLegacyProfileData(targetDir, legacyDir), true);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   assert.equal(await fs.readFile(path.join(targetDir, 'browser-data.enc'), 'utf8'), 'ChromiumBrowserEncrypted:v1\nLEGACY_DATA');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   assert.equal(await fs.readFile(path.join(targetDir, 'Local State'), 'utf8'), '{"os_crypt":{"encrypted_key":"LEGACY_KEY"}}');
 
   // Self-heal repairs Local State if an earlier launch replaced it while browser-data.enc still matches legacy.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(path.join(targetDir, 'Local State'), '{"os_crypt":{"encrypted_key":"WRONG_KEY"}}', 'utf8');
   assert.equal(migrateLegacyProfileData(targetDir, legacyDir), true);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   assert.equal(await fs.readFile(path.join(targetDir, 'Local State'), 'utf8'), '{"os_crypt":{"encrypted_key":"LEGACY_KEY"}}');
 
   // Once the user saves new Dino Browser data, legacy Local State is never overwritten again.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(path.join(targetDir, 'browser-data.enc'), 'ChromiumBrowserEncrypted:v1\nNEWER_DATA', 'utf8');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(path.join(targetDir, 'Local State'), '{"os_crypt":{"encrypted_key":"CURRENT_KEY"}}', 'utf8');
   assert.equal(migrateLegacyProfileData(targetDir, legacyDir), false);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   assert.equal(await fs.readFile(path.join(targetDir, 'Local State'), 'utf8'), '{"os_crypt":{"encrypted_key":"CURRENT_KEY"}}');
 });
 

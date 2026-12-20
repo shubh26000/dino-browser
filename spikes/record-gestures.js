@@ -88,6 +88,7 @@ async function record() {
       };
     }, fixtureUrl);
     const destination = path.resolve(out);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
     await fs.writeFile(destination, JSON.stringify({
       schema: 1,
       recordedAt: new Date().toISOString(),

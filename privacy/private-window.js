@@ -70,9 +70,11 @@ function createPrivateWindowController(deps) {
     const shared = store.state.settings;
     if (!privateOverrides) return shared;
     if (sourceSettings !== shared) {
-      const siteOverrides = { ...shared.siteOverrides };
+      const siteOverrides = Object.assign(Object.create(null), shared.siteOverrides);
       for (const [host, patch] of Object.entries(privateOverrides)) {
+        // eslint-disable-next-line security/detect-object-injection -- Normalized site key with own-property checks or dictionary storage.
         const base = Object.hasOwn(siteOverrides, host) ? siteOverrides[host] : shared.siteOverrides?.[getSiteKey(host)];
+        // eslint-disable-next-line security/detect-object-injection -- Normalized site key with own-property checks or dictionary storage.
         siteOverrides[host] = { ...base, ...patch };
       }
       sourceSettings = shared;
@@ -217,6 +219,7 @@ function createPrivateWindowController(deps) {
       }
     },
     restoreWebViewHistory(tab, webEntries, targetWcIdx) {
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       const targetUrl = webEntries[targetWcIdx]?.url || tab.url;
       if (!targetUrl) return;
       attachWebViewToTab(tab, targetUrl, { index: targetWcIdx, entries: webEntries });
@@ -612,6 +615,7 @@ function createPrivateWindowController(deps) {
     updateSiteShields(host, patch) {
       privateOverrides = sanitizeSiteOverrides({
         ...privateOverrides,
+        // eslint-disable-next-line security/detect-object-injection -- Normalized site key with own-property checks or dictionary storage.
         [host]: { ...privateOverrides?.[host], ...patch },
       });
       sourceSettings = undefined;

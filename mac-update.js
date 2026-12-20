@@ -65,20 +65,24 @@ async function latest(current, signed) {
 }
 
 async function verify(file, update) {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Private update cache with a version-derived installer name.
   const stat = await fs.promises.lstat(file);
   if (!stat.isFile() || stat.size !== update.size) throw new Error('Unexpected installer size');
   const hash = createHash('sha256');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Private update cache with a version-derived installer name.
   for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
   if (hash.digest('hex') !== update.digest) throw new Error('Installer checksum mismatch');
 }
 
 async function download(directory, update, progress) {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Private update cache with a version-derived installer name.
   await fs.promises.mkdir(directory, { recursive: true, mode: 0o700 });
   const file = path.join(directory, update.name);
   try {
     await verify(file, update);
     return file;
   } catch (error) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Private update cache with a version-derived installer name.
     if (error.code !== 'ENOENT') await fs.promises.unlink(file);
   }
   const response = await fetch(update.url, { signal: AbortSignal.timeout(600000) });
@@ -97,11 +101,13 @@ async function download(directory, update, progress) {
         if (percent !== last) progress(last = percent);
         yield chunk;
       }
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Private update cache with a version-derived installer name.
     }, fs.createWriteStream(part, { flags: 'wx', mode: 0o600 }));
     await verify(part, update);
     // Node downloads must retain the usual macOS first-open safety check.
     await execFile('/usr/bin/xattr', ['-w', 'com.apple.quarantine',
       '0083;' + Math.floor(Date.now()/1000).toString(16) + ';Dino Browser;', part]);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Private update cache with a version-derived installer name.
     await fs.promises.rename(part, file);
     return file;
   } finally {

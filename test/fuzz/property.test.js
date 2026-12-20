@@ -124,6 +124,7 @@ test('fuzz browser-store.js: rejects malformed/corrupted files and prototype pol
       ),
       async (payload) => {
         const filePath = path.join(dir, 'data.enc');
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
         await fs.writeFile(filePath, payload, 'utf8');
         const store = new BrowserStore(filePath, enc);
         await assert.rejects(store.load());
@@ -139,7 +140,9 @@ test('fuzz extension-manager.js: handles malformed JSON, BOM, and flags content_
   context.after(() => fs.rm(dir, { recursive: true, force: true }));
 
   const bomDir = path.join(dir, 'bom-ext');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.mkdir(bomDir, { recursive: true });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(
     path.join(bomDir, 'manifest.json'),
     '\uFEFF' + JSON.stringify({ manifest_version: 3, name: 'BOM Ext', version: '1.0' }),
@@ -149,7 +152,9 @@ test('fuzz extension-manager.js: handles malformed JSON, BOM, and flags content_
   await inspectUnpackedExtension(bomDir);
 
   const csDir = path.join(dir, 'cs-ext');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.mkdir(csDir, { recursive: true });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.writeFile(
     path.join(csDir, 'manifest.json'),
     JSON.stringify({

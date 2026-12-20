@@ -64,6 +64,7 @@ async function run() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-mac-preview-'));
   const userDataDir = path.join(root, 'profile');
   const downloadDir = path.join(root, 'downloads');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.mkdir(downloadDir);
   const fixture = await startFixtureServers();
   const homeUrl = `${fixture.httpUrl}/normal`;
@@ -158,11 +159,13 @@ async function run() {
     const savedFile = path.join(downloadDir, 'fixture-sample.txt');
     const download = await ui.evaluate(async () => (await window.browser.getLibrary()).downloads.find(
       item => item.filename === 'fixture-sample.txt' && item.state === 'completed'));
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     console.log('Completed fixture download', download.savePath, await fs.readdir(downloadDir));
     await fs.access(savedFile, fs.constants.R_OK).catch(async () => {
       // Allow for the final filesystem rename after Chromium reports completion.
       await require('node:timers/promises').setTimeout(500);
     });
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     assert.equal(await fs.readFile(savedFile, 'utf8'), 'Dino Fixture Attachment\n');
     console.log('Opening private window');
     const privateReady = browser.electronApp.waitForEvent('window', {
@@ -209,6 +212,7 @@ async function run() {
     assert.equal(result.state, 'installer-ready', result.error);
     await page.getByRole('button', { name: 'Open installer' }).waitFor();
     const dmg = path.join(updateProfile, 'MacUpdates', 'Dino-Browser-' + result.availableVersion + '-macOS-arm64-preview.dmg');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     await fs.appendFile(dmg, 'tampered');
     await assert.rejects(page.evaluate(() => window.browser.installUpdate()), /Unexpected installer size/);
     console.log('Packaged updater verified a public preview and refused a modified disk image');

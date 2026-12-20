@@ -50,7 +50,7 @@ function resolveBrowserShortcut(input, platform = process.platform) {
     '-': 'zoomOut',
     '0': 'zoomReset',
   };
-  const action = shortcuts[key];
+  const action = Object.getOwnPropertyDescriptor(shortcuts, key)?.value;
   if (!action) return null;
   return action === 'findNext' ? { action, reverse: shift } : { action };
 }

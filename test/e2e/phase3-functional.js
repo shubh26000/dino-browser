@@ -9,7 +9,7 @@ const { launchBrowser } = require('./harness');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-async function sleep(ms) {
+function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
@@ -231,6 +231,7 @@ async function runPhase3() {
       const dlFile = path.join(dlDir, 'fixture-sample.txt');
       await waitFor(async () => {
         try {
+          // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
           return (await fsPromises.readFile(dlFile, 'utf8')) === 'Dino Fixture Attachment\n';
         } catch {
           return false;
@@ -358,6 +359,7 @@ async function runPhase3() {
     await app.close({ keepProfile: true });
 
     // Check profileDir for any plaintext history/bookmark leaks
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     const encData = await fsPromises.readFile(path.join(profileDir, 'browser-data.enc'), 'utf8');
     const encLeaks = encData.includes('Fixture Normal') || encData.includes('dino_temp');
     record(
@@ -384,12 +386,14 @@ async function runPhase3() {
     // 2n. Extension content_scripts permission review check (in running UI)
     const extRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p3-ext-'));
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
       await fsPromises.writeFile(path.join(extRoot, 'manifest.json'), JSON.stringify({
         manifest_version: 3,
         name: 'Stealth Content Script',
         version: '1.0.0',
         content_scripts: [{ matches: ['<all_urls>'], js: ['c.js'] }],
       }));
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
       await fsPromises.writeFile(path.join(extRoot, 'c.js'), 'document.documentElement.dataset.dinoExt = "injected";');
       const { inspectUnpackedExtension } = require('../../extension-manager');
       const inspected = await inspectUnpackedExtension(extRoot);
@@ -403,6 +407,7 @@ async function runPhase3() {
       await fsPromises.rm(extRoot, { recursive: true, force: true }).catch(() => {});
     }
 
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     await fsPromises.writeFile(
       path.join(REPO_ROOT, 'docs', 'bugs', 'logs', packaged ? 'phase3-pkg-results.json' : 'phase3-results.json'),
       JSON.stringify(results, null, 2),

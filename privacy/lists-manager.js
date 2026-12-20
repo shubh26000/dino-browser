@@ -99,13 +99,15 @@ class ListsManager {
     this.cacheDir = userDataDir ? path.join(userDataDir, 'filter-lists') : null;
     this.metaPath = this.cacheDir ? path.join(this.cacheDir, 'metadata.json') : null;
     this.fetchFn = fetchFn || (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
-    this.metadata = this.loadMetadataSync();
+    this.metadata = Object.assign(Object.create(null), this.loadMetadataSync());
   }
 
   loadMetadataSync() {
     if (!this.metaPath) return {};
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
       if (fs.existsSync(this.metaPath)) {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
         const parsed = JSON.parse(fs.readFileSync(this.metaPath, 'utf8'));
         return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
       }
@@ -117,9 +119,12 @@ class ListsManager {
 
   async saveMetadata() {
     if (!this.metaPath) return;
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
     await fsPromises.mkdir(this.cacheDir, { recursive: true });
     const tmp = `${this.metaPath}.tmp`;
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
     await fsPromises.writeFile(tmp, JSON.stringify(this.metadata, null, 2), 'utf8');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
     await fsPromises.rename(tmp, this.metaPath);
   }
 
@@ -127,6 +132,7 @@ class ListsManager {
     const entry = BUNDLED_LISTS.find((item) => item.id === id);
     if (!entry) return '';
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Bundled list registry entry.
       return fs.readFileSync(entry.file, 'utf8');
     } catch {
       return '';
@@ -138,6 +144,7 @@ class ListsManager {
     const safeId = id.replace(/[^a-z0-9_-]/gi, '_');
     const file = path.join(this.cacheDir, `${safeId}.txt`);
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
       return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     } catch {
       return '';
@@ -145,6 +152,7 @@ class ListsManager {
   }
 
   async importMalwareList(filePath) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- User-selected host list, checked on the open handle.
     const handle = await fsPromises.open(filePath, 'r');
     let text;
     try {
@@ -157,11 +165,14 @@ class ListsManager {
     if (Buffer.byteLength(text, 'utf8') > LIST_MAX_BYTES) throw new Error('Choose a host file of up to 20 MB.');
     const hosts = usableMalwareHosts(text);
     if (!hosts.size) throw new Error('This file contains no usable public hostnames.');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
     await fsPromises.mkdir(this.cacheDir, { recursive: true });
     const target = path.join(this.cacheDir, 'malware-import.txt');
     const temp = target + '.' + crypto.randomUUID() + '.tmp';
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
       await fsPromises.writeFile(temp, [...hosts].join('\n') + '\n');
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
       await fsPromises.rename(temp, target);
     } finally {
       await fsPromises.rm(temp, { force: true });
@@ -243,6 +254,7 @@ class ListsManager {
       return { id, status: 'error', error: 'Invalid list URL or offline.' };
     }
     const safeId = id.replace(/[^a-z0-9_-]/gi, '_');
+    // eslint-disable-next-line security/detect-object-injection -- List ID in a null-prototype dictionary.
     const prevMeta = Object.hasOwn(this.metadata, id) ? this.metadata[id] : {};
     const headers = {};
     const hasCache = id !== 'urlhaus_online' || usableMalwareHosts(this.readCachedRemoteList(id)).size > 0;
@@ -254,8 +266,10 @@ class ListsManager {
       const response = await this.fetchFn(resolvedUrl, { headers, redirect: 'error' });
       if (response.status === 304) {
         if (!hasCache) throw new Error('The mirror returned no list and there is no usable cached copy.');
+        // eslint-disable-next-line security/detect-object-injection -- List ID in a null-prototype dictionary.
         this.metadata[id] = { ...prevMeta, status: 'up-to-date', lastUpdated: Date.now(), error: null };
         await this.saveMetadata();
+        // eslint-disable-next-line security/detect-object-injection -- List ID in a null-prototype dictionary.
         return this.metadata[id];
       }
       if (!response.ok) {
@@ -272,12 +286,16 @@ class ListsManager {
       if (expectedSha256 && sha256.toLowerCase() !== expectedSha256.toLowerCase()) {
         throw new Error('SHA-256 verification failed.');
       }
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
       await fsPromises.mkdir(this.cacheDir, { recursive: true });
       const targetPath = path.join(this.cacheDir, `${safeId}.txt`);
       const tmpPath = `${targetPath}.tmp`;
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
       await fsPromises.writeFile(tmpPath, text, 'utf8');
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile cache with fixed or normalized list filenames.
       await fsPromises.rename(tmpPath, targetPath);
 
+      // eslint-disable-next-line security/detect-object-injection -- List ID in a null-prototype dictionary.
       this.metadata[id] = {
         status: 'updated',
         lastUpdated: Date.now(),
@@ -288,22 +306,25 @@ class ListsManager {
         error: null,
       };
       await this.saveMetadata();
+      // eslint-disable-next-line security/detect-object-injection -- List ID in a null-prototype dictionary.
       return this.metadata[id];
     } catch (error) {
       // Preserve last-known-good cached file on disk.
+      // eslint-disable-next-line security/detect-object-injection -- List ID in a null-prototype dictionary.
       this.metadata[id] = {
         ...prevMeta,
         status: 'error',
         error: error.message || 'Update failed.',
       };
       await this.saveMetadata().catch(() => {});
+      // eslint-disable-next-line security/detect-object-injection -- List ID in a null-prototype dictionary.
       return this.metadata[id];
     }
   }
 
   async updateEnabledLists(settings = {}) {
     const enabledOptional = new Set(Array.isArray(settings.enabledOptionalLists) ? settings.enabledOptionalLists : []);
-    const results = {};
+    const results = Object.create(null);
     for (const item of OPTIONAL_REMOTE_LISTS) {
       if (!enabledOptional.has(item.id)) continue;
       if (item.id === 'urlhaus_online' && !isValidHttpsListUrl(settings.listMirrorUrl)) {
@@ -314,6 +335,7 @@ class ListsManager {
     }
     for (const url of (Array.isArray(settings.customFilterLists) ? settings.customFilterLists : [])) {
       const id = `custom_${crypto.createHash('sha256').update(url).digest('hex').slice(0, 12)}`;
+      // eslint-disable-next-line security/detect-object-injection -- List ID in a null-prototype dictionary.
       results[id] = await this.updateRemoteList(id, url, { mirrorUrl: settings.listMirrorUrl });
     }
     return results;

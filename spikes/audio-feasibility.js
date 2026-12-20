@@ -46,8 +46,8 @@ async function listen(handler) {
 
 const fixtureHtml = '<!doctype html><meta charset="utf-8"><title>Audio routes</title><body><h1>Audio fixture</h1><script src="audio-lab-fixture.js"></script>';
 
-async function evaluateFixture(app, name, argument, frameUrl = null) {
-  return app.evaluate(async (_, { name, argument, frameUrl }) => {
+function evaluateFixture(app, name, argument, frameUrl = null) {
+  return app.evaluate((_, { name, argument, frameUrl }) => {
     const wc = globalThis.audioLab.view.webContents;
     const frame = frameUrl ? wc.mainFrame.framesInSubtree.find((entry) => entry.url === frameUrl) : null;
     const receiver = frameUrl ? frame : wc;
@@ -56,7 +56,7 @@ async function evaluateFixture(app, name, argument, frameUrl = null) {
   }, { name, argument, frameUrl });
 }
 
-async function runRoute(app, options) {
+function runRoute(app, options) {
   return app.evaluate(async ({ app }, options) => {
     const wc = globalThis.audioLab.view.webContents;
     const t0 = Date.now();
@@ -83,8 +83,8 @@ async function runRoute(app, options) {
   }, options);
 }
 
-async function measureChrome(app, contrast = false) {
-  return app.evaluate(async (_, contrast) => {
+function measureChrome(app, contrast = false) {
+  return app.evaluate((_, contrast) => {
     const lab = globalThis.audioLab;
     const shell = lab.shell.webContents;
     if (contrast) lab.position(310);
@@ -195,6 +195,7 @@ async function run() {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-audio-lab-'));
   let app;
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
     await fs.mkdir(outputDirectory, { recursive: true });
     app = await _electron.launch({
       executablePath: path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe'),
@@ -206,6 +207,7 @@ async function run() {
     if (offlineMode) {
       await open(primary.base + '/dsp');
       const results = await app.evaluate(() => globalThis.audioLab.view.webContents.executeJavaScript('window.measureOfflineDsp()'));
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
       await fs.writeFile(path.join(outputDirectory, 'offline-dsp-results.json'), JSON.stringify(results, null, 2) + '\n');
       console.log(JSON.stringify(results));
       if (results.maxGainErrorDb > 0.5 || results.hotPeak > 1 || results.bypassMaxSampleError > 1e-7
@@ -247,7 +249,9 @@ async function run() {
     };
     for (const [name, options] of Object.entries(cases)) {
       await open(fixtureUrl);
+      // eslint-disable-next-line security/detect-object-injection -- Named measurement from the local benchmark.
       report.routes[name] = await runRoute(app, options);
+      // eslint-disable-next-line security/detect-object-injection -- Named measurement from the local benchmark.
       const { firstRms, currentTimeAdvances, error } = report.routes[name];
       console.log(name, JSON.stringify({ firstRms, currentTimeAdvances, error }));
     }
@@ -270,6 +274,7 @@ async function run() {
         const wc = globalThis.audioLab.view.webContents;
         return wc.mainFrame.framesInSubtree.find((entry) => entry.url === url).executeJavaScript('window.audioLabFixture.startup');
       }, frameUrl);
+      // eslint-disable-next-line security/detect-object-injection -- Named measurement from the local benchmark.
       frames[name] = { child, audit };
     }
     report.frames = frames;
@@ -279,8 +284,11 @@ async function run() {
     });
 
     const fileFixture = path.join(profile, 'audio-file.html');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
     await fs.writeFile(fileFixture, fixtureHtml);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
     await fs.writeFile(path.join(profile, 'audio-lab-fixture.js'), script);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
     await fs.writeFile(path.join(profile, 'tone.wav'), potentialFixtureAudio);
     await open(pathToFileURL(fileFixture).href);
     report.fileRoute = await runRoute(app, { hook: true, fileHref: pathToFileURL(path.join(profile, 'tone.wav')).href });
@@ -302,7 +310,7 @@ async function run() {
       ]) {
         try {
           await Promise.race([open(url), sleep(11000).then(() => { throw new Error('navigation timeout'); })]);
-          const publicInfo = await app.evaluate(async () => {
+          const publicInfo = await app.evaluate(() => {
             const wc = globalThis.audioLab.view.webContents;
             return wc.executeJavaScript(`(async () => {
               const elements = [...document.querySelectorAll('audio, video')];
@@ -323,11 +331,14 @@ async function run() {
               return state;
             })()`, true);
           });
+          // eslint-disable-next-line security/detect-object-injection -- Named measurement from the local benchmark.
           report.publicPages[label] = publicInfo;
           console.log(label, JSON.stringify(publicInfo));
+        // eslint-disable-next-line security/detect-object-injection -- Named measurement from the local benchmark.
         } catch (error) { report.publicPages[label] = { error: error.message }; }
       }
     }
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
     await fs.writeFile(path.join(outputDirectory, 'phase-0-results.json'), JSON.stringify(report, null, 2) + '\n');
     console.log('Audio feasibility artifacts: ' + outputDirectory);
   } finally {

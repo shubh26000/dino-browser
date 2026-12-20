@@ -52,7 +52,7 @@ function makeSelectRow(iconKey, options, value, ariaLabel, onChange, { badgeText
   box.className = 'sp-select-box';
   const icon = document.createElement('span');
   icon.className = 'sp-row-icon';
-  icon.append(createSvgIcon(ICONS[iconKey]));
+  icon.append(createSvgIcon(Object.getOwnPropertyDescriptor(ICONS, iconKey)?.value));
   const select = document.createElement('select');
   select.className = 'sp-select';
   select.setAttribute('aria-label', ariaLabel);
@@ -83,7 +83,7 @@ function makeToggleRow(iconKey, labelText, checked, onChange, { testId = '', dis
   left.className = 'sp-toggle-label';
   const icon = document.createElement('span');
   icon.className = 'sp-row-icon';
-  icon.append(createSvgIcon(ICONS[iconKey]));
+  icon.append(createSvgIcon(Object.getOwnPropertyDescriptor(ICONS, iconKey)?.value));
   const span = document.createElement('span');
   span.textContent = labelText;
   left.append(icon, span);

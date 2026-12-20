@@ -7,7 +7,7 @@ const { launchBrowser } = require('./harness');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-async function sleep(ms) {
+function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
@@ -30,6 +30,7 @@ async function runPhase6() {
       const scan = await ui.evaluate(() => window.axe.run(document, {
         rules: { 'color-contrast': { enabled: true } },
       }));
+      // eslint-disable-next-line security/detect-object-injection -- Fixture keys defined by the test.
       report.axe[page] = {
         violations: scan.violations.map((v) => ({
           id: v.id,
@@ -65,6 +66,7 @@ async function runPhase6() {
     try {
       const legacyJson = path.join(unicodeDir, 'browser-data.json');
       const encPath = path.join(unicodeDir, 'browser-data.enc');
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
       await fsPromises.writeFile(legacyJson, JSON.stringify({
         history: [{ id: 'h1', title: 'Old Visit', url: 'https://example.com/', visitedAt: 1000, visits: 1 }],
         bookmarks: [{ id: 'b1', title: 'Old Mark', url: 'https://example.com/', createdAt: 1000 }],

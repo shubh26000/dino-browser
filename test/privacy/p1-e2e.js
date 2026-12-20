@@ -167,6 +167,7 @@ async function runP1E2E() {
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p1-e2e-'));
   const profile = path.join(root, 'profile');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(profile, { recursive: true });
   const executablePath = PACKAGED
     ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
@@ -231,7 +232,7 @@ async function runP1E2E() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://site-a.example:${httpsPort}/secret/path?token=123`);
     await sleep(1500);
 
-    const secCheck = await app.evaluate(async ({ webContents }) => {
+    const secCheck = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/secret/path'));
       return wc.executeJavaScript(`({
         gpc: window.__gpcLoaded,
@@ -260,7 +261,7 @@ async function runP1E2E() {
     assert.equal(tpCookieRespHit.headers.referer, `https://site-a.example:${httpsPort}/`, 'Cross-origin Referer trimmed to origin/');
 
     // Verify third-party cookie Set-Cookie was stripped by checking session cookies for tracker-cookie.example
-    const sessionCookies = await app.evaluate(async ({ webContents }) => {
+    const sessionCookies = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('site-a.example'));
       return wc.session.cookies.get({});
     });
@@ -279,7 +280,7 @@ async function runP1E2E() {
     await ui.evaluate(() => window.browser.setSiteOverride('site-a.example', { allowGoogleLogin: true }));
     await ui.evaluate((u) => window.browser.navigate(u), `https://site-a.example:${httpsPort}/secret/path?retry=1`);
     await sleep(1200);
-    const ssoAllowed = await app.evaluate(async ({ webContents }) => {
+    const ssoAllowed = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/secret/path'));
       return wc.executeJavaScript('Boolean(window.__googleSignInLoaded)');
     });
@@ -313,7 +314,7 @@ async function runP1E2E() {
     await ui.evaluate(() => window.browser.setSiteOverride('noscript.example', { blockScripts: true }));
     await ui.evaluate((u) => window.browser.navigate(u), `https://noscript.example:${httpsPort}/noscript`);
     await sleep(1100);
-    const noscriptCheck = await app.evaluate(async ({ webContents }) => {
+    const noscriptCheck = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/noscript'));
       return wc.executeJavaScript(`({
         title: document.getElementById('static-title')?.textContent,
@@ -331,7 +332,7 @@ async function runP1E2E() {
     await ui.evaluate(() => window.browser.setSiteOverride('ephemeral.example', { forgetOnClose: true }));
     const ephemeralTabId = await ui.evaluate((u) => window.browser.newTab(u), `https://ephemeral.example:${httpsPort}/forget?write=1`);
     await sleep(1000);
-    const beforeClose = await app.evaluate(async ({ webContents }) => {
+    const beforeClose = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('ephemeral.example'));
       return wc.executeJavaScript('({ ls: localStorage.getItem("ephemeral_key"), c: document.cookie })');
     });
@@ -343,7 +344,7 @@ async function runP1E2E() {
     await sleep(2700);
     await ui.evaluate((u) => window.browser.newTab(u), `https://ephemeral.example:${httpsPort}/forget`);
     await sleep(1000);
-    const afterReopen = await app.evaluate(async ({ webContents }) => {
+    const afterReopen = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('ephemeral.example'));
       return wc.executeJavaScript('({ ls: window.__beforeLs, c: window.__beforeCookie })');
     });

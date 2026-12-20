@@ -5,7 +5,7 @@ const { launchBrowser } = require('./harness');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-async function sleep(ms) {
+function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 

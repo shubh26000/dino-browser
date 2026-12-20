@@ -131,12 +131,13 @@
     const phase = new Float32Array(points);
     const sum = new Float32Array(points);
     responseFilters.forEach((filter, i) => {
-      const band = eq.bands[i];
+      const band = eq.bands.at(i);
       filter.type = band.type;
       filter.frequency.value = band.frequency;
       filter.gain.value = band.gain;
       filter.Q.value = band.q;
       filter.getFrequencyResponse(hz, response, phase);
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       response.forEach((value, p) => { sum[p] += 20 * Math.log10(Math.max(0.001, value)); });
     });
     const scale = eq.advanced ? 24 : 12;
@@ -266,7 +267,7 @@
       const rect = canvas.getBoundingClientRect();
       const fraction = (event.clientX - rect.left) / rect.width;
       dragging = eqValue().bands.reduce((best, band, i, bins) => (Math.abs(Math.log(band.frequency / 20) / Math.log(1000) - fraction)
-        < Math.abs(Math.log(bins[best].frequency / 20) / Math.log(1000) - fraction) ? i : best), 0);
+        < Math.abs(Math.log(bins.at(best).frequency / 20) / Math.log(1000) - fraction) ? i : best), 0);
       canvas.setPointerCapture(event.pointerId);
       if (event.detail === 2) editBand(dragging, { gain: 0 });
       else move(event);
@@ -279,8 +280,8 @@
       const rect = canvas.getBoundingClientRect();
       const fraction = (event.clientX - rect.left) / rect.width;
       const index = eq.bands.reduce((best, band, i, bands) => Math.abs(Math.log(band.frequency / 20) / Math.log(1000) - fraction)
-        < Math.abs(Math.log(bands[best].frequency / 20) / Math.log(1000) - fraction) ? i : best, 0);
-      editBand(index, { q: Math.round((eq.bands[index].q + (event.deltaY < 0 ? 0.1 : -0.1)) * 10) / 10 });
+        < Math.abs(Math.log(bands.at(best).frequency / 20) / Math.log(1000) - fraction) ? i : best, 0);
+      editBand(index, { q: Math.round((eq.bands.at(index).q + (event.deltaY < 0 ? 0.1 : -0.1)) * 10) / 10 });
     }, { passive: false });
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, () => { dragging = null; run(flushEq()); });
     const bandRow = el('div', 'sound-bands');
@@ -349,14 +350,14 @@
         labeled('Q', qControl), labeled('Type', typeControl), labeled('Filter text', text),
         button('Import filters', () => {
           const rows = text.value.trim().split(/\r?\n/).filter(Boolean);
-          const parsed = rows.map((row) => /^(?:Filter\s*:\s*)?ON\s+(PK|LS|HS)\s+Fc\s+([\d.]+)\s+Hz\s+Gain\s+([+-]?[\d.]+)\s+dB\s+Q\s+([\d.]+)$/i.exec(row.trim()));
+          const parsed = rows.map((row) => /^ON\s+(PK|LS|HS)\s+Fc\s+([\d.]+)\s+Hz\s+Gain\s+([+-]?[\d.]+)\s+dB\s+Q\s+([\d.]+)$/i.exec(row.trim().replace(/^Filter\s*:\s*/i, '')));
           if (!rows.length || rows.length > 10 || parsed.some((match) => !match || match.slice(2).some((value) => !Number.isFinite(Number(value))))) {
             notice('Enter up to ten valid Filter: ON PK Fc 100 Hz Gain 3 dB Q 1 lines.');
             return;
           }
           const flat = dsp.normalizeSettings({ advanced: true });
-          const bands = flat.bands.map((band, i) => parsed[i] ? {
-            type: filterTypes[parsed[i][1].toUpperCase()], frequency: +parsed[i][2], gain: +parsed[i][3], q: +parsed[i][4],
+          const bands = flat.bands.map((band, i) => parsed.at(i) ? {
+            type: filterTypes[parsed.at(i)[1].toUpperCase()], frequency: +parsed.at(i)[2], gain: +parsed.at(i)[3], q: +parsed.at(i)[4],
           } : band);
           edit({ advanced: true, preset: 'custom', bands }, true);
           notice('Filters imported.');
@@ -405,8 +406,8 @@
     editor.sliders.forEach((slider, i) => {
       slider.min = eq.advanced ? -24 : -12;
       slider.max = eq.advanced ? 24 : 12;
-      value(slider, eq.bands[i].gain);
-      slider.setAttribute('aria-valuetext', `${eq.bands[i].gain} decibels`);
+      value(slider, eq.bands.at(i).gain);
+      slider.setAttribute('aria-valuetext', `${eq.bands.at(i).gain} decibels`);
     });
     value(editor.bass, eq.bands[0].gain);
     value(editor.treble, eq.bands[9].gain);
@@ -427,6 +428,7 @@
     editor.crossfeed.input.checked = state.crossfeed;
     editor.crossfeed.input.disabled = !state.capability.showCrossfeed;
     editor.capability.textContent = state.capability.channels
+      // eslint-disable-next-line security/detect-object-injection -- Known audio profile or codec name.
       ? `Output: ${state.capability.channels} channels at ${state.capability.sampleRate ?? 'unknown'} Hz. Virtual surround needs headphones and a verified multichannel source.${state.codecs ? ' Reported codecs: ' + (Object.keys(state.codecs).filter((name) => state.codecs[name]).join(', ') || 'none') + '.' : ''}`
       : 'Output capability is unknown until supported audio starts. Surround controls are disabled.';
     if (editor.appearance) {

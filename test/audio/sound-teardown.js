@@ -51,6 +51,7 @@ async function run() {
             try {
               deliver();
             } catch (error) {
+              // eslint-disable-next-line security/detect-object-injection -- Fixture keys defined by the test.
               state.errors[name] = error.message;
             }
           }

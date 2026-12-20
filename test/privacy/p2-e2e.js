@@ -184,6 +184,7 @@ async function runP2E2E() {
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p2-e2e-'));
   const profile = path.join(root, 'profile');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(profile, { recursive: true });
   const executablePath = PACKAGED
     ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
@@ -212,7 +213,7 @@ async function runP2E2E() {
     await waitForPage(app, ['youtube.com', '/watch?v=dino123']);
     await sleep(300);
 
-    const ytResult = await app.evaluate(async ({ webContents }) => {
+    const ytResult = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('youtube.com') && c.getURL().includes('/watch'));
       return wc.executeJavaScript(`(async () => {
         const api = await window.__runPlayerApi();
@@ -253,7 +254,7 @@ async function runP2E2E() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://www.youtube.com:${httpsPort}/watch?v=offcheck`);
     await waitForPage(app, 'offcheck');
     await sleep(250);
-    const ytOffCheck = await app.evaluate(async ({ webContents }) => {
+    const ytOffCheck = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('offcheck'));
       return wc.executeJavaScript('window.__ytInlineCheck.adCount');
     });
@@ -263,7 +264,7 @@ async function runP2E2E() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://site-a.example:${httpsPort}/fingerprint`);
     await waitForPage(app, ['site-a.example', '/fingerprint']);
     await sleep(200);
-    const fpA1 = await app.evaluate(async ({ webContents }) => {
+    const fpA1 = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('site-a.example') && c.getURL().includes('/fingerprint'));
       return wc.executeJavaScript('window.__fp');
     });
@@ -271,7 +272,7 @@ async function runP2E2E() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://site-a.example:${httpsPort}/fingerprint?reload=1`);
     await waitForPage(app, 'fingerprint?reload=1');
     await sleep(200);
-    const fpA2 = await app.evaluate(async ({ webContents }) => {
+    const fpA2 = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('site-a.example') && c.getURL().includes('/fingerprint'));
       return wc.executeJavaScript('window.__fp');
     });
@@ -281,7 +282,7 @@ async function runP2E2E() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://site-b.example:${httpsPort}/fingerprint`);
     await waitForPage(app, ['site-b.example', '/fingerprint']);
     await sleep(200);
-    const fpB = await app.evaluate(async ({ webContents }) => {
+    const fpB = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('site-b.example') && c.getURL().includes('/fingerprint'));
       return wc.executeJavaScript('window.__fp');
     });
@@ -292,7 +293,7 @@ async function runP2E2E() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://site-b.example:${httpsPort}/fingerprint?strict=1`);
     await waitForPage(app, 'fingerprint?strict=1');
     await sleep(200);
-    const fpBStrict = await app.evaluate(async ({ webContents }) => {
+    const fpBStrict = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('site-b.example') && c.getURL().includes('/fingerprint'));
       return wc.executeJavaScript('window.__fp');
     });
@@ -304,7 +305,7 @@ async function runP2E2E() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://site-a.example:${httpsPort}/autoplay`);
     await waitForPage(app, '/autoplay');
     await sleep(200);
-    const mediaPerms = await app.evaluate(async ({ webContents }) => {
+    const mediaPerms = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/autoplay'));
       return wc.executeJavaScript('window.__checkMediaAndPerms()');
     });
@@ -324,7 +325,7 @@ async function runP2E2E() {
     await ui.click('.malware-bypass');
     await sleep(1000);
     assert.equal(hits.some((h) => h.host === 'malware.test'), true, 'Proceed anyway must allow navigation');
-    const bypassedTitle = await app.evaluate(async ({ webContents }) => {
+    const bypassedTitle = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('malware.test'));
       return wc ? wc.executeJavaScript("document.getElementById('bypassed-ok')?.textContent") : null;
     });
