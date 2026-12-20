@@ -11,17 +11,22 @@ async function verify() {
   const exe = 'Dino Browser.app/Contents/MacOS/Dino Browser';
   const start = folder => launchBrowser({ installedExecutable: path.join(root, folder, exe), userDataDir });
   const old = await start('old');
+  let encrypted;
   const dmg = path.join(userDataDir, 'MacUpdates', 'Dino-Browser-2.0.7-macOS-arm64-preview.dmg');
   try {
     const ui = old.uiPage;
     assert.equal((await ui.evaluate(() => window.browser.getAbout())).version, '2.0.6');
+    encrypted = await old.electronApp.evaluate(async ({ safeStorage }) =>
+      (await safeStorage.encryptStringAsync('Dino migration fixture')).toString('base64'));
     await ui.evaluate(() => window.browser.updateSettings({ macGlass: 'clear' }));
     await ui.evaluate(() => window.browser.openInternal('settings'));
     await ui.evaluate(() => window.browser.checkForUpdates());
-    await ui.waitForFunction(async () => (await window.browser.getUpdateStatus()).state === 'installer-ready', null, { timeout: 120000 });
-    await ui.getByRole('button', { name: 'Open installer' }).waitFor();
+    await ui.getByRole('button', { name: 'Open installer' }).waitFor({ timeout: 120000 });
+    assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).state, 'installer-ready');
     assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).availableVersion, '2.0.7');
     execFileSync('hdiutil', ['verify', dmg]);
+    assert.equal(execFileSync('shasum', ['-a', '256', dmg], { encoding: 'utf8' }).split(' ')[0],
+      'a23b68be37b6451e99eef41281a1f80a540ed10023685d696b04b8ad3bbc73b5');
     execFileSync('xattr', ['-p', 'com.apple.quarantine', dmg]);
     console.log('Public 2.0.6 downloaded 2.0.7 and offered Open installer');
   } finally {
@@ -40,6 +45,9 @@ async function verify() {
   const next = await start('old');
   try {
     assert.equal((await next.uiPage.evaluate(() => window.browser.getAbout())).version, '2.0.7');
+    const decrypted = await next.electronApp.evaluate(({ safeStorage }, data) =>
+      safeStorage.decryptStringAsync(Buffer.from(data, 'base64')), encrypted);
+    assert.equal(typeof decrypted === 'string' ? decrypted : decrypted.result, 'Dino migration fixture');
     assert.equal((await next.uiPage.evaluate(() => window.browser.getLibrary())).settings.macGlass, 'clear');
     console.log('Public 2.0.7 launched and retained 2.0.6 preferences');
   } finally {

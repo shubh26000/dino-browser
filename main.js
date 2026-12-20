@@ -4333,8 +4333,10 @@ async function loadBrowserStore() {
   const userDataPath = app.getPath('userData');
   const filePath = path.join(userDataPath, 'browser-data.enc');
   const legacyFilePath = path.join(userDataPath, 'browser-data.json');
-  store = new BrowserStore(filePath, safeStorage, legacyFilePath);
-  await store.load();
+  // Publish the store only after the entire encrypted profile has opened.
+  const candidate = new BrowserStore(filePath, safeStorage, legacyFilePath);
+  await candidate.load();
+  store = candidate;
 
   if (store.state.settings.extensionSupportEnabled) {
     BROWSER_SESSION_PARTITION = 'persist:browser-session';
@@ -4388,16 +4390,7 @@ if (!hasSingleInstanceLock) {
   app.whenReady().then(async () => {
     try {
       const tReady0 = Date.now();
-      if (IS_MAC) {
-        try {
-          await require('./mac-keychain').waitForKeychain(safeStorage);
-        } catch {
-          dialog.showErrorBox('Dino could not access Keychain',
-            'Your browser profile has not been opened. Unlock your login keychain and reopen Dino. After a preview update, macOS may ask for access again. Check the app identity before responding.');
-          app.quit();
-          return;
-        }
-      }
+      if (IS_MAC) await require('./mac-keychain').waitForKeychain(safeStorage);
       await loadBrowserStore();
       const tStore = Date.now();
       configureRequestProtection();
@@ -4420,6 +4413,19 @@ if (!hasSingleInstanceLock) {
       configureAutoUpdater();
     } catch (error) {
       console.error('Unable to load browser data:', error);
+      if (IS_MAC && !store && /Keychain|could not be decrypted|device encryption is unavailable/.test(error.message)) {
+        const choice = dialog.showMessageBoxSync({
+          type: 'warning',
+          message: 'Dino could not unlock your profile',
+          detail: 'Your saved profile has not been replaced. Unlock your login keychain, then restart Dino. After a preview update, macOS may ask to use Dino Browser Safe Storage. Check that you installed the expected app before granting access. If this continues, try the previous version with the same macOS account.',
+          buttons: ['Quit', 'Restart Dino'],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (choice === 1) app.relaunch();
+        app.quit();
+        return;
+      }
       dialog.showErrorBox(
         'Dino Browser could not start',
         'Browser data could not be protected or previous website data could not be cleared. The browser stopped instead of starting with insecure storage.',
