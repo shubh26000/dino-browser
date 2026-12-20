@@ -50,7 +50,7 @@ async function focusMainWindow(app) {
 async function sendWebWheelBurst(app, steps, { x = 400, y = 300, modifiers = [], gapMs = 18, skipFocus = false } = {}) {
   if (!skipFocus) await focusMainWindow(app);
   for (const step of steps) {
-    await app.evaluate(async ({ BrowserWindow, webContents }, payload) => {
+    await app.evaluate(({ BrowserWindow, webContents }, payload) => {
       const uiIds = new Set(BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).map((w) => w.webContents.id));
       const target = webContents.getAllWebContents().find((wc) => !uiIds.has(wc.id) && !wc.isDestroyed());
       if (!target) throw new Error('No active web WebContents found');
@@ -265,6 +265,7 @@ async function runGestureE2E() {
     await app.evaluate(async ({ contentTracing }, outPath) => {
       await contentTracing.stopRecording(outPath);
     }, tracePath);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     const traceBytes = fs.statSync(tracePath).size;
     assert.equal(traceBytes > 1000, true, 'Chromium contentTracing must record gesture animation');
 
@@ -329,7 +330,7 @@ async function runGestureE2E() {
     await sleep(550);
 
     // 7. MUST-NOT-NAVIGATE MATRIX on /guards (we are at index 1 with canGoBack=true, canGoForward=true!)
-    async function measureElementBoxes() {
+    function measureElementBoxes() {
       return app.evaluate(({ BrowserWindow, webContents }) => {
         const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
         const winWcId = win.webContents.id;
@@ -384,6 +385,7 @@ async function runGestureE2E() {
 
     // 7e. Canvas, Video, Textarea, Input, Range slider
     for (const key of ['canvas-pad', 'video-el', 'txt', 'inp', 'range']) {
+      // eslint-disable-next-line security/detect-object-injection -- Fixture keys defined by the test.
       await assertMustNotNavigate(`interactive-${key}`, () => sendWebWheelBurst(app, slowBackSteps, { ...boxes[key], gapMs: 16 }));
     }
 

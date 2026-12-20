@@ -19,6 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -266,10 +267,10 @@ fun GlassSlider(
     steps: Int = 0,
     finish: (() -> Unit)? = null
 ) {
+    val state = remember(steps, range) { SliderState(value, steps, range) }
+    state.value = value
     Slider(
-        value = value,
-        valueRange = range,
-        steps = steps,
+        state = state,
         onValueChange = change,
         modifier = modifier.heightIn(min = 48.dp),
         onValueChangeFinished = finish

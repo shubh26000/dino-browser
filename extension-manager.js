@@ -8,16 +8,20 @@ async function inspectUnpackedExtension(directory) {
   if (typeof directory !== 'string' || !path.isAbsolute(directory) || directory.length > 4096) {
     throw new TypeError('Choose an unpacked extension folder on this computer.');
   }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- User-selected extension directory and its manifest.
   const resolvedDirectory = await fs.realpath(directory);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- User-selected extension directory and its manifest.
   const directoryStat = await fs.stat(resolvedDirectory);
   if (!directoryStat.isDirectory()) throw new TypeError('The selected extension path is not a folder.');
   const manifestPath = path.join(resolvedDirectory, 'manifest.json');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- User-selected extension directory and its manifest.
   const manifestStat = await fs.stat(manifestPath);
   if (!manifestStat.isFile() || manifestStat.size > MANIFEST_MAX_BYTES) {
     throw new TypeError('The extension manifest must be a file smaller than 1 MB.');
   }
   let manifest;
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- User-selected extension directory and its manifest.
     const rawManifest = (await fs.readFile(manifestPath, 'utf8')).replace(/^\uFEFF/, '');
     manifest = JSON.parse(rawManifest);
   } catch (error) {

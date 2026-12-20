@@ -90,7 +90,9 @@ test('P2 MalwareGuard matches bundled and optional hostfile lists locally and by
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p2-malware-'));
   const cacheDir = path.join(tmp, 'filter-lists');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(cacheDir, { recursive: true });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.writeFileSync(path.join(cacheDir, 'urlhaus_online.txt'), '127.0.0.1 downloaded-malware.example\n', 'utf8');
 
   const manager = new ListsManager({ userDataDir: tmp });

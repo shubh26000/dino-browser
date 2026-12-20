@@ -96,6 +96,7 @@ async function runP0E2E() {
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p0-e2e-'));
   const profile = path.join(root, 'profile');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(profile, { recursive: true });
   const executablePath = PACKAGED
     ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
@@ -132,7 +133,7 @@ async function runP0E2E() {
     await ui.evaluate((u) => window.browser.navigate(u), `https://site.github.io:${httpsPort}/p0`);
     await sleep(1600);
 
-    const p0Result = await app.evaluate(async ({ webContents }) => {
+    const p0Result = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/p0'));
       return wc.executeJavaScript(`({
         ...window.__p0,
@@ -162,7 +163,7 @@ async function runP0E2E() {
     // WebRTC disable_non_proxied_udp verification
     await ui.evaluate((u) => window.browser.navigate(u), `https://site.github.io:${httpsPort}/webrtc`);
     await sleep(800);
-    const iceStrict = await app.evaluate(async ({ webContents }) => {
+    const iceStrict = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/webrtc'));
       return wc.executeJavaScript('window.__runIce()');
     });

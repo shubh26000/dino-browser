@@ -296,6 +296,7 @@ async function attachCdpNetworkTracker(ctx, page, netStats) {
     const cls = classifyRequestUrl(ev.request?.url || '');
     reqClassById.set(ev.requestId, cls);
     netStats.totalRequests += 1;
+    // eslint-disable-next-line security/detect-object-injection -- Named measurement from the local benchmark.
     netStats.byClass[cls] = (netStats.byClass[cls] || 0) + 1;
   });
   cdp.on('Network.loadingFinished', (ev) => {
@@ -312,8 +313,10 @@ async function runSingleTrial({ cfg, scenario, cacheMode, runIndex, opts, port, 
   const profileDir = isWarm
     ? path.join(os.tmpdir(), `dino-bench-warm-${cfg.id}`)
     : fs.mkdtempSync(path.join(os.tmpdir(), `dino-bench-cold-${cfg.id}-`));
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
   fs.mkdirSync(profileDir, { recursive: true });
   const probeDir = cfg.browser === 'dino' ? path.join(artifactRoot, `${cfg.id}-${scenario.id}-${cacheMode}-r${runIndex}`) : null;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
   if (probeDir) fs.mkdirSync(probeDir, { recursive: true });
 
   const netStats = {
@@ -458,15 +461,17 @@ async function runSingleTrial({ cfg, scenario, cacheMode, runIndex, opts, port, 
 
 async function runBench() {
   const opts = parseArgs(process.argv.slice(2));
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
   fs.mkdirSync(opts.outDir, { recursive: true });
   const artifactRoot = path.join(opts.outDir, `artifacts-${opts.tag}`);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
   fs.mkdirSync(artifactRoot, { recursive: true });
 
   const embedSrv = await startEmbedServer();
   const scenarios = WATCH_SCENARIOS
     .filter((s) => opts.scenarios.includes(s.id))
     .map((s) => (s.isEmbed ? { ...s, url: embedSrv.url } : s));
-  const cfgs = opts.configs.map((id) => CONFIGS[id]).filter(Boolean);
+  const cfgs = opts.configs.map((id) => Object.getOwnPropertyDescriptor(CONFIGS, id)?.value).filter(Boolean);
 
   console.log(`Starting bench tag=${opts.tag} configs=${cfgs.map((c) => c.id).join(',')} caches=${opts.caches.join(',')} scenarios=${scenarios.map((s) => s.id).join(',')} runs=${opts.runs}`);
 
@@ -483,6 +488,7 @@ async function runBench() {
         for (const cfg of cfgs) {
           if (cfg.restartBeforeWarmup) {
             const warmDir = path.join(os.tmpdir(), `dino-bench-warm-${cfg.id}`);
+            // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
             fs.mkdirSync(warmDir, { recursive: true });
             const seedInst = await launchBrowserInstance(cfg, { userDataDir: warmDir, port: portCounter++ });
             await seedInst.close();
@@ -518,6 +524,7 @@ async function runBench() {
     for (const cacheMode of opts.caches) {
       const subset = results.filter((t) => t.config === cfg.id && t.cacheMode === cacheMode && t.metrics);
       const key = `${cfg.id}:${cacheMode}`;
+      // eslint-disable-next-line security/detect-object-injection -- Named measurement from the local benchmark.
       summary[key] = {
         config: cfg.id,
         name: cfg.name,
@@ -544,6 +551,7 @@ async function runBench() {
   }
 
   const outJsonPath = path.join(opts.outDir, `bench-${opts.tag}.json`);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local benchmark input or output path.
   fs.writeFileSync(outJsonPath, JSON.stringify({ tag: opts.tag, opts, summary, results }, null, 2));
   console.log(`\nSaved raw JSON -> ${outJsonPath}`);
   console.log('\n=== MEDIAN (IQR) SUMMARY ===');

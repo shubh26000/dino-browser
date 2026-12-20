@@ -29,7 +29,7 @@ internal fun MenuCustomization(
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
                 ListItem(
-                    headlineContent = { Text("Smart order") },
+                    content = { Text("Smart order") },
                     supportingContent = { Text("Show frequently used actions first using on-device counts.") },
                     trailingContent = { GlassToggle(preferences.smartMenuOrder, { value -> change { it.copy(smartMenuOrder = value) } }) }
                 )
@@ -42,7 +42,7 @@ internal fun MenuCustomization(
                 val index = pinned.indexOf(id)
                 val shown = id !in preferences.hiddenMenuActions
                 ListItem(
-                    headlineContent = { Text(stringResource(action.title)) },
+                    content = { Text(stringResource(action.title)) },
                     supportingContent = {
                         Row {
                             TextButton(

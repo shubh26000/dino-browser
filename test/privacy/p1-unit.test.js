@@ -47,28 +47,28 @@ test('P1 ListsManager supports ETag 304, atomic swaps, SHA-256 integrity, and pr
   let mode = 'ok';
   const seenRequests = [];
 
-  const mockFetch = async (url, init = {}) => {
+  const mockFetch = (url, init = {}) => {
     seenRequests.push({ url, headers: init.headers || {} });
     if (mode === 'ok') {
       return {
         ok: true,
         status: 200,
         headers: new Map([['etag', '"v1"'], ['content-length', String(v1Text.length)]]),
-        text: async () => v1Text,
+        text: () => v1Text,
       };
     }
     if (mode === '304') {
-      return { ok: false, status: 304, headers: new Map(), text: async () => '' };
+      return { ok: false, status: 304, headers: new Map(), text: () => '' };
     }
     if (mode === 'bad_sha') {
       return {
         ok: true,
         status: 200,
         headers: new Map([['etag', '"v2"']]),
-        text: async () => '||corrupt.example^\n',
+        text: () => '||corrupt.example^\n',
       };
     }
-    return { ok: false, status: 503, headers: new Map(), text: async () => '' };
+    return { ok: false, status: 503, headers: new Map(), text: () => '' };
   };
 
   const manager = new ListsManager({ userDataDir, fetchFn: mockFetch });

@@ -20,7 +20,9 @@ function normalizeSound(raw = {}) {
   const sites = Object.create(null);
   for (const [key, site] of Object.entries(raw?.sites ?? {}).slice(0, MAX_SITES)) {
     if (soundSite(key) !== key || !site || typeof site !== 'object') continue;
+    // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
     sites[key] = { allow: site.allow === true, profile: PROFILES.includes(site.profile) ? site.profile : null };
+    // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
     if (site.eq && typeof site.eq === 'object') sites[key].eq = normalizeSettings(site.eq);
   }
   return {
@@ -29,6 +31,7 @@ function normalizeSound(raw = {}) {
     capsule: ['audio', 'always', 'never'].includes(raw?.capsule) ? raw.capsule : 'audio',
     shortcut: ['KeyS', 'KeyZ', 'off'].includes(raw?.shortcut) ? raw.shortcut : 'KeyS',
     profile: PROFILES.includes(raw?.profile) ? raw.profile : 'speakers',
+    // eslint-disable-next-line security/detect-object-injection -- Known audio profile or codec name.
     profiles: Object.fromEntries(PROFILES.map((profile) => [profile, normalizeSettings(raw?.profiles?.[profile])])),
     spatial: MODES.includes(raw?.spatial) ? raw.spatial : 'off',
     width: Number.isFinite(raw?.width) ? Math.min(2, Math.max(0, raw.width)) : 1,
@@ -50,9 +53,13 @@ function patchSound(previous, patch) {
 
 function setSoundSite(sound, origin, action) {
   if (!soundSite(origin) || (soundSite(origin) !== origin)) throw new TypeError('Invalid sound site.');
+  // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
   if (action === 'remove') delete sound.sites[origin];
+  // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
   else if (action === 'block') sound.sites[origin] = { allow: false, profile: null };
+  // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
   else if (action === 'allow') sound.sites[origin] = { allow: true, profile: null };
+  // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
   else if (action === 'remember') sound.sites[origin] = {
     allow: true, profile: sound.profile, eq: normalizeSettings(sound.profiles[sound.profile]),
   };

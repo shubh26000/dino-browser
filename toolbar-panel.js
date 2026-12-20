@@ -30,7 +30,7 @@ function createSvgIcon(key) {
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = ICONS[key] || ICONS.globe;
+  svg.innerHTML = Object.getOwnPropertyDescriptor(ICONS, key)?.value || ICONS.globe;
   return svg;
 }
 

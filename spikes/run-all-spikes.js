@@ -202,7 +202,7 @@ async function runSpikeCEF(port) {
     await sleep(600);
 
     // Spike C: measure page-side wheel + composedPath inspection over 500 events
-    const spikeC = await app.evaluate(async ({ webContents }) => {
+    const spikeC = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => c.getURL().includes('/page1'));
       return wc.executeJavaScript(`(() => {
         const target = document.getElementById('hs');

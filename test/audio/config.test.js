@@ -15,6 +15,7 @@ test('sound is off by default and exact origin rules are isolated', () => {
   assert.equal(soundSite('file:///my/secret.html'), '');
   assert.throws(() => setSoundSite(sound, 'https://media.example/path', 'allow'), /Invalid/);
   setSoundSite(sound, origin, 'block');
+  // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
   assert.equal(sound.sites[origin].allow, false);
   setSoundSite(sound, origin, 'remove');
   assert.equal(Object.keys(sound.sites).length, 0);

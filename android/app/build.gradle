@@ -38,13 +38,13 @@ android {
             initWith buildTypes.release
             debuggable = false
             applicationIdSuffix = '.debug'
-            signingConfig signingConfigs.debug
+            signingConfig = signingConfigs.debug
             matchingFallbacks = ['release']
         }
         if (providers.gradleProperty('includeBenchmarks').isPresent()) {
             benchmark {
                 initWith buildTypes.release
-                signingConfig signingConfigs.debug
+                signingConfig = signingConfigs.debug
                 applicationIdSuffix = '.benchmark'
                 matchingFallbacks = ['release']
             }

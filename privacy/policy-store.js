@@ -114,7 +114,7 @@ function resolveDnsResolverOptions(settings = {}) {
       secureDnsServers: [],
     };
   }
-  let server = DNS_PROVIDERS[provider];
+  let server = Object.getOwnPropertyDescriptor(DNS_PROVIDERS, provider)?.value;
   if (provider === 'custom') {
     server = isValidHttpsDnsTemplate(settings.customDnsTemplate) && settings.customDnsTemplate
       ? settings.customDnsTemplate.trim()
@@ -162,9 +162,11 @@ function sanitizeSiteOverrides(rawOverrides) {
       'youtubeAdBlocking',
       'malwareProtection',
     ]) {
+      // eslint-disable-next-line security/detect-object-injection -- Fixed list of policy flags.
       if (typeof override[flag] === 'boolean') item[flag] = override[flag];
     }
     if (WEBRTC_POLICIES.has(override.webrtcPolicy)) item.webrtcPolicy = override.webrtcPolicy;
+    // eslint-disable-next-line security/detect-object-injection -- Normalized site key with own-property checks or dictionary storage.
     if (Object.keys(item).length > 0) clean[key] = item;
   }
   return clean;
@@ -176,7 +178,9 @@ function getEffectiveSitePolicy(topLevelUrl, settings = {}) {
   const exceptions = Array.isArray(settings.shieldExceptions) ? settings.shieldExceptions : [];
   const inExceptions = Boolean(host && exceptions.some((ex) => host === ex || host.endsWith(`.${ex}`)));
   const overrides = settings.siteOverrides && typeof settings.siteOverrides === 'object' ? settings.siteOverrides : {};
+  // eslint-disable-next-line security/detect-object-injection -- Normalized site key with own-property checks or dictionary storage.
   const override = (host && Object.hasOwn(overrides, host) && overrides[host])
+    // eslint-disable-next-line security/detect-object-injection -- Normalized site key with own-property checks or dictionary storage.
     || (siteKey && Object.hasOwn(overrides, siteKey) && overrides[siteKey])
     || {};
 

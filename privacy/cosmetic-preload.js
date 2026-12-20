@@ -23,7 +23,9 @@ function installFarblingInPage(opts) {
     for (let i = 0; i < data.length; i += step) {
       if (stride === 4 && (i % 4) === 3) continue;
       const delta = hashByte(i + data.length);
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       const next = data[i] + delta;
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       data[i] = Math.max(0, Math.min(255, next));
     }
     return data;
@@ -136,6 +138,7 @@ function installFarblingInPage(opts) {
         if (arr && arr.length > 0) {
           const step = Math.max(1, Math.floor(arr.length / 32));
           for (let i = 0; i < arr.length; i += step) {
+            // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
             arr[i] += hashByte(i + channel) * 1e-7;
           }
         }
@@ -150,6 +153,7 @@ function installFarblingInPage(opts) {
         if (array && array.length > 0) {
           const step = Math.max(1, Math.floor(array.length / 16));
           for (let i = 0; i < array.length; i += step) {
+            // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
             if (Number.isFinite(array[i])) array[i] += hashByte(i) * 1e-4;
           }
         }
@@ -232,8 +236,10 @@ function installYouTubeShieldsInPage() {
   const adKeys = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams'];
 
   function notifyStat(kind) {
+    // eslint-disable-next-line security/detect-object-injection -- Internal counter category.
     stats[kind] = (stats[kind] || 0) + 1;
     try {
+      // eslint-disable-next-line security/detect-object-injection -- Internal counter category.
       window.dispatchEvent(new CustomEvent('dino-yt-shields-stat', { detail: { kind, count: stats[kind] } }));
     } catch {
       // Ignore event dispatch failures.
@@ -246,6 +252,7 @@ function installYouTubeShieldsInPage() {
 
     if (Array.isArray(target)) {
       for (let i = target.length - 1; i >= 0; i -= 1) {
+        // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
         const item = target[i];
         if (item && typeof item === 'object' && ('adSlotRenderer' in item || 'promotedSparklesWebRenderer' in item || 'displayAdRenderer' in item)) {
           target.splice(i, 1);
@@ -259,17 +266,22 @@ function installYouTubeShieldsInPage() {
 
     for (const key of adKeys) {
       if (Object.prototype.hasOwnProperty.call(target, key)) {
+        // eslint-disable-next-line security/detect-object-injection -- Fixed list of content fields on the current object.
         const val = target[key];
         if ((Array.isArray(val) && val.length > 0) || (!Array.isArray(val) && val)) {
           changed = true;
         }
+        // eslint-disable-next-line security/detect-object-injection -- Fixed list of content fields on the current object.
         if (Array.isArray(val)) target[key] = [];
+        // eslint-disable-next-line security/detect-object-injection -- Fixed list of content fields on the current object.
         else delete target[key];
       }
     }
 
     for (const nestedKey of ['playerResponse', 'response', 'contents', 'twoColumnWatchNextResults', 'richGridRenderer']) {
+      // eslint-disable-next-line security/detect-object-injection -- Fixed list of content fields on the current object.
       if (Object.prototype.hasOwnProperty.call(target, nestedKey) && target[nestedKey] && typeof target[nestedKey] === 'object') {
+        // eslint-disable-next-line security/detect-object-injection -- Fixed list of content fields on the current object.
         if (pruneObject(target[nestedKey], depth + 1)) changed = true;
       }
     }

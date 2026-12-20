@@ -48,8 +48,8 @@ async function run() {
     assert.equal(opened.nativeAttached, 1);
     await uiPage.evaluate(async (ids) => {
       for (let count = 0; count < 20; count += 1) {
-        await window.browser.switchTab(ids[count]);
-        await window.browser.reorderTab(ids[count], ids[99 - count]);
+        await window.browser.switchTab(ids.at(count));
+        await window.browser.reorderTab(ids.at(count), ids[99 - count]);
       }
       for (const id of ids) await window.browser.closeTab(id);
     }, tabs);

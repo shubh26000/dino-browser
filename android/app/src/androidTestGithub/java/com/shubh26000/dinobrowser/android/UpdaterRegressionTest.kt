@@ -16,6 +16,9 @@ class UpdaterRegressionTest {
         assertEquals(ready, retainedUpdate(ready, 19, 21, 21))
         assertEquals(UpdateState.Blocked, retainedUpdate(null, 19, 21, 21))
         assertEquals(UpdateState.Current, retainedUpdate(null, 19, 19, -1))
+        assertEquals(UpdateState.Blocked, retainedUpdate(null, 22, 22, 23))
+        assertNull(retainedUpdate(null, 22, 24, 23))
+        assertEquals(UpdateState.Current, retainedUpdate(null, 24, 24, 23))
     }
 
     @Test

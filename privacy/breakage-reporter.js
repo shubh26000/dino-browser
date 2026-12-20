@@ -18,7 +18,9 @@ class BreakageReporter {
   loadSync() {
     if (!this.filePath) return [];
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile report file and its atomic write sibling.
       if (fs.existsSync(this.filePath)) {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile report file and its atomic write sibling.
         const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
         return Array.isArray(parsed) ? parsed.slice(0, MAX_BREAKAGE_REPORTS) : [];
       }
@@ -28,14 +30,17 @@ class BreakageReporter {
     return [];
   }
 
-  async save() {
-    if (!this.filePath) return;
+  save() {
+    if (!this.filePath) return Promise.resolve();
     const snapshot = JSON.stringify(this.reports, null, 2);
     const write = async () => {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile report file and its atomic write sibling.
       await fsPromises.mkdir(path.dirname(this.filePath), { recursive: true });
       const tmp = `${this.filePath}.${randomUUID()}.tmp`;
       try {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile report file and its atomic write sibling.
         await fsPromises.writeFile(tmp, snapshot, 'utf8');
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile report file and its atomic write sibling.
         await fsPromises.rename(tmp, this.filePath);
       } finally {
         await fsPromises.rm(tmp, { force: true });

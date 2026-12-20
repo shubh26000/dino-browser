@@ -66,7 +66,7 @@ function makeIcon(name) {
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  svg.innerHTML = ICONS[name] || ICONS.close;
+  svg.innerHTML = Object.getOwnPropertyDescriptor(ICONS, name)?.value || ICONS.close;
   return svg;
 }
 
@@ -428,7 +428,7 @@ function renderTabs() {
       else if (event.key === 'End') nextIndex = tabButtons.length - 1;
       else return;
       event.preventDefault();
-      tabButtons[nextIndex]?.focus();
+      tabButtons.at(nextIndex)?.focus();
     });
 
     const close = document.createElement('button');
@@ -846,6 +846,7 @@ function buildShortcut(entry, faviconUrl) {
       const index = shortcuts.findIndex((shortcut) => shortcut.id === shortcutId);
       const nextIndex = Math.max(0, Math.min(shortcuts.length - 1, index + (event.key === 'ArrowLeft' ? -1 : 1)));
       if (nextIndex === index) return;
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       [shortcuts[index], shortcuts[nextIndex]] = [shortcuts[nextIndex], shortcuts[index]];
       run(window.browser.updateStartPage({ shortcuts }).then(() => showToast(`Moved ${entry.title || 'shortcut'}.`)));
     });
@@ -920,6 +921,7 @@ function makeShortcutDialog() {
         dialog.close();
         return;
       }
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       shortcuts[index] = { ...shortcuts[index], title, url: parsed.href };
     } else {
       shortcuts.push({ id: `shortcut-${Date.now()}-${++shortcutSequence}`, title, url: parsed.href });
@@ -1543,6 +1545,7 @@ function renderCustomizeDrawer() {
     ['use24Hour', 'Use 24-hour clock'], ['showPrivacyStats', 'Show privacy statistics'],
     ['showShortcuts', 'Show shortcut tiles'],
   ]) {
+    // eslint-disable-next-line security/detect-object-injection -- Start page control key defined by the UI.
     const control = makeToggle(startPageValues()[key], label, (value) => run(window.browser.updateStartPage({ [key]: value })));
     control.dataset.startKey = key;
     addDrawerSetting(drawer, label, '', control);
@@ -1659,6 +1662,7 @@ function makeStartRange(key, label, min, max, suffix, description) {
   input.min = String(min);
   input.max = String(max);
   input.step = '1';
+  // eslint-disable-next-line security/detect-object-injection -- Start page control key defined by the UI.
   input.value = String(startPageValues()[key]);
   input.dataset.startKey = key;
   input.setAttribute('aria-label', `${label}. ${description}`);
@@ -1727,7 +1731,7 @@ function formatBytes(bytes) {
     scaled /= 1024;
     index += 1;
   }
-  return `${scaled.toFixed(scaled >= 10 || index === 0 ? 0 : 1)} ${units[index]}`;
+  return `${scaled.toFixed(scaled >= 10 || index === 0 ? 0 : 1)} ${units.at(index)}`;
 }
 
 function formatSavedTime(milliseconds) {
@@ -2098,7 +2102,7 @@ function createSettingsSection(nav, content, id, title, description) {
   section.id = `settings-section-${id}`;
   const header = document.createElement('header');
   header.className = 'settings-section-header';
-  const icon = makeIcon(SETTINGS_SECTION_ICONS[id]);
+  const icon = makeIcon(Object.getOwnPropertyDescriptor(SETTINGS_SECTION_ICONS, id)?.value);
   const copy = document.createElement('div');
   const heading = document.createElement('h2');
   heading.id = `${section.id}-title`;
@@ -2116,7 +2120,7 @@ function createSettingsSection(nav, content, id, title, description) {
   const navButton = document.createElement('button');
   navButton.className = 'settings-nav-link';
   navButton.type = 'button';
-  const navIcon = makeIcon(SETTINGS_SECTION_ICONS[id]);
+  const navIcon = makeIcon(Object.getOwnPropertyDescriptor(SETTINGS_SECTION_ICONS, id)?.value);
   navIcon.classList.add('settings-nav-icon');
   const label = document.createElement('span');
   label.textContent = title;
@@ -2138,8 +2142,8 @@ function createSettingsSection(nav, content, id, title, description) {
     else if (event.key === 'End') nextIndex = buttons.length - 1;
     else return;
     event.preventDefault();
-    buttons[nextIndex]?.focus({ preventScroll: true });
-    buttons[nextIndex]?.click();
+    buttons.at(nextIndex)?.focus({ preventScroll: true });
+    buttons.at(nextIndex)?.click();
   });
   nav.append(navButton);
   return group;
@@ -2160,15 +2164,25 @@ function setHighlightedText(element, source, terms) {
     element.textContent = source;
     return;
   }
-  const pattern = new RegExp(`(${terms.map((term) => term.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  const lower = source.toLowerCase();
+  const needles = terms.map(term => term.toLowerCase()).filter(Boolean);
   let cursor = 0;
-  for (const match of source.matchAll(pattern)) {
-    const index = match.index;
+  while (cursor < source.length) {
+    let index = -1;
+    let length = 0;
+    for (const term of needles) {
+      const found = lower.indexOf(term, cursor);
+      if (found >= 0 && (index < 0 || found < index)) {
+        index = found;
+        length = term.length;
+      }
+    }
+    if (index < 0) break;
     if (index > cursor) element.append(document.createTextNode(source.slice(cursor, index)));
     const highlight = document.createElement('mark');
-    highlight.textContent = match[0];
+    highlight.textContent = source.slice(index, index + length);
     element.append(highlight);
-    cursor = index + match[0].length;
+    cursor = index + length;
   }
   element.append(document.createTextNode(source.slice(cursor)));
 }
@@ -3218,7 +3232,7 @@ function formatDownloadSource(url) {
     const parsed = new URL(url);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.hostname;
     if (parsed.protocol === 'blob:' || parsed.protocol === 'data:') return 'Generated by page';
-  } catch {}
+  } catch { /* Display the original source below. */ }
   return url;
 }
 
@@ -3749,7 +3763,7 @@ function textColorForAccent(hex) {
   const channels = hex.match(/[a-f\d]{2}/gi).map((value) => parseInt(value, 16) / 255);
   const luminance = channels
     .map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
-    .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+    .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722].at(index), 0);
   const whiteContrast = 1.05 / (luminance + .05);
   const darkContrast = (luminance + .05) / .054;
   return whiteContrast >= darkContrast ? '#ffffff' : '#101522';
@@ -3765,13 +3779,13 @@ function parseColorRgb(rawColor) {
       : hexMatch[1];
     return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
   }
-  const rgbMatch = trimmed.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
-  if (rgbMatch) {
-    const alpha = rgbMatch[4] === undefined ? 1 : Number(rgbMatch[4]);
-    if (alpha < 0.25) return null;
-    return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])].map((n) => Math.max(0, Math.min(255, Math.round(n))));
-  }
-  return null;
+  const rgb = trimmed.match(/^rgba?\(([^()]*)\)$/i);
+  if (!rgb) return null;
+  const components = rgb[1].split(',').map(value => value.trim());
+  if (components.length !== 3 && components.length !== 4) return null;
+  if (!components.every(value => /^[\d.]+$/.test(value) && Number.isFinite(Number(value)))) return null;
+  if (components.length === 4 && Number(components[3]) < 0.25) return null;
+  return components.slice(0, 3).map(value => Math.max(0, Math.min(255, Math.round(Number(value)))));
 }
 
 let sitePaletteKey = null;
@@ -3795,10 +3809,10 @@ function setSitePalette(rgb) {
       const value = channel / 255;
       return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
     })
-    .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+    .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722].at(index), 0);
   const darkSite = luminance < .32;
   const stripTint = darkSite ? [8, 8, 8] : [20, 17, 14];
-  const strip = rgb.map((channel, index) => Math.max(0, channel - stripTint[index])).join(' ');
+  const strip = rgb.map((channel, index) => Math.max(0, channel - stripTint.at(index))).join(' ');
   style.setProperty('--site-bg', `rgb(${key})`);
   style.setProperty('--site-strip-bg', `rgb(${strip})`);
   style.setProperty('--site-address-bg', darkSite
@@ -3843,7 +3857,7 @@ async function updateWallpaperAccent() {
       const pixels = context.getImageData(0, 0, 24, 24).data;
       let red = 0, green = 0, blue = 0, samples = 0;
       for (let index = 0; index < pixels.length; index += 16) {
-        red += pixels[index];
+        red += pixels.at(index);
         green += pixels[index + 1];
         blue += pixels[index + 2];
         samples += 1;
@@ -4360,6 +4374,7 @@ menuButton.addEventListener('click', () => {
   openToolbarMenu(menuButton, 306, window.browser.showBrowserMenu);
 });
 window.browser.onToolbarMenuClosed((kind) => {
+  // eslint-disable-next-line security/detect-object-injection -- Fixed set of toolbar buttons.
   const button = {
     bookmark: bookmarkButton,
     browser: menuButton,

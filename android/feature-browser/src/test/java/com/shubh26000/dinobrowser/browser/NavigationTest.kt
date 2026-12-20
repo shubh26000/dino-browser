@@ -9,6 +9,11 @@ class NavigationTest {
     fun preservesWindowsNavigationVectors() {
         val expected = listOf(
             Triple("example.com/docs", SearchEngine.Google, "https://example.com/docs"),
+            Triple("https://example.org/a file.pdf", SearchEngine.Google, "https://example.org/a%20file.pdf"),
+            Triple("example.org/?q=two words", SearchEngine.Google, "https://example.org/?q=two%20words"),
+            Triple("example.org two words", SearchEngine.Google, "https://www.google.com/search?q=example.org%20two%20words"),
+            Triple("site:example.org dino", SearchEngine.Google, "https://www.google.com/search?q=site%3Aexample.org%20dino"),
+            Triple("10/2", SearchEngine.Google, "https://www.google.com/search?q=10%2F2"),
             Triple("http://localhost:8000", SearchEngine.Google, "http://localhost:8000/"),
             Triple("localhost:8000", SearchEngine.Google, "https://localhost:8000/"),
             Triple("student management", SearchEngine.Google, "https://www.google.com/search?q=student%20management"),

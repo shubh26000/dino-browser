@@ -1,7 +1,6 @@
 'use strict';
 
 const fs = require('node:fs');
-const http = require('node:http');
 const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
@@ -15,6 +14,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 (async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p1-probe3-'));
   const profile = path.join(root, 'profile');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(profile, { recursive: true });
 
   const hits = [];
@@ -70,7 +70,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
     badge: document.querySelector('#shields-count')?.textContent,
     badgeHidden: document.querySelector('#shields-count')?.hidden,
   }));
-  const loadedAdBefore = await app.evaluate(async ({ webContents }) => {
+  const loadedAdBefore = await app.evaluate(({ webContents }) => {
     const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/page'));
     return wc.executeJavaScript('window.__loadedAd');
   });
@@ -85,7 +85,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
     badge: document.querySelector('#shields-count')?.textContent,
     shieldsOffClass: document.querySelector('#shields-button')?.classList.contains('shields-off'),
   }));
-  const loadedAdAfter = await app.evaluate(async ({ webContents }) => {
+  const loadedAdAfter = await app.evaluate(({ webContents }) => {
     const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('/page'));
     return wc.executeJavaScript('window.__loadedAd');
   });

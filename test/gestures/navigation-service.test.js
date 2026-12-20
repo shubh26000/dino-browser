@@ -15,7 +15,9 @@ function makeFakeWebContents(initialEntries = []) {
   return {
     _entries: entries,
     isDestroyed: () => false,
+    // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
     getURL: () => entries[activeIndex]?.url || '',
+    // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
     getTitle: () => entries[activeIndex]?.title || '',
     navigationHistory: {
       getAllEntries: () => entries.map((e) => ({ ...e })),
@@ -24,7 +26,7 @@ function makeFakeWebContents(initialEntries = []) {
       canGoBack: () => activeIndex > 0,
       canGoForward: () => activeIndex >= 0 && activeIndex < entries.length - 1,
       goToIndex: (idx) => { activeIndex = idx; },
-      restore: async ({ index, entries: next }) => {
+      restore: ({ index, entries: next }) => {
         entries.length = 0;
         entries.push(...next.map((e) => ({ ...e })));
         activeIndex = index;
@@ -36,6 +38,7 @@ function makeFakeWebContents(initialEntries = []) {
       activeIndex = entries.length - 1;
     },
     _replaceCurrent(url, title) {
+      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
       if (activeIndex >= 0) entries[activeIndex] = { url, title };
     },
     _jumpWc(idx) {

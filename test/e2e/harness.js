@@ -18,6 +18,7 @@ async function launchBrowser({
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const tempRoot = userDataDir ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'dino-rig-'));
   const profileDir = userDataDir || path.join(tempRoot, 'profile');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(profileDir, { recursive: true });
 
   const executablePath = installedExecutable || (packaged
@@ -57,7 +58,7 @@ async function launchBrowser({
       await uiPage.screenshot({ path: target }).catch(() => {});
       return target;
     },
-    async sampleMetrics() {
+    sampleMetrics() {
       return electronApp.evaluate(({ app }) => ({
         metrics: app.getAppMetrics().map((m) => ({
           pid: m.pid,
@@ -67,7 +68,7 @@ async function launchBrowser({
         mainMemory: process.memoryUsage(),
       }));
     },
-    async getWebViewUrls() {
+    getWebViewUrls() {
       return electronApp.evaluate(({ BrowserWindow, webContents }) => {
         const winContents = new Set(BrowserWindow.getAllWindows().map((w) => w.webContents.id));
         return webContents.getAllWebContents()
@@ -75,8 +76,8 @@ async function launchBrowser({
           .map((wc) => ({ id: wc.id, url: wc.getURL(), title: wc.getTitle() }));
       });
     },
-    async evalInWebView(urlSubstring, fnStr) {
-      return electronApp.evaluate(async ({ webContents }, { needle, code }) => {
+    evalInWebView(urlSubstring, fnStr) {
+      return electronApp.evaluate(({ webContents }, { needle, code }) => {
         const target = webContents.getAllWebContents().find((wc) => !wc.isDestroyed() && wc.getURL().includes(needle));
         if (!target) throw new Error(`No WebContents matching ${needle}`);
         return target.executeJavaScript(code);
@@ -95,6 +96,7 @@ async function launchBrowser({
         '=== RENDERER ERRORS ===',
         logs.rendererErrors.join('\n'),
       ].join('\n');
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
       await fsPromises.writeFile(path.join(LOG_DIR, `${logName}.log`), logText, 'utf8').catch(() => {});
       if (tempRoot && !keepProfile) {
         await fsPromises.rm(tempRoot, { recursive: true, force: true }).catch(() => {});

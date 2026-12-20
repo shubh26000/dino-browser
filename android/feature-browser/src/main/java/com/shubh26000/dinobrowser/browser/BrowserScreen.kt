@@ -914,8 +914,6 @@ private fun BrowserWindow(
                 launchAction {
                     context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
                 }
-            } else {
-                Unit
             }
         }
     }
@@ -1219,10 +1217,9 @@ private fun BrowserWindow(
                     GlassSnackbar(it)
                 }
             },
-            topBar = {
-                if (page == BrowserPage.Settings || page == BrowserPage.Tabs || page == BrowserPage.Bookmarks) {
-                    Unit
-                } else if (page != BrowserPage.Browser) {
+            topBar = toolbarSlot@{
+                if (page == BrowserPage.Settings || page == BrowserPage.Tabs || page == BrowserPage.Bookmarks) return@toolbarSlot
+                if (page != BrowserPage.Browser) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DinoIconButton(Glyph.Back, "Return to browser") { dismissBack() }
                         Text(page.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))

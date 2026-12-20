@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,10 +30,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.shubh26000.dinobrowser.data.BrowserRepository
 import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.data.SitePreferences
+import com.shubh26000.dinobrowser.glass.GlassSlider
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 
 internal enum class ClearCategory(val title: Int) {
@@ -64,7 +67,7 @@ internal fun StoragePanel(
     val estimate by produceState(emptyMap<String, Long>(), library) { value = library.storageEstimate() }
     var mode by remember { mutableStateOf<String?>(null) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
-    var password by remember { mutableStateOf("") }
+    val password = remember { TextFieldState() }
     var phrase by remember { mutableStateOf("") }
     var range by remember { mutableStateOf(ClearRange.All) }
     var chosen by remember { mutableStateOf(setOf(ClearCategory.History)) }
@@ -80,8 +83,8 @@ internal fun StoragePanel(
         input?.let { run { notify(context.getString(R.string.storage_imported, library.importBookmarks(it))) } }
     }
     val exportEncrypted = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { target ->
-        val phrase = password.toCharArray()
-        password = ""
+        val phrase = CharArray(password.text.length) { password.text[it] }
+        password.clearText()
         if (target == null) {
             phrase.fill(0.toChar())
         } else {
@@ -116,10 +119,10 @@ internal fun StoragePanel(
                 ActionEntry(R.string.storage_import_bookmarks) { importHtml.launch(arrayOf("text/html", "application/octet-stream")) }
                 ActionEntry(R.string.storage_export_backup) {
                     mode = "export"
-                    password = ""
+                    password.clearText()
                 }
                 ActionEntry(R.string.storage_import_backup) {
-                    password = ""
+                    password.clearText()
                     importEncrypted.launch(arrayOf("application/octet-stream", "*/*"))
                 }
                 ActionEntry(R.string.storage_clear) { mode = "clear" }
@@ -133,30 +136,27 @@ internal fun StoragePanel(
     when (mode) {
         "export", "restore" -> AlertDialog(
             onDismissRequest = {
-                password = ""
+                password.clearText()
                 mode = null
             },
             title = { Text(stringResource(if (mode == "restore") R.string.storage_restore_confirm else R.string.storage_export_backup)) },
             text = {
                 Column {
-                    OutlinedTextField(
-                        password,
-                        { password = it },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                    OutlinedSecureTextField(
+                        state = password,
                         label = { Text(stringResource(R.string.storage_passphrase)) }
                     )
                     Text(stringResource(R.string.storage_passphrase_min))
                 }
             },
             confirmButton = {
-                Button(enabled = password.length >= 8, onClick = {
+                Button(enabled = password.text.length >= 8, onClick = {
                     val restoring = mode == "restore"
                     mode = null
                     if (restoring) {
                         val input = restoreUri
-                        val secret = password.toCharArray()
-                        password = ""
+                        val secret = CharArray(password.text.length) { password.text[it] }
+                        password.clearText()
                         restoreUri = null
                         if (input != null) {
                             run {
@@ -177,7 +177,7 @@ internal fun StoragePanel(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    password = ""
+                    password.clearText()
                     mode = null
                 }) { Text(stringResource(R.string.panel_cancel)) }
             }
@@ -286,12 +286,12 @@ internal fun SiteSettingsPanel(
                     val zoom = saved.zoom ?: p.defaultZoom
                     var percent by remember(host, zoom) { mutableStateOf(zoom.toFloat()) }
                     Text("Page zoom · ${percent.toInt()}%", Modifier.padding(horizontal = DinoMetrics.gutter))
-                    androidx.compose.material3.Slider(
+                    GlassSlider(
                         value = percent,
-                        onValueChange = { percent = it },
-                        valueRange = 50f..300f,
+                        change = { percent = it },
+                        range = 50f..300f,
                         modifier = Modifier.padding(horizontal = DinoMetrics.gutter),
-                        onValueChangeFinished = { modify(host) { it.copy(zoom = percent.toInt()) } }
+                        finish = { modify(host) { it.copy(zoom = percent.toInt()) } }
                     )
                     ActionEntry(R.string.storage_site_reset) { clearHost = host }
                 }

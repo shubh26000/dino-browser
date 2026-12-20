@@ -69,7 +69,7 @@ internal fun LibraryScreen(
                             }
                         }
                     }
-                    if (filteredHistory.isEmpty()) item { ListItem(headlineContent = { Text("No history found") }) }
+                    if (filteredHistory.isEmpty()) item { ListItem(content = { Text("No history found") }) }
                     filteredHistory.forEach { (date, visits) ->
                         item { Section(date) }
                         items(visits) { entry ->
@@ -78,10 +78,10 @@ internal fun LibraryScreen(
                     }
                 }
                 BrowserPage.Downloads -> {
-                    if (filteredDownloads.isEmpty()) item { ListItem(headlineContent = { Text("No downloads found") }) }
+                    if (filteredDownloads.isEmpty()) item { ListItem(content = { Text("No downloads found") }) }
                     items(filteredDownloads, key = { it.id }) { entry ->
                         ListItem(
-                            headlineContent = { Text(entry.title) },
+                            content = { Text(entry.title) },
                             supportingContent = { Text(downloadStatus(entry)) },
                             trailingContent = {
                                 Row {
@@ -98,7 +98,7 @@ internal fun LibraryScreen(
                 BrowserPage.About -> if (matches(query, "Dino", "Android", "WebView")) {
                     item {
                         ListItem(
-                            headlineContent = { Text("Dino Browser for Android") },
+                            content = { Text("Dino Browser for Android") },
                             supportingContent = {
                                 val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
                                 val web = remember { WebViewCompat.getCurrentWebViewPackage(context)?.versionName.orEmpty() }
@@ -150,7 +150,7 @@ private fun Section(label: String) {
 @Composable
 private fun LibraryRow(title: String, url: String, open: () -> Unit, delete: () -> Unit) {
     ListItem(
-        headlineContent = { Text(title.ifBlank { url }) },
+        content = { Text(title.ifBlank { url }) },
         supportingContent = { Text(url, maxLines = 2) },
         trailingContent = { DinoIconButton(Glyph.Close, "Remove " + title.ifBlank { url }, onClick = delete) },
         modifier = Modifier.clickable(onClick = open)

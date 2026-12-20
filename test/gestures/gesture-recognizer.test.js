@@ -194,7 +194,7 @@ test('Phase 3 Property Test: random wheel streams never double-commit within coo
         if (finalRes.action === 'commit') commits.push(t + 200);
 
         for (let i = 1; i < commits.length; i += 1) {
-          assert.ok((commits[i] - commits[i - 1]) >= rec.config.cooldownMs, 'Commits cannot occur faster than cooldownMs');
+          assert.ok((commits.at(i) - commits[i - 1]) >= rec.config.cooldownMs, 'Commits cannot occur faster than cooldownMs');
         }
       },
     ),
@@ -235,7 +235,7 @@ test('Hardware Trace Replay: Lenovo Yoga Slim 7i real touchpad bursts and inerti
 
   // Real pinch-zoom bursts (ctrl=true) never commit
   for (const pinchIdx of [28, 31, 32]) {
-    assert.equal(replayBurst(bursts[pinchIdx]).some((r) => r.action === 'commit'), false);
+    assert.equal(replayBurst(bursts.at(pinchIdx)).some((r) => r.action === 'commit'), false);
   }
 
   // Windows exponential inertia decay triggers commit promptly without waiting 400ms

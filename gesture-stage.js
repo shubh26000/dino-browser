@@ -142,7 +142,7 @@ window.createDinoGestureStage = function createDinoGestureStage(root) {
     const start = mode === 'button-step'
       ? { ...readVisual(frame, 0.35, frame.viewHeight / 2), waveOpacity: 0.65, arrowOpacity: 0, shadowOpacity: 0 }
       : indicator || readVisual(latest || frame, 0, frame.pointerY);
-    const duration = frame.reducedMotion ? gestureReleaseDuration.reduced : gestureReleaseDuration[mode];
+    const duration = frame.reducedMotion ? gestureReleaseDuration.reduced : Object.getOwnPropertyDescriptor(gestureReleaseDuration, mode)?.value;
     const startTime = performance.now();
     let previousTime = startTime;
     paint(frame, start);

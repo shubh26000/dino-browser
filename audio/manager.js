@@ -29,6 +29,7 @@ function cleanStatus(raw) {
     peak: Number.isInteger(raw.peak) && raw.peak >= 0 && raw.peak <= 100 ? raw.peak : null,
     context: ['running', 'suspended', 'interrupted', 'closed'].includes(raw.context) ? raw.context : 'none',
     codecSupport: raw.codecSupport ? Object.fromEntries(['aac', 'opus', 'ac3', 'eac3']
+      // eslint-disable-next-line security/detect-object-injection -- Known audio profile or codec name.
       .map((name) => [name, raw.codecSupport[name] === true])) : null,
     spectrum: Array.isArray(raw.spectrum) && raw.spectrum.length === 24
       ? raw.spectrum.map((value) => Number.isInteger(value) && value >= 0 && value <= 15 ? value : 0) : null,
@@ -54,6 +55,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
 
   function config() { return getStore()?.state.sound || normalizeSound(); }
   function siteRules(record, origin) {
+    // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
     return record.private ? privateSites.get(record.win)?.get(origin) : config().sites[origin];
   }
 
@@ -72,6 +74,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     const origin = record ? soundSite(record.contents.getURL()) : '';
     const rule = origin && record ? siteRules(record, origin) : null;
     const profile = rule?.profile || sound.profile;
+    // eslint-disable-next-line security/detect-object-injection -- Known audio profile or codec name.
     const eq = rule?.eq || sound.profiles[profile];
     return { sound, origin, rule, profile, eq };
   }
@@ -266,6 +269,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     const action = value?.action;
     if (action === 'curve' || action === 'profile') {
       if (privateWindow || !current || value.origin !== current) return false;
+      // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
       const site = config().sites[current];
       if (!site?.allow || !site.eq) return false;
       if (action === 'curve') {
@@ -290,6 +294,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     } else {
       const sound = config();
       if (action === 'allow') sound.enabled = true;
+      // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
       if (action !== 'allow' || !sound.sites[origin]?.allow) setSoundSite(sound, origin, action);
       await save();
     }

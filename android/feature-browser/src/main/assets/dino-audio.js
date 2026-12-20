@@ -155,8 +155,12 @@
   Object.defineProperty(window, "__dinoAudio", { value: Object.freeze({
     configure(next) {
       const wasEnabled = config.enabled;
+      const returningToEq = config.compare && !next.compare;
       config = next;
       if (!next.enabled) { release(); return; }
+      // A WebView capture can stop during comparison. Retry once when the
+      // listener explicitly switches back, never in the meter loop.
+      if (returningToEq && activeMedia && allowed(activeMedia)) failedMedia = null;
       if (!wasEnabled) {
         failedMedia = null;
         activeMedia = Array.from(document.querySelectorAll("audio,video")).find(playing);

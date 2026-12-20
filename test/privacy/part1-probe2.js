@@ -25,7 +25,9 @@ function getUnusedPort() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p1-probe2-'));
   const profile = path.join(root, 'profile');
   const extDir = path.join(root, 'ext');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(profile, { recursive: true });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(extDir, { recursive: true });
 
   const hits = [];
@@ -40,6 +42,7 @@ function getUnusedPort() {
   const closedPort = await getUnusedPort();
 
   // MV3 extension attempting chrome.webRequest or background fetch in persist:browser-session
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.writeFileSync(path.join(extDir, 'manifest.json'), JSON.stringify({
     manifest_version: 3,
     name: 'Conflict Ext',
@@ -48,6 +51,7 @@ function getUnusedPort() {
     host_permissions: ['<all_urls>'],
     background: { service_worker: 'bg.js' },
   }));
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.writeFileSync(path.join(extDir, 'bg.js'), `
     let wrInstalled = false;
     try {

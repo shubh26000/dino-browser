@@ -99,6 +99,7 @@ function splitSocialSections(socialText) {
       else if (lower.includes('linkedin')) active = 'linkedin';
       continue;
     }
+    // eslint-disable-next-line security/detect-object-injection -- Bundled provider or section identifier.
     if (active) sections[active].push(line);
   }
   return {
@@ -188,7 +189,9 @@ class PrivacyFilterEngine {
     this.socialEngines = {};
     this.socialGenericCss = {};
     for (const [provider, text] of Object.entries(socialByProvider)) {
+      // eslint-disable-next-line security/detect-object-injection -- Bundled provider or section identifier.
       this.socialGenericCss[provider] = this.extractGenericCosmeticCss(text);
+      // eslint-disable-next-line security/detect-object-injection -- Bundled provider or section identifier.
       this.socialEngines[provider] = adblocker.FiltersEngine.parse(text, {
         loadNetworkFilters: true,
         loadCosmeticFilters: true,
@@ -213,7 +216,9 @@ class PrivacyFilterEngine {
     if (this.cacheDir) {
       const binPath = path.join(this.cacheDir, `privacy-filter-cache-${hash}.bin`);
       try {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Compiled list cache in the application profile.
         if (fs.existsSync(binPath)) {
+          // eslint-disable-next-line security/detect-non-literal-fs-filename -- Compiled list cache in the application profile.
           const bytes = fs.readFileSync(binPath);
           this.engine = adblocker.FiltersEngine.deserialize(bytes);
           this.lastMetrics = {
@@ -248,10 +253,13 @@ class PrivacyFilterEngine {
 
   async persistCacheAsync(hash, serialized) {
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Compiled list cache in the application profile.
       await fsPromises.mkdir(this.cacheDir, { recursive: true });
       const target = path.join(this.cacheDir, `privacy-filter-cache-${hash}.bin`);
       const temp = `${target}.tmp`;
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Compiled list cache in the application profile.
       await fsPromises.writeFile(temp, serialized);
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Compiled list cache in the application profile.
       await fsPromises.rename(temp, target);
     } catch {
       // Cache persistence failure is non-fatal.
@@ -289,7 +297,7 @@ class PrivacyFilterEngine {
       return { blocked: false };
     }
 
-    const mappedType = RESOURCE_TYPE_MAP[resourceType] || 'other';
+    const mappedType = Object.getOwnPropertyDescriptor(RESOURCE_TYPE_MAP, resourceType)?.value || 'other';
     const domain = getSiteKey(hostname);
     const sourceDomain = topLevelUrl ? getSiteKey(topLevelUrl) : domain;
     let matchUrl = url;
@@ -393,7 +401,9 @@ class PrivacyFilterEngine {
 
     for (const [provider, socialEngine] of Object.entries(this.socialEngines)) {
       if (isSocialProviderAllowed(provider, policy)) continue;
+      // eslint-disable-next-line security/detect-object-injection -- Bundled provider or section identifier.
       if (isInitialBootstrap && this.socialGenericCss[provider]) {
+        // eslint-disable-next-line security/detect-object-injection -- Bundled provider or section identifier.
         parts.push(this.socialGenericCss[provider]);
       }
       const socialResult = socialEngine.getCosmeticsFilters(cosmeticQuery);

@@ -10,7 +10,7 @@ const { launchBrowser } = require('./harness');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-async function sleep(ms) {
+function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
@@ -59,7 +59,7 @@ async function runPhase5() {
         await sleep(150);
         await ui.evaluate(() => {
           const closes = [...document.querySelectorAll('.tab .tab-close')];
-          for (let j = closes.length - 1; j >= 1; j -= 1) closes[j].click();
+          for (let j = closes.length - 1; j >= 1; j -= 1) closes.at(j).click();
         });
       }
     }
@@ -99,6 +99,7 @@ async function runPhase5() {
 
     // Fault injection: deleted custom wallpaper path
     const wpPath = path.join(os.tmpdir(), `dino-missing-wp-${Date.now()}.png`);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     await fsPromises.writeFile(wpPath, 'not-a-real-png');
     await ui.evaluate((p) => window.browser.updateStartPage({ wallpaper: 'custom', wallpaperPath: p }), wpPath);
     await fsPromises.rm(wpPath, { force: true });
@@ -119,6 +120,7 @@ async function runPhase5() {
   try {
     const corruptEnc = path.join(corruptRoot, 'browser-data.enc');
     const badBytes = 'ChromiumBrowserEncrypted:v1\nCORRUPTED_DATA_DO_NOT_OVERWRITE';
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     await fsPromises.writeFile(corruptEnc, badBytes, 'utf8');
     const proc = spawn(
       path.join(REPO_ROOT, 'node_modules/electron/dist/electron.exe'),
@@ -128,6 +130,7 @@ async function runPhase5() {
     // Dismiss error box or wait shortly; confirm file was NOT overwritten
     await sleep(2500);
     proc.kill();
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     const preserved = await fsPromises.readFile(corruptEnc, 'utf8');
     report.faultInjection.push({
       test: 'Corrupted browser-data.enc fails closed & preserves file',

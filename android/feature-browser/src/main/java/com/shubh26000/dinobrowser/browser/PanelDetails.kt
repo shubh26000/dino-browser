@@ -222,7 +222,7 @@ internal fun ShieldsSheet(
                 PreferenceToggle(R.string.pref_shields_https_first_title, policy.https, saved.https != null, policy.enabled) { value -> update { it.copy(https = value) } }
                 PreferenceToggle(R.string.pref_shields_third_party_cookies_title, policy.thirdParty, saved.thirdPartyCookies != null, policy.enabled) { value -> update { it.copy(thirdPartyCookies = value) } }
                 ListItem(
-                    headlineContent = { Text("Block scripts on this site") },
+                    content = { Text("Block scripts on this site") },
                     supportingContent = { Text("Sound processing, page gestures and cosmetic filtering depend on scripts.") },
                     trailingContent = { com.shubh26000.dinobrowser.glass.GlassToggle(saved.blockScripts, { value -> update { it.copy(blockScripts = value) } }) }
                 )

@@ -265,13 +265,13 @@ function isValidExceptionHost(value) {
     return false;
   }
   const host = value.toLowerCase();
-  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host)) {
+  if (host.split('.').length === 4 && host.split('.').every(part => /^\d{1,3}$/.test(part))) {
     return host.split('.').every((part) => Number(part) <= 255);
   }
   if (host.startsWith('.') || host.endsWith('.') || host.includes('..')) return false;
   return host.split('.').every((label) => (
     label.length <= 63
-    && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+    && /^[a-z0-9-]+$/.test(label) && !label.startsWith('-') && !label.endsWith('-')
   ));
 }
 
@@ -304,6 +304,7 @@ function parseStartPage(value) {
     || !['clean', 'cards'].includes(startPage.layout)
     || typeof startPage.greetingName !== 'string'
     || startPage.greetingName.length > 40
+    // eslint-disable-next-line security/detect-object-injection -- Keys restricted to the supported settings or statistics fields.
     || ['showGreeting', 'showClock', 'use24Hour', 'showPrivacyStats', 'showShortcuts'].some((key) => typeof startPage[key] !== 'boolean')
     || !Array.isArray(startPage.widgets)
     || startPage.widgets.length > START_PAGE_WIDGETS.size
@@ -391,6 +392,7 @@ class BrowserStore {
 
     let encryptedText;
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
       encryptedText = await fs.readFile(this.filePath, 'utf8');
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
@@ -427,6 +429,7 @@ class BrowserStore {
 
     let text;
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
       text = await fs.readFile(this.legacyFilePath, 'utf8');
     } catch (error) {
       if (error.code === 'ENOENT') return this.snapshot();
@@ -472,6 +475,7 @@ class BrowserStore {
 
   recordBlockedRequest(category) {
     if (category === 'ads' || category === 'trackers' || category === 'custom') {
+      // eslint-disable-next-line security/detect-object-injection -- Keys restricted to the supported settings or statistics fields.
       this.state.shieldsStats[category] += 1;
       const today = new Date().toISOString().slice(0, 10);
       let day = this.state.shieldsStats.daily.find((entry) => entry.date === today);
@@ -479,6 +483,7 @@ class BrowserStore {
         day = { date: today, ads: 0, trackers: 0, custom: 0 };
         this.state.shieldsStats.daily.push(day);
       }
+      // eslint-disable-next-line security/detect-object-injection -- Keys restricted to the supported settings or statistics fields.
       day[category] += 1;
       this.state.shieldsStats.daily.sort((first, second) => first.date.localeCompare(second.date));
       this.state.shieldsStats.daily = this.state.shieldsStats.daily.slice(-7);
@@ -633,7 +638,7 @@ class BrowserStore {
     ));
     if (exact?.favicon) return exact.favicon;
     let targetOrigin = '';
-    try { targetOrigin = new URL(url).origin; } catch {}
+    try { targetOrigin = new URL(url).origin; } catch { /* Exact matches only. */ }
     if (targetOrigin) {
       const originMatch = this.state.bookmarks.find((entry) => {
         if (!entry.favicon) return false;
@@ -719,6 +724,7 @@ class BrowserStore {
         next.shieldsMode = value;
         next.shieldsEnabled = value !== 'off';
       } else if ((key === 'adsBlocking' || key === 'trackersBlocking' || key === 'cosmeticFiltering' || key === 'blockPrefetch' || key === 'alignLocaleHeaders' || key === 'autoUpdateApp') && typeof value === 'boolean') {
+        // eslint-disable-next-line security/detect-object-injection -- Keys restricted to the supported settings or statistics fields.
         next[key] = value;
       } else if (key === 'webrtcPolicy' && WEBRTC_POLICIES.has(value)) {
         next.webrtcPolicy = value;
@@ -761,6 +767,7 @@ class BrowserStore {
         'speculativePreconnect',
         'listUpdatesEnabled',
       ].includes(key) && typeof value === 'boolean') {
+        // eslint-disable-next-line security/detect-object-injection -- Keys restricted to the supported settings or statistics fields.
         next[key] = value;
       } else if (key === 'enabledOptionalLists' && Array.isArray(value)) {
         next.enabledOptionalLists = [...new Set(value.filter((v) => typeof v === 'string' && v.length <= 64).slice(0, 20))];
@@ -793,6 +800,7 @@ class BrowserStore {
       } else if (key === 'startupBehavior' && ['home', 'continue'].includes(value)) {
         next.startupBehavior = value;
       } else if (['swipeNavigationEnabled', 'swipeLegacyLineScroll', 'swipeMouseWheelNavigation', 'swipeShowPreview', 'animateHistoryNavigation'].includes(key) && typeof value === 'boolean') {
+        // eslint-disable-next-line security/detect-object-injection -- Keys restricted to the supported settings or statistics fields.
         next[key] = value;
       } else if (key === 'swipeSensitivity' && ['low', 'normal', 'high'].includes(value)) {
         next.swipeSensitivity = value;
@@ -1028,13 +1036,16 @@ class BrowserStore {
     const snapshot = this.snapshot();
     const tempPath = `${this.filePath}.${randomUUID()}.tmp`;
     const nextWrite = this.writeQueue.catch(() => {}).then(async () => {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
       await fs.mkdir(path.dirname(this.filePath), { recursive: true });
       const json = JSON.stringify(snapshot);
       const encrypted = typeof this.encryption.encryptStringAsync === 'function'
         ? await this.encryption.encryptStringAsync(json)
         : this.encryption.encryptString(json);
       const contents = `${ENCRYPTED_FILE_HEADER}${encrypted.toString('base64')}`;
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
       await fs.writeFile(tempPath, contents, { encoding: 'utf8', mode: 0o600 });
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
       await fs.rename(tempPath, this.filePath);
     });
     this.writeQueue = nextWrite;
@@ -1253,6 +1264,7 @@ function parseState(text) {
       return !isAllowedNavigation(tab.url);
     })
     || !isRecord(shieldsStats)
+    // eslint-disable-next-line security/detect-object-injection -- Keys restricted to the supported settings or statistics fields.
     || ['ads', 'trackers', 'custom'].some((key) => !Number.isSafeInteger(shieldsStats[key]) || shieldsStats[key] < 0)
     || !Array.isArray(shieldsStats.daily)
     || shieldsStats.daily.length > 7
@@ -1262,6 +1274,7 @@ function parseState(text) {
       || !/^\d{4}-\d{2}-\d{2}$/.test(day.date)
       || !Number.isFinite(Date.parse(`${day.date}T00:00:00.000Z`))
       || new Date(`${day.date}T00:00:00.000Z`).toISOString().slice(0, 10) !== day.date
+      // eslint-disable-next-line security/detect-object-injection -- Keys restricted to the supported settings or statistics fields.
       || ['ads', 'trackers', 'custom'].some((key) => !Number.isSafeInteger(day[key]) || day[key] < 0)
     ))
     || new Set(shieldsStats.daily.map((day) => day.date)).size !== shieldsStats.daily.length
@@ -1376,7 +1389,7 @@ function parseState(text) {
       tabs: lastSession.tabs.map(({ pinned, group, ...tab }) => ({ ...tab, ...readTabOrganization({ pinned, group }) })),
       activeIndex: lastSession.activeIndex,
       resumeAfterUpdateFrom: typeof lastSession.resumeAfterUpdateFrom === 'string'
-        && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.+-]+)?$/.test(lastSession.resumeAfterUpdateFrom)
+        && /^\d+\.\d+\.\d+$|^\d+\.\d+\.\d+-[0-9A-Za-z.+-]+$/.test(lastSession.resumeAfterUpdateFrom)
         ? lastSession.resumeAfterUpdateFrom : undefined,
     },
     shieldsStats: {
@@ -1395,27 +1408,37 @@ function migrateLegacyProfileData(userDataPath, legacyDir) {
 
   const legacyEnc = path.join(legacyDir, 'browser-data.enc');
   const legacyLocalState = path.join(legacyDir, 'Local State');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
   if (!fsSync.existsSync(legacyEnc)) return false;
 
   const targetEnc = path.join(userDataPath, 'browser-data.enc');
   const targetJson = path.join(userDataPath, 'browser-data.json');
   const targetLocalState = path.join(userDataPath, 'Local State');
 
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
   if (!fsSync.existsSync(targetEnc) && !fsSync.existsSync(targetJson)) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
     fsSync.mkdirSync(userDataPath, { recursive: true });
     fsSync.copyFileSync(legacyEnc, targetEnc);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
     if (fsSync.existsSync(legacyLocalState)) {
       fsSync.copyFileSync(legacyLocalState, targetLocalState);
     }
     return true;
   }
 
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
   if (fsSync.existsSync(targetEnc) && fsSync.existsSync(legacyLocalState)) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
     const legacyEncBytes = fsSync.readFileSync(legacyEnc);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
     const targetEncBytes = fsSync.readFileSync(targetEnc);
     if (legacyEncBytes.equals(targetEncBytes)) {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
       const legacyStateBytes = fsSync.readFileSync(legacyLocalState);
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
       const targetStateExists = fsSync.existsSync(targetLocalState);
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Profile path supplied by the desktop process.
       if (!targetStateExists || !fsSync.readFileSync(targetLocalState).equals(legacyStateBytes)) {
         fsSync.copyFileSync(legacyLocalState, targetLocalState);
         return true;

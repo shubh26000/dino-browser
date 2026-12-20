@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Parcelable
+import androidx.core.content.edit
 import java.io.File
 import java.io.InputStream
 import java.net.URL
@@ -57,6 +58,7 @@ internal sealed interface UpdateState {
 }
 
 internal fun retainedUpdate(ready: UpdateState.Ready?, installed: Long, remote: Long, blocked: Long): UpdateState? = when {
+    ready == null && blocked > installed && remote <= installed -> UpdateState.Blocked
     remote <= (ready?.code ?: installed) -> ready ?: UpdateState.Current
     remote == blocked -> ready ?: UpdateState.Blocked
     else -> null
@@ -72,8 +74,10 @@ internal class DinoUpdater(private val context: Context, private val lookup: (()
     val installed: PackageInfo get() = context.packageManager.getPackageInfo(context.packageName, signerFlag)
     private val current: Long get() = versionCode(installed)
 
+    private fun blockedPending(): UpdateState? = UpdateState.Blocked.takeIf { store.getLong("blockedVersion", -1) > current }
+
     suspend fun restore() = exclusive {
-        if (_state.value != UpdateState.Installing) _state.value = staged() ?: UpdateState.Idle
+        if (_state.value != UpdateState.Installing) _state.value = staged() ?: blockedPending() ?: UpdateState.Idle
     }
 
     private fun staged(): UpdateState.Ready? {
@@ -110,8 +114,7 @@ internal class DinoUpdater(private val context: Context, private val lookup: (()
             _state.value = ready ?: UpdateState.Idle
             throw canceled
         } catch (error: Exception) {
-            if (ready == null) throw error
-            _state.value = ready.copy(checkError = error.message ?: "Update check failed")
+            _state.value = ready?.copy(checkError = error.message ?: "Update check failed") ?: blockedPending() ?: throw error
         }
     }
 
@@ -122,7 +125,7 @@ internal class DinoUpdater(private val context: Context, private val lookup: (()
             null
         }
         if (publish == null) {
-            _state.value = ready ?: UpdateState.NoRelease
+            _state.value = ready ?: blockedPending() ?: UpdateState.NoRelease
             return
         }
         val metadata = publish.assets().first { it.optString("name") == "latest.json" }
@@ -243,13 +246,18 @@ internal class DinoUpdater(private val context: Context, private val lookup: (()
                     Intent(context, UpdateReceiver::class.java).setAction(UPDATE_RESULT),
                     PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 )
-                kotlin.check(store.edit().putInt("session", id).putLong("requestedVersion", versionCode(info)).commit())
+
+                // KTX edit discards the commit result. Do not hand off an untracked session.
+                @android.annotation.SuppressLint("UseKtx")
+                val transaction = store.edit()
+                transaction.putInt("session", id).putLong("requestedVersion", versionCode(info))
+                kotlin.check(transaction.commit())
                 _state.value = UpdateState.Installing
                 session.commit(callback.intentSender)
             }
         } catch (error: Exception) {
             runCatching { manager.abandonSession(id) }
-            store.edit().remove("session").remove("requestedVersion").apply()
+            store.edit { remove("session").remove("requestedVersion") }
             throw error
         }
     }
@@ -367,12 +375,11 @@ class UpdateReceiver : BroadcastReceiver() {
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         val blocked = status == PackageInstaller.STATUS_FAILURE_BLOCKED ||
             message?.contains("INSTALL_FAILED_VERIFICATION_FAILURE") == true
-        val edit = prefs.edit().remove("session").remove("requestedVersion")
-        if (blocked) {
-            edit.putLong("blockedVersion", prefs.getLong("requestedVersion", -1))
-            File(context.noBackupFilesDir, "android-updates/candidate.apk").delete()
+        prefs.edit {
+            if (blocked) putLong("blockedVersion", prefs.getLong("requestedVersion", -1))
+            remove("session").remove("requestedVersion")
         }
-        edit.apply()
+        if (blocked) File(context.noBackupFilesDir, "android-updates/candidate.apk").delete()
         if (status != PackageInstaller.STATUS_SUCCESS) {
             UpdateEvents.failure.value = if (blocked) {
                 UpdateState.Blocked

@@ -11,8 +11,8 @@ function amplitudeAt(samples, frequency) {
   let cosine = 0;
   for (let i = start; i < samples.length; i += 1) {
     const phase = 2 * Math.PI * frequency * i / sampleRate;
-    sine += samples[i] * Math.sin(phase);
-    cosine += samples[i] * Math.cos(phase);
+    sine += samples.at(i) * Math.sin(phase);
+    cosine += samples.at(i) * Math.cos(phase);
   }
   return 2 * Math.hypot(sine, cosine) / (samples.length - start);
 }
@@ -24,6 +24,7 @@ async function render(options, frequency, level, change = false) {
   const src = context.createBufferSource();
   const signal = context.createBuffer(1, sampleCount, sampleRate);
   const original = signal.getChannelData(0);
+  // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
   for (let i = 0; i < sampleCount; i += 1) original[i] = level * Math.sin(2 * Math.PI * frequency * i / sampleRate);
   src.buffer = signal;
   src.connect(graph.input);
@@ -51,9 +52,9 @@ async function render(options, frequency, level, change = false) {
   let bypassError = 0;
   let largestStep = 0;
   for (let i = 0; i < rendered.length; i += 1) {
-    peak = Math.max(peak, Math.abs(rendered[i]));
-    bypassError = Math.max(bypassError, Math.abs(rendered[i] - original[i]));
-    if (i > 0) largestStep = Math.max(largestStep, Math.abs(rendered[i] - rendered[i - 1]));
+    peak = Math.max(peak, Math.abs(rendered.at(i)));
+    bypassError = Math.max(bypassError, Math.abs(rendered.at(i) - original.at(i)));
+    if (i > 0) largestStep = Math.max(largestStep, Math.abs(rendered.at(i) - rendered[i - 1]));
   }
   return {
     peak,
@@ -69,6 +70,7 @@ async function stereo(spatial) {
   graph.spatialize(spatial);
   const signal = context.createBuffer(2, 24000, sampleRate);
   const left = signal.getChannelData(0);
+  // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
   for (let i = 0; i < left.length; i += 1) left[i] = 0.05 * Math.sin(2 * Math.PI * 440 * i / sampleRate);
   const source = context.createBufferSource();
   source.buffer = signal;
@@ -87,6 +89,7 @@ async function surround(channels) {
   const frequencies = Array.from({ length: channels }, (_, index) => 200 * (index + 1));
   for (const [channel, frequency] of frequencies.entries()) {
     const samples = signal.getChannelData(channel);
+    // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
     for (let i = 0; i < samples.length; i += 1) samples[i] = 0.025 * Math.sin(2 * Math.PI * frequency * i / sampleRate);
   }
   const source = context.createBufferSource();

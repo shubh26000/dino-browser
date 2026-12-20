@@ -24,7 +24,7 @@ const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
 const { cleanGroupName, orderTabs, readTabOrganization, updateTabGroup } = require('./tab-organization');
-const { evaluateRequest, sanitizeUserAgentString } = require('./shields');
+const { sanitizeUserAgentString } = require('./shields');
 const { PrivacyFilterEngine } = require('./privacy/filter-engine');
 const { ListsManager } = require('./privacy/lists-manager');
 const { MalwareGuard } = require('./privacy/malware-guard');
@@ -270,6 +270,7 @@ function setFullscreenChromeVisible(visible) {
 function getWindowBackgroundColor() {
   const theme = store?.state.settings.theme || 'system';
   if (['night', 'aurora', 'ember', 'green', 'dark'].includes(theme)) {
+    // eslint-disable-next-line security/detect-object-injection -- Fixed palette keyed by the selected theme.
     return ({
       night: '#0b0f17', dark: '#0b0f17', aurora: '#0a1418', ember: '#15101a', green: '#0e1311',
     })[theme];
@@ -382,6 +383,7 @@ function resolveUniqueSavePathSync(directory, rawFilename) {
   const parsed = path.parse(sanitized);
   let candidate = path.join(directory, sanitized);
   let counter = 1;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Download directory chosen in the desktop process.
   while (fsSync.existsSync(candidate) && counter < 1000) {
     candidate = path.join(directory, `${parsed.name} (${counter})${parsed.ext}`);
     counter += 1;
@@ -422,6 +424,7 @@ function configureDownloadHandling(browserSession) {
       item.setSaveDialogOptions({ defaultPath: path.join(targetDir, safeName) });
     } else {
       try {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Download directory chosen in the desktop process.
         fsSync.mkdirSync(targetDir, { recursive: true });
         item.setSavePath(resolveUniqueSavePathSync(targetDir, rawFilename));
       } catch (error) {
@@ -751,6 +754,7 @@ function configureRequestProtection() {
       pipelineErrorCount += 1;
     },
     onMeasure: perfProbeState ? (stage, resourceType, ms) => {
+      // eslint-disable-next-line security/detect-object-injection -- Internal request pipeline stage.
       const bucket = perfProbeState.pipelineTimings[stage];
       if (bucket && bucket.length < 15000) bucket.push({ rt: resourceType || 'other', ms });
     } : null,
@@ -763,12 +767,14 @@ function configureRequestProtection() {
   applyDnsSettings();
   configurePrivacyListUpdater();
   if (perfProbeState && PERF_NETLOG) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local performance probe output.
     fsSync.mkdirSync(PERF_PROBE_DIR, { recursive: true });
     void browserSession.netLog.startLogging(path.join(PERF_PROBE_DIR, 'netlog.json'), { captureMode: 'includeSensitive' })
       .then(() => { perfProbeState.netLogActive = true; })
       .catch(() => {});
   }
   if (perfProbeState && PERF_TRACE) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Local performance probe output.
     fsSync.mkdirSync(PERF_PROBE_DIR, { recursive: true });
     void contentTracing.startRecording({
       included_categories: ['blink', 'v8', 'cc', 'gpu', 'media', 'netlog', 'devtools.timeline', 'toplevel'],
@@ -839,12 +845,17 @@ function parseBookmarkImport(contents, extension) {
       const item = pending.pop();
       examined += 1;
       if (!item || typeof item !== 'object') continue;
-      if (item.type === 'url' && typeof item.url === 'string') {
-        entries.push({ title: typeof item.name === 'string' ? item.name : item.url, url: item.url });
+      const plainBookmark = item.type === undefined && typeof item.title === 'string';
+      if ((item.type === 'url' || plainBookmark) && typeof item.url === 'string') {
+        const title = plainBookmark ? item.title : item.name;
+        entries.push({ title: typeof title === 'string' ? title : item.url, url: item.url });
+        continue;
       }
       const children = Array.isArray(item) ? item
         : Array.isArray(item.children) ? item.children : Object.values(item);
-      for (const child of children) {
+      // The stack pops the last item first. Preserve the export's folder order.
+      for (const child of children.reverse()) {
+        if (child?.type === 'folder' && Array.isArray(child.children) && !child.children.length) continue;
         if (child && typeof child === 'object') pending.push(child);
       }
     }
@@ -938,6 +949,7 @@ const navigationService = new NavigationService({
     }
   },
   restoreWebViewHistory(tab, webEntries, targetWcIdx) {
+    // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
     const targetUrl = webEntries[targetWcIdx]?.url || tab.url;
     if (!targetUrl) return;
     attachWebViewToTab(tab, targetUrl, { index: targetWcIdx, entries: webEntries });
@@ -1613,8 +1625,8 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     navigationService.syncOnDidNavigate(tab, contents);
     if (storeReady && store.state.settings.speculativePreconnect && isYouTubeHostOrUrl(tab.topLevelUrl)) {
       const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
-      try { browserSession.preconnect({ url: 'https://i.ytimg.com', numSockets: 1 }); } catch {}
-      try { browserSession.preconnect({ url: 'https://www.gstatic.com', numSockets: 1 }); } catch {}
+      try { browserSession.preconnect({ url: 'https://i.ytimg.com', numSockets: 1 }); } catch { /* Optional connection warm-up. */ }
+      try { browserSession.preconnect({ url: 'https://www.gstatic.com', numSockets: 1 }); } catch { /* Optional connection warm-up. */ }
     }
     sendState();
   });
@@ -1954,7 +1966,7 @@ function switchTabByOffset(offset) {
   if (ids.length < 2) return;
   const current = Math.max(0, ids.indexOf(activeTabId));
   const next = (current + offset + ids.length) % ids.length;
-  activateTab(ids[next]);
+  activateTab(ids.at(next));
 }
 
 function selectTabIndex(index) {
@@ -1979,8 +1991,8 @@ function reorderTab(fromId, toId, priv) {
   const fromIndex = entries.findIndex(({ id }) => id === fromId);
   const toIndex = entries.findIndex(({ id }) => id === toId);
   if (fromIndex < 0 || toIndex < 0) return false;
-  const source = entries[fromIndex];
-  const target = entries[toIndex];
+  const source = entries.at(fromIndex);
+  const target = entries.at(toIndex);
   if (Boolean(source.pinned) !== Boolean(target.pinned)) return false;
   if (source.group?.id === target.group?.id) {
     entries.splice(fromIndex, 1);
@@ -2124,50 +2136,6 @@ function showBookmarkContextMenu(id, priv) {
   ]).popup({ window: priv?.win || browserWindow });
 }
 
-function showToolbarMenu(template, kind, position, preferredWidth) {
-  const now = Date.now();
-  const suppressReopen = position?.suppressReopen === true;
-  if (activeToolbarMenu) {
-    const previous = activeToolbarMenu;
-    activeToolbarMenu = null;
-    previous.menu.closePopup(browserWindow);
-    if (browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.webContents.send('browser:toolbar-menu-closed', previous.kind);
-    }
-    if (previous.kind === kind) {
-      lastClosedToolbarMenu = { kind: null, at: 0 };
-      return { open: false };
-    }
-  }
-  if (suppressReopen || (lastClosedToolbarMenu.ownerId === browserWindow.id && lastClosedToolbarMenu.kind === kind && (now - lastClosedToolbarMenu.at) < 600)) {
-    lastClosedToolbarMenu = { kind: null, at: 0 };
-    if (browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.webContents.send('browser:toolbar-menu-closed', kind);
-    }
-    return { open: false };
-  }
-
-  const menu = Menu.buildFromTemplate(template);
-  const entry = { kind, menu };
-  activeToolbarMenu = entry;
-  menu.on('menu-will-close', () => {
-    if (activeToolbarMenu !== entry) return;
-    activeToolbarMenu = null;
-    lastClosedToolbarMenu = { kind, ownerId: browserWindow?.id, at: Date.now() };
-    if (browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.webContents.send('browser:toolbar-menu-closed', kind);
-    }
-  });
-  const { width } = browserWindow.getContentBounds();
-  const options = { window: browserWindow };
-  if (position && Number.isFinite(position.x) && Number.isFinite(position.y)) {
-    options.x = Math.max(0, Math.min(width - preferredWidth, Math.round(position.x)));
-    options.y = Math.max(0, Math.round(position.y));
-  }
-  menu.popup(options);
-  return { open: true };
-}
-
 function saveToolbarMenuSettings(patch, reload = true, priv) {
   const tab = priv ? priv.getActiveTab() : tabs.get(activeTabId);
   const contents = tab?.kind === 'web' && !tab.error ? tab.view?.webContents : null;
@@ -2212,6 +2180,7 @@ function setSiteOverrideForHost(host, patch, reload = true) {
   const merged = sanitizeSiteOverrides({
     ...current,
     [cleanHost]: {
+      // eslint-disable-next-line security/detect-object-injection -- Normalized site key with own-property checks or dictionary storage.
       ...(Object.hasOwn(current, cleanHost) ? current[cleanHost] : {}),
       ...(patch && typeof patch === 'object' ? patch : {}),
     },
@@ -2780,10 +2749,10 @@ async function probePageFaviconFallback(tab) {
       `(() => [...document.querySelectorAll('link[rel*="icon"]')].map((el) => el.href).filter(Boolean))()`
     );
     if (Array.isArray(links)) discovered = links;
-  } catch {}
+  } catch { /* Fall back to the root favicon when the document changed. */ }
   try {
     discovered.push(new URL('/favicon.ico', pageUrl).href);
-  } catch {}
+  } catch { /* No root favicon for an invalid page URL. */ }
   if (discovered.length) {
     await updateTabFaviconFromPage(tab, discovered);
   }
@@ -3565,11 +3534,13 @@ ipcMain.handle('browser:import-bookmarks', async (event) => {
   });
   if (result.canceled || result.filePaths.length !== 1) return 0;
   const selectedPath = result.filePaths[0];
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path returned by the native file chooser.
   const stats = await fs.stat(selectedPath);
   if (!stats.isFile() || stats.size > BOOKMARK_IMPORT_MAX_BYTES) {
     throw new Error('Choose a bookmarks file smaller than 10 MB.');
   }
   const extension = path.extname(selectedPath).toLowerCase();
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path returned by the native file chooser.
   const entries = parseBookmarkImport(await fs.readFile(selectedPath, 'utf8'), extension);
   const imported = store.importBookmarks(entries);
   if (imported) await persistAndSendLibrary({ errorMessage: 'Imported bookmarks could not be saved.' });
@@ -3665,6 +3636,7 @@ ipcMain.handle('perf:get-snapshot', async (event) => {
       p99: Number((perfProbeState.eventLoop.percentile(99) / 1e6).toFixed(2)),
       max: Number((perfProbeState.eventLoop.max / 1e6).toFixed(2)),
     },
+    pipelineErrorCount,
     pipelineTimings: {
       onBeforeRequest: summarize(perfProbeState.pipelineTimings.onBeforeRequest),
       onBeforeSendHeaders: summarize(perfProbeState.pipelineTimings.onBeforeSendHeaders),
@@ -3727,7 +3699,7 @@ ipcMain.handle('privacy:clear-site-data', async (event, siteKey) => {
   trackedOriginsBySiteKey.delete(cleanKey);
   return true;
 });
-ipcMain.handle('privacy:report-breakage', async (event, payload) => {
+ipcMain.handle('privacy:report-breakage', (event, payload) => {
   if (!privacyBreakageReporter) return null;
   let owner;
   try {
@@ -3811,6 +3783,7 @@ ipcMain.handle('privacy:set-site-override', async (event, payload) => {
   const merged = sanitizeSiteOverrides({
     ...current,
     [host]: {
+      // eslint-disable-next-line security/detect-object-injection -- Normalized site key with own-property checks or dictionary storage.
       ...(Object.hasOwn(current, host) ? current[host] : {}),
       ...(payload.patch && typeof payload.patch === 'object' ? payload.patch : {}),
     },
@@ -3958,6 +3931,7 @@ ipcMain.handle('browser:show-download-in-folder', (event, id) => {
 ipcMain.handle('browser:open-downloads-folder', async (event) => {
   assertTrustedUiSender(event);
   const directory = getDefaultDownloadDirectory();
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Download directory chosen in the desktop process.
   await fs.mkdir(directory, { recursive: true });
   const errorMessage = await shell.openPath(directory);
   if (errorMessage) throw new Error(errorMessage);
@@ -4006,6 +3980,7 @@ ipcMain.handle('browser:pick-wallpaper', async (event) => {
   });
   if (result.canceled || result.filePaths.length !== 1) return null;
   const selectedPath = result.filePaths[0];
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path returned by the native file chooser.
   const stats = await fs.stat(selectedPath);
   if (!stats.isFile() || stats.size > 12 * 1024 * 1024) {
     throw new Error('Choose an image smaller than 12 MB.');
@@ -4042,7 +4017,7 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
         controller.sendState();
       }
     } else {
-      store.clearHistorySince(Date.now() - durations[timeRange]);
+      store.clearHistorySince(Date.now() - Object.getOwnPropertyDescriptor(durations, timeRange)?.value);
     }
   }
   const saved = await persistAndSendLibrary();
@@ -4118,6 +4093,7 @@ function captureLastSession() {
   });
   const activeIndex = restorableTabs.findIndex((tab) => tab.id === activeTabId);
   const included = new Set();
+  // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
   if (activeIndex >= 0) included.add(restorableTabs[activeIndex]);
   for (const tab of restorableTabs.filter((item) => item.pinned)) {
     if (included.size === 20) break;
@@ -4276,6 +4252,7 @@ function syncNetPredictionFlag(enabled) {
     const legacyFlagPath = path.join(app.getPath('userData'), 'perf-net-prediction.flag');
     fsSync.rmSync(legacyFlagPath, { force: true });
     const disableFlagPath = path.join(app.getPath('userData'), 'disable-net-prediction.flag');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Fixed flag in the user profile.
     if (enabled === false) fsSync.writeFileSync(disableFlagPath, '1', 'utf8');
     else fsSync.rmSync(disableFlagPath, { force: true });
   } catch {
@@ -4341,6 +4318,7 @@ if (!hasSingleInstanceLock) {
   });
 
   const disableNetPredictionFlagPath = path.join(app.getPath('userData'), 'disable-net-prediction.flag');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Fixed flag in the user profile.
   if (fsSync.existsSync(disableNetPredictionFlagPath)) {
     app.commandLine.appendSwitch('disable-features', 'NetworkPrediction');
   }

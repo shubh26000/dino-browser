@@ -32,9 +32,11 @@ function setNormalizedHeader(headers, targetName, value) {
   const lowerTarget = targetName.toLowerCase();
   for (const key of Object.keys(headers)) {
     if (key.toLowerCase() === lowerTarget) {
+      // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
       delete headers[key];
     }
   }
+  // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
   headers[targetName] = value;
 }
 
@@ -42,6 +44,7 @@ function deleteHeaderCaseInsensitive(headers, targetName) {
   const lowerTarget = targetName.toLowerCase();
   for (const key of Object.keys(headers)) {
     if (key.toLowerCase() === lowerTarget) {
+      // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
       delete headers[key];
     }
   }
@@ -55,12 +58,14 @@ function applyReferrerPolicyHeader(headers, destinationUrl, policy) {
       break;
     }
   }
+  // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
   if (!refererKey || !headers[refererKey]) return;
   if (policy.referrerPolicy === 'default') return;
 
   let refParsed;
   let destParsed;
   try {
+    // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
     refParsed = new URL(headers[refererKey]);
     destParsed = new URL(destinationUrl);
   } catch {
@@ -69,14 +74,17 @@ function applyReferrerPolicyHeader(headers, destinationUrl, policy) {
   if (refParsed.origin === destParsed.origin) return;
 
   if (policy.referrerPolicy === 'strict') {
+    // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
     delete headers[refererKey];
     return;
   }
   // trim_cross_origin: strip referrer on HTTPS->HTTP downgrade; otherwise keep origin + '/' only.
   if (refParsed.protocol === 'https:' && destParsed.protocol === 'http:') {
+    // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
     delete headers[refererKey];
     return;
   }
+  // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
   headers[refererKey] = `${refParsed.origin}/`;
 }
 
@@ -214,6 +222,7 @@ function runBeforeSendHeadersSteps(details, context) {
   if (sanitizedUserAgent) {
     for (const key of Object.keys(headers)) {
       if (key.toLowerCase() === 'user-agent') {
+        // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
         headers[key] = sanitizeUserAgentString(headers[key]) || sanitizedUserAgent;
       }
     }
@@ -222,6 +231,7 @@ function runBeforeSendHeadersSteps(details, context) {
   if (policy.alignLocaleHeaders && primaryLocale) {
     for (const key of Object.keys(headers)) {
       if (key.toLowerCase() === 'accept-language') {
+        // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
         headers[key] = primaryLocale;
       }
     }
@@ -280,7 +290,9 @@ function runHeadersReceivedSteps(details, context) {
         break;
       }
     }
+    // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
     const existing = Array.isArray(responseHeaders[cspKey]) ? responseHeaders[cspKey] : [];
+    // eslint-disable-next-line security/detect-object-injection -- Header name selected from existing headers or a fixed HTTP field.
     responseHeaders[cspKey] = [...existing, `${directives.join('; ')};`];
   }
 

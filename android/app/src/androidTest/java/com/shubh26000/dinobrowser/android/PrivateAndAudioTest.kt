@@ -13,7 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -182,9 +182,9 @@ class PrivateAndAudioTest {
                     val input = measured.optDouble("input", 0.0)
                     val output = measured.optDouble("output", 0.0)
                     val mode = measured.optString("mode")
-                    // WebView 133 on the API 36 CI image can drop capture during
+                    // WebView 133 and 134 on API 36 can drop capture during
                     // comparison. Check that Dino resumes native audio in that case.
-                    originalPlayback = provider.startsWith("133.") && mode == "direct"
+                    originalPlayback = provider.substringBefore('.') in setOf("133", "134") && mode == "direct"
                     originalPlayback || (mode == "compare" && input > 0.002 && output / input in 0.8..1.25)
                 }
                 if (originalPlayback) {
@@ -196,7 +196,8 @@ class PrivateAndAudioTest {
                                 "return !tone.muted && !tone.paused && tone.volume > 0 && tone.currentTime !== $position; })()"
                         ) == "true"
                     }
-                    return
+                    // The EQ must also reattach after the fallback on WebView 134.
+                    if (provider.startsWith("133.")) return
                 }
                 browser.onNode(hasText("Original audio") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
                 waitFor(failure = { "Turning off comparison did not restore the equalizer. Last audio reading: $measured" }) {

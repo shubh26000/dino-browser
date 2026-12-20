@@ -188,6 +188,7 @@ function isHorizontalSwipeAllowedAtTarget(target, direction, doc = document, win
     // Only coalesce small pure-pixel deltas in same frame when neither axis switches nor pageConsumed changed
     if (deltaMode === 0 && pendingBatch?.deltaMode === 0 && sign === Math.sign(pendingBatch.dx)
       && ['ctrl', 'shift', 'alt', 'meta', 'pageConsumed', 'composing', 'mouseDown', 'fullscreen']
+        // eslint-disable-next-line security/detect-object-injection -- Fields enumerated by the gesture sampler.
         .every((key) => pendingBatch[key] === sample[key])) {
       pendingBatch.dx += sample.dx;
       pendingBatch.dy += sample.dy;

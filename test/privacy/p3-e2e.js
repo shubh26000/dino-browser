@@ -67,6 +67,7 @@ async function runP3E2E() {
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dino-p3-e2e-'));
   const profile = path.join(root, 'profile');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   fs.mkdirSync(profile, { recursive: true });
   const executablePath = PACKAGED
     ? path.join(REPO_ROOT, 'dist', 'win-unpacked', 'Dino Browser.exe')
@@ -119,7 +120,7 @@ async function runP3E2E() {
     await waitForPage(app, ['priv.example', '/secret-private']);
     await sleep(300);
 
-    const privPageCheck = await app.evaluate(async ({ webContents }) => {
+    const privPageCheck = await app.evaluate(({ webContents }) => {
       const wc = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('priv.example'));
       return wc.executeJavaScript('({ c: window.__privCookie })');
     });

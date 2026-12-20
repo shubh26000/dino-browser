@@ -25,6 +25,7 @@ internal sealed interface Destination {
 }
 
 internal object Navigation {
+    private val searchOperator = Regex("^(site|filetype|intitle|inurl|before|after):", RegexOption.IGNORE_CASE)
     private val scheme = Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE)
     private val localSuffix = Regex("^localhost(?::[0-9]+)?(?:[/?#].*)?$", RegexOption.IGNORE_CASE)
     private val hostPort = Regex("^(?:[^/:?#]+[.][^/:?#]+):[0-9]+(?:[/?#].*)?$")
@@ -48,10 +49,13 @@ internal object Navigation {
             }
         }
         val explicitWeb = text.startsWith("http://", true) || text.startsWith("https://", true)
-        if (scheme.containsMatchIn(text) && !explicitWeb && !localSuffix.matches(text) && !hostPort.matches(text)) {
+        val operator = searchOperator.containsMatchIn(text)
+        if (!operator && scheme.containsMatchIn(text) && !explicitWeb && !localSuffix.matches(text) && !hostPort.matches(text)) {
             return Destination.Blocked
         }
-        if (text.none(Char::isWhitespace)) {
+        val address = if (explicitWeb) text.substringAfter("://") else text.removePrefix("//")
+        val authority = address.takeWhile { it != '/' && it != '?' && it != '#' }
+        if (!operator && authority.isNotEmpty() && authority.none(Char::isWhitespace) && text.none(Char::isISOControl)) {
             val url = (if (explicitWeb) text else "https://" + text.removePrefix("//")).toHttpUrlOrNull()
             if (url != null &&
                 url.username.isEmpty() &&

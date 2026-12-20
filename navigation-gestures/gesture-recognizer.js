@@ -42,7 +42,7 @@ function clamp(val, min, max) {
 }
 
 function getEffectiveThresholds(config, viewWidth = 1280, sensitivity = 'normal') {
-  const preset = SENSITIVITY_PRESETS[sensitivity] || SENSITIVITY_PRESETS.normal;
+  const preset = Object.getOwnPropertyDescriptor(SENSITIVITY_PRESETS, sensitivity)?.value || SENSITIVITY_PRESETS.normal;
   const safeWidth = Number.isFinite(viewWidth) && viewWidth > 0 ? viewWidth : 1280;
   const baseCommit = clamp(config.commitWidthRatio * safeWidth, config.commitMinPx, config.commitMaxPx);
   return {

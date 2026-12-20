@@ -29,6 +29,7 @@ function runInstaller(exe, args) {
 
 async function waitForUninstall(exe) {
   const deadline = Date.now() + 30000;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   while (await fs.stat(exe).catch(() => null)) {
     if (Date.now() >= deadline) throw new Error('The uninstaller left the installed executable behind.');
     await sleep(300);
@@ -125,6 +126,7 @@ async function run() {
   } finally {
     await browser?.close();
     await fixture.close();
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     if (await fs.stat(uninstall).catch(() => null)) {
       await runInstaller(uninstall, ['/S']);
       await waitForUninstall(installedExecutable);
