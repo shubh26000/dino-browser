@@ -2,6 +2,12 @@
 
 This preview supports **arm64 Macs only**. It uses native macOS window controls, Command shortcuts and Keychain-backed profile encryption. Choose Clear, Balanced or Solid in Settings → Appearance → Liquid Glass.
 
+## Keychain access after an update
+
+The Apple Silicon preview uses ad hoc signatures. macOS may treat a new build as a different app and ask for access to Dino Browser Safe Storage. Confirm the app came from the expected release before approving the prompt. If access fails, unlock the login keychain and choose Restart Dino. Keep the previous app and your Keychain item intact if the problem persists.
+
+The hosted upgrade test uses a fresh test credential authorized for the two verified builds. It checks that both releases can read the same encrypted data after authorization. It cannot predict whether a particular Mac will ask for approval.
+
 ## GitHub updates
 
 Install 2.0.6 manually from 2.0.5. Starting with 2.0.6, Dino checks for newer Apple Silicon previews at startup and hourly. Turn off automatic checks in Settings → Privacy and security. Settings → About lets you check manually and open the verified installer. Quit Dino and drag the new app to Applications. Ad hoc builds cannot silently replace themselves.

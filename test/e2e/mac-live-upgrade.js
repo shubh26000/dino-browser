@@ -11,7 +11,7 @@ async function verify() {
   const exe = 'Dino Browser.app/Contents/MacOS/Dino Browser';
   const start = folder => launchBrowser({ installedExecutable: path.join(root, folder, exe), userDataDir });
   const old = await start('old');
-  console.log('Source application', await old.electronApp.evaluate(({ app }) => app.getName()));
+  assert.equal(await old.electronApp.evaluate(({ app }) => app.getName()), 'dino-browser');
   let encrypted;
   const dmg = path.join(userDataDir, 'MacUpdates', 'Dino-Browser-2.0.7-macOS-arm64-preview.dmg');
   try {

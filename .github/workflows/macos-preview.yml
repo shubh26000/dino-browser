@@ -34,6 +34,18 @@ jobs:
       - name: Build, verify, launch and restore the current Apple Silicon app
         run: npm run package:mac:preview
 
+      - name: Preserve tested Apple Silicon packages
+        uses: actions/upload-artifact@v6
+        with:
+          name: mac-arm64-${{ github.sha }}
+          path: |
+            dist/mac-preview/*.dmg
+            dist/mac-preview/*.zip
+            dist/mac-preview/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   published-upgrade:
     runs-on: macos-15
     timeout-minutes: 12

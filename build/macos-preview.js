@@ -9,7 +9,7 @@ module.exports = {
   productName: build.productName,
   files: [...build.files, 'mac-update.js', 'mac-keychain.js'],
   forceCodeSigning: Boolean(team),
-  extraMetadata: { version: '2.0.7' },
+  extraMetadata: { version: '2.0.8' },
   directories: { output: 'dist/mac-preview' },
   publish: null,
   beforePack: ({ arch }) => {

@@ -32,8 +32,8 @@ first="$(identity "$old")"
 second="$(identity "$new")"
 [[ "$first" != "$second" ]]
 # Grant only the two pinned binaries access to this synthetic credential.
-security add-generic-password -a 'Dino Browser' -s 'Dino Browser Safe Storage' \
+security add-generic-password -a 'dino-browser' -s 'dino-browser Safe Storage' \
   -w "$(openssl rand -base64 16)" -T "$old" -T "$new" "$fixture"
-security set-generic-password-partition-list -a 'Dino Browser' -s 'Dino Browser Safe Storage' \
+security set-generic-password-partition-list -a 'dino-browser' -s 'dino-browser Safe Storage' \
   -S "$first,$second" -k "$password" "$fixture" >/dev/null
 node test/e2e/mac-live-upgrade.js

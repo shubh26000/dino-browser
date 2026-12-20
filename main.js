@@ -4417,7 +4417,7 @@ if (!hasSingleInstanceLock) {
         const choice = dialog.showMessageBoxSync({
           type: 'warning',
           message: 'Dino could not unlock your profile',
-          detail: 'Your saved profile has not been replaced. Unlock your login keychain, then restart Dino. After a preview update, macOS may ask to use Dino Browser Safe Storage. Check that you installed the expected app before granting access. If this continues, try the previous version with the same macOS account.',
+          detail: 'Your saved profile has not been replaced. Unlock your login keychain, then restart Dino. After a preview update, macOS may ask to use dino-browser Safe Storage. Check that you installed the expected app before granting access. If this continues, try the previous version with the same macOS account.',
           buttons: ['Quit', 'Restart Dino'],
           defaultId: 0,
           cancelId: 0,
