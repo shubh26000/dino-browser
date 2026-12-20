@@ -2305,7 +2305,7 @@ function renderSettingsPage() {
   );
   if (!isPrivateWindow) {
     const transfer = document.createElement('div');
-    transfer.className = 'page-actions';
+    transfer.className = 'page-actions link-transfer';
     const phrase = document.createElement('input');
     phrase.type = 'password';
     phrase.autocomplete = 'new-password';

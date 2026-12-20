@@ -3162,8 +3162,23 @@ body.high-contrast.density-compact .tab.active {
   flex: 0 0 19px;
 }
 
+.link-transfer {
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.link-transfer > * {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
 .settings-section .setting-row:has(.theme-picker),
 .settings-section .setting-row:has(.accent-control),
+.settings-section .setting-row:has(.link-transfer),
 .settings-section .setting-row:has(.update-controls) {
   align-items: flex-start;
   flex-direction: column;
