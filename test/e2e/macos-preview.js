@@ -154,11 +154,12 @@ async function run() {
     console.log('Checking download');
     await ui.evaluate(downloadPath => window.browser.updateSettings({ downloadPath, askDownloadLocation: false }), downloadDir);
     await browser.evalInWebView(homeUrl, 'document.location.href = "/download/attachment"');
-    await ui.waitForFunction(async () => (await window.browser.getLibrary()).downloads.some(
-      item => item.filename === 'fixture-sample.txt' && item.state === 'completed'), null, { timeout: 10000 });
+    const completed = await ui.waitForFunction(async () => (await window.browser.getLibrary()).downloads.find(
+      item => item.filename === 'fixture-sample.txt' && item.state === 'completed' && item.savePath), null, { timeout: 15000 });
     const savedFile = path.join(downloadDir, 'fixture-sample.txt');
-    const download = await ui.evaluate(async () => (await window.browser.getLibrary()).downloads.find(
-      item => item.filename === 'fixture-sample.txt' && item.state === 'completed'));
+    const download = await completed.jsonValue();
+    await completed.dispose();
+    assert.equal(download.savePath, savedFile);
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     console.log('Completed fixture download', download.savePath, await fs.readdir(downloadDir));
     await fs.access(savedFile, fs.constants.R_OK).catch(async () => {
