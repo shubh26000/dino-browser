@@ -13,10 +13,10 @@ async function verify() {
   const old = await start('old');
   assert.equal(await old.electronApp.evaluate(({ app }) => app.getName()), 'dino-browser');
   let encrypted;
-  const dmg = path.join(userDataDir, 'MacUpdates', 'Dino-Browser-2.0.8-macOS-arm64-preview.dmg');
+  const dmg = path.join(userDataDir, 'MacUpdates', 'Dino-Browser-2.0.9-macOS-arm64-preview.dmg');
   try {
     const ui = old.uiPage;
-    assert.equal((await ui.evaluate(() => window.browser.getAbout())).version, '2.0.7');
+    assert.equal((await ui.evaluate(() => window.browser.getAbout())).version, '2.0.8');
     encrypted = await old.electronApp.evaluate(async ({ safeStorage }) =>
       (await safeStorage.encryptStringAsync('Dino migration fixture')).toString('base64'));
     await ui.evaluate(() => window.browser.updateSettings({ macGlass: 'clear' }));
@@ -24,12 +24,12 @@ async function verify() {
     await ui.evaluate(() => window.browser.checkForUpdates());
     await ui.getByRole('button', { name: 'Open installer' }).waitFor({ timeout: 120000 });
     assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).state, 'installer-ready');
-    assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).availableVersion, '2.0.8');
+    assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).availableVersion, '2.0.9');
     execFileSync('hdiutil', ['verify', dmg]);
     assert.equal(execFileSync('shasum', ['-a', '256', dmg], { encoding: 'utf8' }).split(' ')[0],
-      '4085e80fd75a685f60db880bfe65e68fe34f8482c65cbbe94bfdbf11247a3924');
+      '7d208d58cfc8f6cd4c935a9ab844825748477a61fdfcd7b9859eb0b0c11a0564');
     execFileSync('xattr', ['-p', 'com.apple.quarantine', dmg]);
-    console.log('Public 2.0.7 downloaded 2.0.8 and offered Open installer');
+    console.log('Public 2.0.8 downloaded 2.0.9 and offered Open installer');
   } finally {
     await old.electronApp.close();
   }
@@ -47,12 +47,12 @@ async function verify() {
   assert.equal(identity('old'), identity('reference'), 'Installed image must match the reference app');
   const next = await start('old');
   try {
-    assert.equal((await next.uiPage.evaluate(() => window.browser.getAbout())).version, '2.0.8');
+    assert.equal((await next.uiPage.evaluate(() => window.browser.getAbout())).version, '2.0.9');
     const decrypted = await next.electronApp.evaluate(({ safeStorage }, data) =>
       safeStorage.decryptStringAsync(Buffer.from(data, 'base64')), encrypted);
     assert.equal(typeof decrypted === 'string' ? decrypted : decrypted.result, 'Dino migration fixture');
     assert.equal((await next.uiPage.evaluate(() => window.browser.getLibrary())).settings.macGlass, 'clear');
-    console.log('Public 2.0.8 launched and retained 2.0.7 preferences');
+    console.log('Public 2.0.9 launched and retained 2.0.8 preferences');
   } finally {
     await next.electronApp.close();
   }
