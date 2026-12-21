@@ -4369,6 +4369,9 @@ async function loadBrowserStore() {
   const userDataPath = app.getPath('userData');
   const filePath = path.join(userDataPath, 'browser-data.enc');
   const legacyFilePath = path.join(userDataPath, 'browser-data.json');
+  if (linuxPreview && typeof safeStorage.getSelectedStorageBackend !== 'function') {
+    throw new Error('Cannot verify the Linux keyring.');
+  }
   store = new BrowserStore(filePath, safeStorage, legacyFilePath);
   await store.load();
 

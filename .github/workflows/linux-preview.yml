@@ -31,7 +31,7 @@ jobs:
           test "$(dpkg-deb -f ./*.deb Package)" = dino-browser
           test -x ./*.AppImage
           sha256sum *.deb *.AppImage > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dino-linux-x64-${{ github.sha }}
           if-no-files-found: error
@@ -61,7 +61,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: dino-linux-x64-${{ github.sha }}
           path: dist
@@ -93,6 +93,11 @@ jobs:
             eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
             node test/e2e/linux-preview.js "$DINO_EXE"
           '
+      - uses: actions/upload-artifact@v6
+        if: matrix.package == 'deb'
+        with:
+          name: linux-start
+          path: dist/linux-start.png
       - name: Check uninstall
         if: matrix.package == 'deb'
         run: |

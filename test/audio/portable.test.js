@@ -17,6 +17,9 @@ test('warn for software and disguised filenames and preserve normal downloads', 
   assert.equal(downloadWarning('memo.pdf'), '');
   assert.equal(downloadWarning('invoice.pdf.EXE'), 'software');
   assert.equal(downloadWarning('tool.PKG'), 'software');
+  assert.equal(downloadWarning('Dino.AppImage'), 'software');
+  assert.equal(downloadWarning('browser.deb'), 'software');
+  assert.equal(downloadWarning('binary', 'application/x-executable'), 'software');
   assert.equal(downloadWarning('photo\u202egpj.exe'), 'disguised');
   assert.equal(downloadWarning('unknown', 'application/java-archive'), 'software');
 });

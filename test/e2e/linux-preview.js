@@ -40,9 +40,14 @@ async function verify(executablePath) {
           await ui.evaluate(() => window.browser.toggleBookmark());
           await ui.evaluate(() => window.browser.openInternal('settings'));
           await ui.getByText('Linux preview updates', { exact: true }).waitFor({ state: 'attached' });
+          await ui.getByText('Spatial and output', { exact: true }).first().waitFor({ state: 'attached' });
+          assert.equal(await ui.getByText('Open Windows Sound settings').count(), 0);
         } else {
           const library = await ui.evaluate(() => window.browser.getLibrary());
           assert.ok(library.bookmarks.some(b => b.url === url), 'Bookmark missing after restart');
+          await ui.evaluate(() => window.browser.newTab());
+          await ui.waitForSelector('.home-search-input');
+          await ui.screenshot({ path: 'dist/linux-start.png', animations: 'disabled' });
         }
       } finally {
         await app.close();

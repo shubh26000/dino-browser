@@ -25,6 +25,10 @@ https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
   </p>
 </div>
 
+## Linux preview
+
+This branch builds **Dino Browser 2.0.8 for x86-64 Linux**. Get the Debian package or portable AppImage from a successful [Linux preview run](https://github.com/shubh26000/dino-browser/actions/workflows/linux-preview.yml?query=branch%3Afeature%2Flinux-preview). These are testing artifacts. [Installation, keyring requirements and build instructions](docs/Linux.md).
+
 ## Install
 
 | Platform | Download | Before you install |

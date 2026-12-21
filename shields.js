@@ -195,11 +195,14 @@ function evaluateRequest(details, settings = {}) {
 function downloadWarning(filename, mime = '') {
   if (/[\u202a-\u202e\u2066-\u2069]/u.test(filename)) return 'disguised';
   const extensions = new Set(['exe', 'scr', 'com', 'msi', 'msix', 'cmd', 'bat', 'ps1', 'vbs', 'js', 'jse',
-    'lnk', 'hta', 'jar', 'apk', 'dmg', 'pkg', 'app', 'command', 'sh', 'reg', 'url', 'desktop']);
+    'lnk', 'hta', 'jar', 'apk', 'dmg', 'pkg', 'app', 'command', 'sh', 'reg', 'url', 'desktop',
+    'deb', 'rpm', 'appimage', 'flatpak', 'flatpakref', 'snap', 'run']);
   const parts = filename.toLowerCase().split('.').slice(1);
   return parts.some(part => extensions.has(part.trim())) ||
     ['application/x-msdownload', 'application/x-msdos-program', 'application/java-archive',
-      'application/vnd.android.package-archive', 'application/x-apple-diskimage'].includes(mime.split(';')[0].trim().toLowerCase())
+      'application/vnd.android.package-archive', 'application/x-apple-diskimage', 'application/x-executable',
+      'application/x-pie-executable', 'application/vnd.debian.binary-package', 'application/x-deb',
+      'application/x-rpm', 'application/vnd.appimage', 'application/x-sharedlib'].includes(mime.split(';')[0].trim().toLowerCase())
     ? 'software' : '';
 }
 
