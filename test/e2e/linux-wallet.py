@@ -29,6 +29,8 @@ with socket.socket(socket.AF_UNIX) as listener, socket.socket(socket.AF_UNIX) as
     )
     os.close(read_fd)
 
+# Avoid D-Bus starting a second daemon while the login instance initializes.
+time.sleep(1)
 for _ in range(100):
     if daemon.poll() is not None:
         raise RuntimeError("KWallet exited")

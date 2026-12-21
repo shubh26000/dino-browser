@@ -1,6 +1,6 @@
 {
   "name": "dino-browser",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "private": true,
   "description": "Dino Browser for Windows, Linux and macOS, built with Electron and Chromium.",
   "main": "main.js",
@@ -25,6 +25,7 @@
     },
     "files": [
       "main.js",
+      "linux-update.js",
       "preload.js",
       "toast-preload.js",
       "toast.html",

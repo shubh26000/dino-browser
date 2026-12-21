@@ -21,7 +21,7 @@ grep -q xdg_wm_base "$HOME/wayland-info.log"
 dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
 if [[ "$XDG_CURRENT_DESKTOP" == KDE ]]; then
   python3 test/e2e/linux-wallet.py
-  plasmashell --no-respawn >"$HOME/plasma.log" 2>&1 &
+  QT_QUICK_BACKEND=software plasmashell --no-respawn >"$HOME/plasma.log" 2>&1 &
   plasma=$!
   for attempt in {1..100}; do
     if gdbus introspect --session --dest org.kde.plasmashell --object-path /PlasmaShell 2>/dev/null | grep -q 'org.kde.PlasmaShell'; then break; fi

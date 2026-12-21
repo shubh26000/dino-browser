@@ -20,6 +20,10 @@ const {
   contentTracing,
 } = require('electron');
 const linuxPreview = process.platform === 'linux';
+const linuxUpdater = linuxPreview ? require('./linux-update') : null;
+const imagePath = linuxPreview && path.dirname(process.execPath) === process.env.APPDIR && process.env.APPIMAGE;
+const linuxFormat = imagePath ? 'AppImage' : 'deb';
+let linuxCandidate;
 const autoUpdater = linuxPreview ? null : require('electron-updater').autoUpdater;
 const browserIcon = path.join(__dirname, 'assets', linuxPreview ? 'browser-icon.png' : 'browser-icon.ico');
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
@@ -171,7 +175,8 @@ let pipelineErrorCount = 0;
 let fullscreenChromeVisible = false;
 let findBarOpen = false;
 let updateStatus = {
-  state: linuxPreview ? 'manual' : 'idle',
+  state: 'idle',
+  format: linuxPreview ? linuxFormat : undefined,
   currentVersion: app.getVersion(),
   availableVersion: null,
   percent: 0,
@@ -190,8 +195,7 @@ function setUpdateStatus(state, details = {}) {
   }
 }
 
-function configureAutoUpdater() {
-  if (!autoUpdater || !app.isPackaged) return;
+function configureDesktopInstaller() {
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -219,7 +223,11 @@ function configureAutoUpdater() {
     if (installing) quitPhase = 'idle';
     setUpdateStatus(installing ? 'install-error' : 'error', { error: error.message || 'Update failed.' });
   });
+}
 
+function configureAutoUpdater() {
+  if (!app.isPackaged) return;
+  if (autoUpdater) configureDesktopInstaller();
   updateCheckTimer = setTimeout(() => {
     if (store?.state.settings.autoUpdateApp !== false) {
       void checkForBrowserUpdates();
@@ -234,17 +242,48 @@ function configureAutoUpdater() {
   interval.unref?.();
 }
 
+async function checkLinuxUpdates() {
+  const update = await linuxUpdater.latest(app.getVersion(), linuxFormat);
+  if (!update) {
+    setUpdateStatus('not-available', { availableVersion: null, percent: 0 });
+    return;
+  }
+  setUpdateStatus('downloading', { availableVersion: update.version, percent: 0 });
+  const file = await linuxUpdater.download(path.join(app.getPath('userData'), 'LinuxUpdates'), update,
+    percent => setUpdateStatus('downloading', { percent }));
+  linuxCandidate = { file, update };
+  setUpdateStatus(imagePath ? 'downloaded' : 'installer-ready', { percent: 100 });
+}
+
+async function openLinuxInstaller() {
+  const { file, update } = linuxCandidate;
+  setUpdateStatus('opening');
+  try {
+    await linuxUpdater.verify(file, update);
+    if (await shell.openPath(file)) {
+      shell.showItemInFolder(file);
+      setUpdateStatus('installer-ready', { revealed: true });
+    } else {
+      setUpdateStatus('installer-ready', { opened: true });
+    }
+    return true;
+  } catch (error) {
+    setUpdateStatus('install-error');
+    throw error;
+  }
+}
+
 async function checkForBrowserUpdates() {
-  if (!autoUpdater) return updateStatus;
   if (!app.isPackaged) {
     setUpdateStatus('unsupported');
     return updateStatus;
   }
-  if (['checking', 'downloading', 'downloaded', 'installing'].includes(updateStatus.state)) return updateStatus;
+  if (['checking', 'downloading', 'downloaded', 'opening', 'installing'].includes(updateStatus.state)) return updateStatus;
 
-  setUpdateStatus('checking', { error: null });
+  setUpdateStatus('checking', { error: null, opened: false, revealed: false });
   try {
-    await autoUpdater.checkForUpdates();
+    if (linuxUpdater) await checkLinuxUpdates();
+    else await autoUpdater.checkForUpdates();
   } catch (error) {
     console.error('Unable to check for Dino Browser updates:', error);
     setUpdateStatus('error', { error: error.message || 'Update check failed.' });
@@ -3470,6 +3509,9 @@ ipcMain.handle('browser:check-updates', (event) => {
 });
 ipcMain.handle('browser:install-update', (event) => {
   assertTrustedUiSender(event);
+  if (app.isPackaged && linuxCandidate && !imagePath && updateStatus.state === 'installer-ready') {
+    return openLinuxInstaller();
+  }
   if (!app.isPackaged || updateStatus.state !== 'downloaded') {
     throw new Error('There is no downloaded update ready to install.');
   }
@@ -4208,7 +4250,7 @@ function captureLastSession() {
     included.add(tab);
   }
   const sessionTabs = restorableTabs.filter((tab) => included.has(tab));
-  const pendingUpdate = app.isPackaged && updateStatus.state === 'downloaded';
+  const pendingUpdate = app.isPackaged && (updateStatus.state === 'downloaded' || updateStatus.opened);
   store.setLastSession(sessionTabs, Math.max(0, sessionTabs.findIndex((tab) => tab.id === activeTabId)),
     pendingUpdate ? app.getVersion() : undefined);
 }
@@ -4525,15 +4567,27 @@ app.on('before-quit', (event) => {
         return;
       }
       // A routine close can still finish, but an update must wait for a successful profile save.
-      autoUpdater.autoInstallOnAppQuit = false;
+      if (autoUpdater) autoUpdater.autoInstallOnAppQuit = false;
+    } else if (imagePath && linuxCandidate && updateStatus.state === 'downloaded') {
+      setUpdateStatus('installing');
+      try {
+        await linuxUpdater.replaceImage(imagePath, linuxCandidate.file, linuxCandidate.update);
+      } catch (error) {
+        console.error('Could not replace the AppImage:', error);
+        if (restart) {
+          quitPhase = 'idle';
+          setUpdateStatus('install-error');
+          return;
+        }
+      }
     }
     quitPhase = 'ready';
-    if (installUpdate) {
+    if (installUpdate && autoUpdater) {
       setUpdateStatus('installing');
       autoUpdater.quitAndInstall(true, true);
       return;
     }
-    if (restart) app.relaunch();
+    if (restart) app.relaunch(imagePath ? { execPath: imagePath } : {});
     app.quit();
   });
 });

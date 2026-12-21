@@ -164,7 +164,12 @@ function renderUpdateStatus(status) {
   const version = status.availableVersion ? ` ${status.availableVersion}` : '';
   const percent = Number.isFinite(status.percent) ? ` (${status.percent}%)` : '';
   const labels = {
-    idle: 'Updates are checked automatically. You can also check now.',
+    idle: 'Check for a newer version of Dino Browser.',
+    opening: 'Opening the system installer…',
+    'installer-ready': status.revealed
+      ? 'Open the verified .deb from the folder to finish installation.'
+      : status.opened ? 'Finish installation in your package manager, then reopen Dino.'
+        : `Update${version} is verified. Confirm installation in your package manager.`,
     checking: 'Checking for updates…',
     downloading: `Downloading update${version}${percent}…`,
     downloaded: `Update${version} will install in the background when you restart or close Dino Browser.`,
@@ -175,11 +180,12 @@ function renderUpdateStatus(status) {
     error: 'Could not check for updates. Check your connection and try again.',
   };
   updateStatusLine.textContent = labels[status.state] || labels.idle;
-  const busy = ['checking', 'downloading'].includes(status.state);
+  const busy = ['checking', 'downloading', 'opening'].includes(status.state);
   checkUpdateButton.disabled = busy || status.state === 'unsupported' || status.state === 'installing';
   checkUpdateButton.textContent = busy ? 'Checking…' : 'Check for updates';
-  restartUpdateButton.hidden = status.state !== 'downloaded';
-  restartUpdateButton.disabled = status.state !== 'downloaded';
+  restartUpdateButton.textContent = status.state === 'installer-ready' ? 'Open installer' : 'Restart to update';
+  restartUpdateButton.hidden = !['downloaded', 'installer-ready'].includes(status.state);
+  restartUpdateButton.disabled = restartUpdateButton.hidden;
 }
 
 function isWebPageActive(state = browserState) {
@@ -2609,7 +2615,7 @@ function openSiteDataDialog() {
   dialog.showModal();
 }
 
-  if (!window.browser.linuxPreview) toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
+  toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
   buttonSetting('Manage cookies and site data', 'Inspect stored cookies by site and clear individual domains.', 'Manage site data…', () => openSiteDataDialog());
   toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Clears local visit history automatically when Dino Browser closes.');
@@ -2699,11 +2705,7 @@ function openSiteDataDialog() {
   }).catch(() => {
     about.textContent = 'Version information is not available.';
   });
-  if (window.browser.linuxPreview) {
-    addSetting('Linux preview updates', 'Install a newer Dino .deb or replace your AppImage after closing Dino. Your profile stays on this computer.');
-  } else {
-    addUpdateControls();
-  }
+  addUpdateControls();
   addSetting('Open-source credits', 'Built with Electron and Chromium. See the Electron and Chromium license notices in the installed application.');
 
   function addUpdateControls() {
@@ -2728,9 +2730,10 @@ function openSiteDataDialog() {
     restartUpdateButton.hidden = true;
     restartUpdateButton.addEventListener('click', () => {
       restartUpdateButton.disabled = true;
-      run(window.browser.installUpdate().then(() => {
+      if (restartUpdateButton.textContent === 'Restart to update') {
         updateStatusLine.textContent = 'Saving your session before restarting…';
-      }).catch((error) => {
+      }
+      run(window.browser.installUpdate().catch((error) => {
         restartUpdateButton.disabled = false;
         throw error;
       }));
@@ -2738,7 +2741,9 @@ function openSiteDataDialog() {
     updateControls.append(updateStatusLine, checkUpdateButton, restartUpdateButton);
     addSetting(
       'Updates',
-      'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
+      window.browser.linuxPreview
+        ? 'Dino verifies Linux previews from GitHub. AppImages update on exit. Debian packages need your approval.'
+        : 'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
       updateControls,
     );
     window.browser.getUpdateStatus().then(renderUpdateStatus).catch(() => {});

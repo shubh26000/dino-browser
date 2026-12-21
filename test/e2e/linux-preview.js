@@ -38,12 +38,13 @@ async function verify(executablePath) {
         assert.deepEqual(info, { packaged: true, backend: kde ? 'kwallet5' : 'gnome_libsecret', sandbox: true });
         console.log('Desktop', process.env.XDG_CURRENT_DESKTOP, wayland ? 'Wayland' : 'X11', info);
         assert.equal(await ui.evaluate(() => window.browser.linuxPreview), true);
-        assert.equal(await ui.evaluate(async () => (await window.browser.checkForUpdates()).state), 'manual');
+        const format = process.env.APPIMAGE_EXTRACT_AND_RUN ? 'AppImage' : 'deb';
+        assert.equal(await ui.evaluate(async () => (await window.browser.getUpdateStatus()).format), format);
         if (first) {
           await ui.waitForFunction(async u => (await window.browser.getLibrary()).history.some(h => h.url === u), url);
           await ui.evaluate(() => window.browser.toggleBookmark());
           await ui.evaluate(() => window.browser.openInternal('settings'));
-          await ui.getByText('Linux preview updates', { exact: true }).waitFor({ state: 'attached' });
+          await ui.getByRole('button', { name: 'Check for updates' }).waitFor({ state: 'attached' });
           await ui.getByText('Spatial and output', { exact: true }).first().waitFor({ state: 'attached' });
           assert.equal(await ui.getByText('Open Windows Sound settings').count(), 0);
         } else {
@@ -61,7 +62,7 @@ async function verify(executablePath) {
       assert.ok(data.startsWith('ChromiumBrowserEncrypted:v1\n'));
       assert.ok(!data.includes(url));
     }
-    console.log('PASS Linux package, URL launch, sandbox, manual updates, encryption and bookmark restore');
+    console.log('PASS Linux package, URL launch, sandbox, update controls, encryption and bookmark restore');
   } finally {
     server.close();
     await fs.rm(profile, { recursive: true, force: true });

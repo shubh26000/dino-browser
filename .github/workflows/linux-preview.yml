@@ -80,7 +80,7 @@ jobs:
           sudo apt-get install -y xvfb xauth dbus-x11 gnome-keyring libsecret-1-0 desktop-file-utils
           case "${{ matrix.desktop }}" in
             Weston) sudo apt-get install -y --no-install-recommends weston wayland-utils ;;
-            KDE) sudo apt-get install -y --no-install-recommends kwin-wayland plasma-workspace libkf5wallet-bin qtwayland5 wayland-utils ;;
+            KDE) sudo apt-get install -y --no-install-recommends kwin-wayland plasma-workspace plasma-desktop libkf5wallet-bin qtwayland5 wayland-utils ;;
           esac
       - name: Install and validate Debian package
         if: matrix.package == 'deb'
@@ -103,6 +103,12 @@ jobs:
         run: |
           export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"
           dbus-run-session -- bash test/e2e/linux-wayland.sh
+      - name: Build a newer package exclusively for upgrade testing
+        if: matrix.desktop == 'X11'
+        run: |
+          node_modules/.bin/electron-builder --linux ${{ matrix.package }} --x64 --publish never \
+            -c.extraMetadata.version=2.0.10 -c.directories.output=dist/next
+          echo "NEXT_PACKAGE=$(realpath dist/next/*.${{ matrix.package }})" >> "$GITHUB_ENV"
       - name: Test the packaged browser with a disposable login keyring
         if: matrix.desktop == 'X11'
         env:
@@ -112,6 +118,7 @@ jobs:
           xvfb-run -a dbus-run-session -- bash -eo pipefail -c '
             eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
             node test/e2e/linux-preview.js "$DINO_EXE"
+            node test/e2e/linux-upgrade.js "$DINO_EXE" "$NEXT_PACKAGE"
           '
       - uses: actions/upload-artifact@v6
         if: matrix.package == 'deb'
