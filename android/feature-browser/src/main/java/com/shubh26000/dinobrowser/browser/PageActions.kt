@@ -30,6 +30,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 internal data class Download(val id: Long, val title: String, val status: Int, val bytes: Long, val total: Long)
+internal fun riskyFile(name: String, mime: String?): Boolean {
+    val parts = name.trimEnd(' ', '.').lowercase().split('.').drop(1)
+    return parts.any { it.trim() in setOf("apk", "apks", "xapk", "exe", "msi", "cmd", "bat", "ps1", "jar", "scr", "vbs", "dmg", "pkg") } ||
+        name.any { it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' } ||
+        mime?.substringBefore(';')?.trim()?.lowercase() in setOf("application/vnd.android.package-archive", "application/x-msdownload", "application/java-archive")
+}
+
 internal data class BrowserDownload(val url: String, val disposition: String?, val mime: String?, val privateHeaders: DownloadHeaders?) {
     val name get() = URLUtilCompat.guessFileName(url, disposition, mime).map { if (it == '/' || it == '\\' || it.isISOControl()) '_' else it }.joinToString("").trim().trim('.').take(110).ifBlank { "download" }
 }

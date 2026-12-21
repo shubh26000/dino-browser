@@ -24,6 +24,11 @@ internal sealed interface Destination {
     data object Blocked : Destination
 }
 
+private val localCommand = Regex("""^@(bookmarks|history|tabs)(?:\s+([\s\S]*))?$""", RegexOption.IGNORE_CASE)
+internal fun localScope(value: String): Pair<String, String>? = localCommand.matchEntire(value.trim())?.let {
+    it.groupValues[1].lowercase() to it.groupValues[2]
+}
+
 internal object Navigation {
     private val searchOperator = Regex("^(site|filetype|intitle|inurl|before|after):", RegexOption.IGNORE_CASE)
     private val scheme = Regex("^[a-z][a-z0-9+.-]*:", RegexOption.IGNORE_CASE)
@@ -32,6 +37,12 @@ internal object Navigation {
 
     fun resolve(input: String, engine: SearchEngine): Destination {
         val text = wellFormed(input.trim())
+        val shortcut = Regex("""^@(youtube|github)\s+(.+)$""", RegexOption.IGNORE_CASE).matchEntire(text)
+        if (shortcut != null) {
+            val site = if (shortcut.groupValues[1].equals("youtube", true))
+                "https://www.youtube.com/results?search_query=" else "https://github.com/search?q="
+            return Destination.Web(site + URLEncoder.encode(shortcut.groupValues[2], "UTF-8").replace("+", "%20"))
+        }
         if (text.isEmpty()) return Destination.Web(engine.home)
         if (text.startsWith("dino://", ignoreCase = true)) {
             if (text.startsWith("dino://settings/", ignoreCase = true)) {

@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('browser', {
   removeImportedMalwareList: () => ipcRenderer.invoke('privacy:remove-imported-malware-list'),
   updateListsNow: () => ipcRenderer.invoke('privacy:update-lists-now'),
   setSiteOverride: (host, patch) => ipcRenderer.invoke('privacy:set-site-override', { host, patch }),
+  transferLinks: (mode, phrase) => ipcRenderer.invoke('browser:transfer-links', mode, phrase),
   importBookmarks: () => ipcRenderer.invoke('browser:import-bookmarks'),
   getAbout: () => ipcRenderer.invoke('browser:get-about'),
   getUpdateStatus: () => ipcRenderer.invoke('browser:get-update-status'),

@@ -2,6 +2,9 @@ package com.shubh26000.dinobrowser.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract as Docs
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -139,6 +142,143 @@ class BrowserRepository(private val context: Context) {
                 null
             }.distinctBy(Bookmark::url).take(MAX_BOOKMARKS + 1).toList()
         }
+        return mergeBookmarks(parsed)
+    }
+
+    suspend fun exportLinks(target: Uri, password: CharArray) = withContext(Dispatchers.IO) {
+        val entries = (library.value as? LibraryState.Ready)?.data?.bookmarks ?: error("Library unavailable")
+        writeLinks(target, password, entries)
+    }
+
+    private fun writeLinks(target: Uri, password: CharArray, entries: List<Bookmark>) {
+        require(entries.size <= 2000) { "Transfer supports up to 2000 bookmarks." }
+        val array = org.json.JSONArray()
+        for (entry in entries) {
+            array.put(org.json.JSONObject().put("url", entry.url).put("title", entry.title))
+        }
+        val plain = array.toString().toByteArray()
+        val encrypted = try {
+            PortableBackup.encrypt(plain, password, bookmarksOnly = true)
+        } finally {
+            plain.fill(0)
+        }
+        context.contentResolver.openOutputStream(target, "wt")?.use { it.write(encrypted) } ?: error("Could not save file.")
+    }
+
+    suspend fun importLinks(source: Uri, password: CharArray): Int {
+        return mergeBookmarks(withContext(Dispatchers.IO) { readLinks(source, password) })
+    }
+
+    private fun readLinks(source: Uri, password: CharArray): List<Bookmark> {
+            val bytes = readDocument(source, PortableBackup.MAX_BYTES)
+            val plain = try {
+                PortableBackup.decrypt(bytes, password, bookmarksOnly = true)
+            } catch (_: Exception) {
+                error("Check the passphrase and choose a Dino bookmarks file.")
+            }
+            try {
+                val array = org.json.JSONArray(plain.toString(Charsets.UTF_8))
+                require(array.length() <= 2000)
+                return List(array.length()) { index ->
+                    val item = array.getJSONObject(index)
+                    val url = item.getString("url")
+                    require(isWebAddress(url) && url.length <= 4096)
+                    Bookmark(UUID.randomUUID().toString(), url, item.getString("title").take(512))
+                }
+            } finally {
+                plain.fill(0)
+            }
+    }
+
+    private val syncState = MutableStateFlow("Off")
+    val syncStatus = syncState.asStateFlow()
+    @Volatile private var sync: FolderSession? = null
+
+    fun startSync(folder: Uri, password: CharArray) {
+        stopSync()
+        sync = FolderSession(folder, password.copyOf())
+        syncState.value = "Connecting"
+    }
+
+    fun stopSync() {
+        sync?.password?.fill(0.toChar())
+        sync = null
+        syncState.value = "Off"
+    }
+
+    suspend fun runSync() {
+        syncState.collect { status ->
+            if (status == "Off" || sync == null) return@collect
+            while (true) {
+                val session = sync ?: break
+                try {
+                    withContext(Dispatchers.IO) { session.poll() }
+                    if (sync === session) syncState.value = "Active"
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    if (sync === session) {
+                        stopSync()
+                        syncState.value = "Stopped. Check folder, passphrase and bookmark limits."
+                    }
+                }
+                if (sync === session) kotlinx.coroutines.delay(30_000)
+            }
+        }
+    }
+
+    private inner class FolderSession(val tree: Uri, val password: CharArray) {
+        private val seen = mutableSetOf<String>()
+        private val known = mutableSetOf<String>()
+        private val pattern = Regex("Dino-[a-f0-9-]{36}[.]dinolinks")
+        private val resolver = context.contentResolver
+
+        suspend fun poll() {
+            val parent = Docs.getTreeDocumentId(tree)
+            val children = Docs.buildChildDocumentsUriUsingTree(tree, parent)
+            val columns = arrayOf(Docs.Document.COLUMN_DISPLAY_NAME, Docs.Document.COLUMN_DOCUMENT_ID)
+            val files = mutableMapOf<String, Uri>()
+            resolver.query(children, columns, null, null, null)?.use { rows ->
+                while (rows.moveToNext()) {
+                    val name = rows.getString(0) ?: continue
+                    if (pattern.matches(name)) {
+                        files[name] = Docs.buildDocumentUriUsingTree(tree, rows.getString(1))
+                        check(files.size <= 128)
+                    }
+                }
+                check(!rows.extras.getBoolean(Docs.EXTRA_LOADING))
+            } ?: error("Folder unavailable")
+            val incoming = linkedMapOf<String, Bookmark>()
+            for ((name, uri) in files) {
+                if (name in seen) continue
+                if (sync !== this) return
+                for (entry in readLinks(uri, password)) {
+                    if (entry.url !in known) incoming[entry.url] = entry
+                    check(incoming.size <= MAX_BOOKMARKS)
+                }
+                seen.add(name)
+            }
+            currentCoroutineContext().ensureActive()
+            if (sync !== this) return
+            mergeBookmarks(incoming.values.toList())
+            known.addAll(incoming.keys)
+            val bookmarks = (library.value as? LibraryState.Ready)?.data?.bookmarks ?: error("Library unavailable")
+            val additions = bookmarks.filterNot { it.url in known }
+            if (additions.isEmpty() || sync !== this) return
+            check(files.size < 128)
+            val name = "Dino-${UUID.randomUUID()}.dinolinks"
+            val temp = Docs.createDocument(resolver, Docs.buildDocumentUriUsingTree(tree, parent),
+                "application/octet-stream", "$name.partial") ?: error("Cannot write")
+            writeLinks(temp, password, additions)
+            currentCoroutineContext().ensureActive()
+            if (sync !== this) return
+            checkNotNull(Docs.renameDocument(resolver, temp, name))
+            seen.add(name)
+            additions.mapTo(known) { it.url }
+        }
+    }
+
+    private suspend fun mergeBookmarks(parsed: List<Bookmark>): Int {
         if (parsed.isEmpty()) return 0
         var added = 0
         update { before ->

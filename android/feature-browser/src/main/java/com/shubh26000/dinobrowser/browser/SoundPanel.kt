@@ -39,6 +39,8 @@ internal val soundPresets = linkedMapOf(
     R.string.eq_flat to List(10) { 0 },
     R.string.eq_bass to listOf(8, 7, 5, 3, 1, 0, 0, 0, 0, 0),
     R.string.eq_treble to listOf(0, 0, 0, 0, 0, 0, 1, 3, 5, 7),
+    R.string.eq_night_listening to listOf(-5, -4, -3, -2, 0, 1, 2, 1, -1, -2),
+    R.string.eq_podcast to listOf(-6, -5, -3, -2, 0, 2, 3, 2, -1, -3),
     R.string.eq_voice to listOf(-5, -4, -2, 0, 3, 5, 4, 2, 0, -2),
     R.string.eq_rock to listOf(5, 4, 2, -1, -2, 0, 2, 4, 4, 2),
     R.string.eq_pop to listOf(1, 2, 3, 3, 1, 0, 2, 3, 2, 0),

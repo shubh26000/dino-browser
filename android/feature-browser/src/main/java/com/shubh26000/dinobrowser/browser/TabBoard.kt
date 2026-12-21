@@ -154,7 +154,10 @@ internal fun TabBoard(
     fun toggle(tab: WebTab) {
         selectedIds = if (tab.id in selectedIds) selectedIds - tab.id else selectedIds + tab.id
     }
-    val groups = tabs.tabs.filter { !emptyBoard && (it.title.contains(query, true) || it.url?.contains(query, true) == true) }
+    val duplicates = tabs.tabs.asSequence().filterNot { it.atHome }.mapNotNull { it.url }
+        .groupingBy { it }.eachCount().filterValues { it > 1 }
+    var duplicatesOnly by remember(duplicates.isEmpty()) { mutableStateOf(false) }
+    val groups = tabs.tabs.filter { !emptyBoard && (!duplicatesOnly || it.url in duplicates) && (it.title.contains(query, true) || it.url?.contains(query, true) == true) }
         .sortedWith(compareByDescending<WebTab> { it.group != null && it.group == focusedGroup }.thenByDescending { it.pinned })
         .groupBy { it.group }
     LaunchedEffect(focusedGroup) {
@@ -177,6 +180,11 @@ internal fun TabBoard(
                 }, Modifier.padding(horizontal = DinoMetrics.gutter).padding(bottom = 10.dp))
             }
             CollectionSearch(searchField, "Search tabs", "Clear tab search", Modifier.padding(horizontal = DinoMetrics.gutter))
+            if (duplicates.isNotEmpty()) {
+                TextButton(onClick = { duplicatesOnly = !duplicatesOnly }, modifier = Modifier.padding(horizontal = DinoMetrics.gutter)) {
+                    Text(if (duplicatesOnly) "Show all tabs" else "Show duplicate tabs (${duplicates.values.sum()})")
+                }
+            }
             if (groups.isEmpty()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     val title = if (emptyBoard) "You’ll find your tabs here" else "No matching tabs"

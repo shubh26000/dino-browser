@@ -6,6 +6,29 @@ import org.junit.Test
 
 class NavigationTest {
     @Test
+    fun scopedCommandsAndPortablePresets() {
+        assertEquals("tabs" to "Android", localScope("@Tabs Android"))
+        assertEquals(null, localScope("@tabs.example"))
+        assertEquals(Destination.Web("https://github.com/search?q=blue%20%26%20green"), Navigation.resolve("@github blue & green", SearchEngine.Google))
+        val portable = """{"version":1,"presets":{"Desktop mix":[-6,-5,-3,-2,0,2,3,2,-1,-3]}}"""
+        assertEquals(listOf(-6,-5,-3,-2,0,2,3,2,-1,-3), decodePresets(portable)["Desktop mix"])
+    }
+
+    @Test
+    fun downloadRiskAndGestureReset() {
+        assertEquals(true, riskyFile("photo.jpg.APK", null))
+        assertEquals(true, riskyFile("photo\u202ejpg", null))
+        assertEquals(true, riskyFile("download", "application/vnd.android.package-archive"))
+        assertEquals(false, riskyFile("notes.pdf", "application/pdf"))
+        val sweep = PageSweep()
+        sweep.follow(2f, 42f, false)
+        assertEquals(1f, sweep.progress)
+        assertEquals(false, sweep.left)
+        sweep.release()
+        assertEquals(0f, sweep.progress)
+    }
+
+    @Test
     fun preservesWindowsNavigationVectors() {
         val expected = listOf(
             Triple("example.com/docs", SearchEngine.Google, "https://example.com/docs"),

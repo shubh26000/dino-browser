@@ -29,4 +29,10 @@
     <string name="eq_pop">Pop</string>
     <string name="eq_classical">Classical</string>
     <string name="eq_scope">Dino processes supported media in the active page. Protected, unsupported, and cross-origin sources keep original playback.</string>
+    <string name="eq_night_listening">Night listening</string>
+    <string name="eq_podcast">Podcast</string>
+    <string name="export_links">Export encrypted bookmarks</string>
+    <string name="import_links">Import encrypted bookmarks</string>
+    <string name="sync_links">Sync shared folder</string>
+    <string name="stop_sync_links">Stop sync</string>
 </resources>

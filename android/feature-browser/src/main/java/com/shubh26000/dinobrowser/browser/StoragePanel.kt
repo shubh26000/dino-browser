@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -63,6 +64,7 @@ internal fun StoragePanel(
     restart: () -> Unit,
     notify: (String) -> Unit
 ) {
+    val strings = androidx.compose.ui.platform.LocalResources.current
     val context = LocalContext.current
     val estimate by produceState(emptyMap<String, Long>(), library) { value = library.storageEstimate() }
     var mode by remember { mutableStateOf<String?>(null) }
@@ -75,12 +77,37 @@ internal fun StoragePanel(
         target?.let {
             run {
                 library.exportBookmarks(it)
-                notify(context.getString(R.string.storage_saved))
+                notify(strings.getString(R.string.storage_saved))
             }
         }
     }
     val importHtml = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { input ->
-        input?.let { run { notify(context.getString(R.string.storage_imported, library.importBookmarks(it))) } }
+        input?.let { run { notify(strings.getString(R.string.storage_imported, library.importBookmarks(it))) } }
+    }
+    val syncStatus by library.syncStatus.collectAsState()
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        if (folder != null) {
+            restoreUri = folder
+            mode = "sync"
+        }
+    }
+    val exportLinks = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { target ->
+        val secret = CharArray(password.text.length) { password.text[it] }
+        password.clearText()
+        if (target == null) secret.fill(0.toChar()) else run {
+            try {
+                library.exportLinks(target, secret)
+                notify(strings.getString(R.string.storage_saved))
+            } finally {
+                secret.fill(0.toChar())
+            }
+        }
+    }
+    val importLinks = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { input ->
+        if (input != null) {
+            restoreUri = input
+            mode = "importLinks"
+        }
     }
     val exportEncrypted = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { target ->
         val phrase = CharArray(password.text.length) { password.text[it] }
@@ -91,7 +118,7 @@ internal fun StoragePanel(
             run {
                 try {
                     library.exportBackup(target, phrase)
-                    notify(context.getString(R.string.storage_saved))
+                    notify(strings.getString(R.string.storage_saved))
                 } finally {
                     phrase.fill(0.toChar())
                 }
@@ -117,6 +144,14 @@ internal fun StoragePanel(
                 }
                 ActionEntry(R.string.storage_export_bookmarks) { exportHtml.launch("Dino-bookmarks.html") }
                 ActionEntry(R.string.storage_import_bookmarks) { importHtml.launch(arrayOf("text/html", "application/octet-stream")) }
+                SettingsHeading("Transfer between devices")
+                Text("Share encrypted bookmark titles and links with Dino on Windows, Mac or Android. Imports merge by URL.", Modifier.padding(DinoMetrics.gutter))
+                ActionEntry(R.string.export_links) { password.clearText(); mode = "exportLinks" }
+                ActionEntry(R.string.import_links) { password.clearText(); importLinks.launch(arrayOf("*/*")) }
+                Text("Sync · $syncStatus. Choose a dedicated shared folder and the same passphrase on each device. All bookmark additions sync every 30 seconds while Dino runs. Deleted links may return on reconnect.", Modifier.padding(DinoMetrics.gutter))
+                ActionEntry(R.string.sync_links) { password.clearText(); pickFolder.launch(null) }
+                ActionEntry(R.string.stop_sync_links) { library.stopSync() }
+                SettingsHeading("Full Android backup")
                 ActionEntry(R.string.storage_export_backup) {
                     mode = "export"
                     password.clearText()
@@ -134,12 +169,18 @@ internal fun StoragePanel(
         }
     }
     when (mode) {
-        "export", "restore" -> AlertDialog(
+        "sync", "exportLinks", "importLinks", "export", "restore" -> AlertDialog(
             onDismissRequest = {
                 password.clearText()
                 mode = null
             },
-            title = { Text(stringResource(if (mode == "restore") R.string.storage_restore_confirm else R.string.storage_export_backup)) },
+            title = { Text(stringResource(when (mode) {
+                "sync" -> R.string.sync_links
+                "importLinks" -> R.string.import_links
+                "exportLinks" -> R.string.export_links
+                "restore" -> R.string.storage_restore_confirm
+                else -> R.string.storage_export_backup
+            })) },
             text = {
                 Column {
                     OutlinedSecureTextField(
@@ -150,10 +191,17 @@ internal fun StoragePanel(
                 }
             },
             confirmButton = {
-                Button(enabled = password.text.length >= 8, onClick = {
-                    val restoring = mode == "restore"
+                Button(enabled = password.text.length >= 8 && (mode != "sync" || password.text.length <= 1024), onClick = {
+                    val action = mode
                     mode = null
-                    if (restoring) {
+                    if (action == "sync") {
+                        val secret = CharArray(password.text.length) { password.text[it] }
+                        password.clearText()
+                        try { restoreUri?.let { library.startSync(it, secret) } } finally { secret.fill(0.toChar()) }
+                        restoreUri = null
+                    } else if (action == "exportLinks") {
+                        exportLinks.launch("Dino-bookmarks.dinolinks")
+                    } else if (action == "restore" || action == "importLinks") {
                         val input = restoreUri
                         val secret = CharArray(password.text.length) { password.text[it] }
                         password.clearText()
@@ -161,8 +209,12 @@ internal fun StoragePanel(
                         if (input != null) {
                             run {
                                 try {
-                                    library.importBackup(input, secret)
-                                    restart()
+                                    if (action == "importLinks") {
+                                        notify(strings.getString(R.string.storage_imported, library.importLinks(input, secret)))
+                                    } else {
+                                        library.importBackup(input, secret)
+                                        restart()
+                                    }
                                 } finally {
                                     secret.fill(0.toChar())
                                 }
@@ -217,7 +269,7 @@ internal fun StoragePanel(
             mode = null
             run {
                 clear(selection, period)
-                notify(context.getString(R.string.storage_cleared))
+                notify(strings.getString(R.string.storage_cleared))
             }
         }
         "reset" -> AlertDialog(

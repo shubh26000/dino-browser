@@ -92,11 +92,12 @@ internal fun SettingsScreen(
     webViewVersion: Int = 0,
     close: () -> Unit = {}
 ) {
+    val strings = androidx.compose.ui.platform.LocalResources.current
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val wide = configuration.screenWidthDp >= 600 &&
         (configuration.fontScale < 1.5f || configuration.screenWidthDp >= 920)
-    val lookup: (Int) -> String = { context.getString(it) }
+    val lookup: (Int) -> String = { strings.getString(it) }
     val debug = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
     val linked = target?.let(SettingsRegistry::find)?.takeIf { SettingsRegistry.visible(it, showUpdates, privateMode, debug) }
     var section by rememberSaveable { mutableStateOf<String?>(null) }

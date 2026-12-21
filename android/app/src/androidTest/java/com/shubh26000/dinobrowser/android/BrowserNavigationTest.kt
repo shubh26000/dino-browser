@@ -4,6 +4,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebView
+import androidx.activity.BackEventCompat
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -744,6 +745,47 @@ class BrowserNavigationTest {
             compose.onNodeWithText("Glass preview · $target%").assertIsDisplayed()
         } finally {
             runBlocking { library.changePreferences { it.copy(glassIntensity = original) } }
+        }
+    }
+
+    @Test
+    fun predictiveBackCancelsThenCommitsOnePage() {
+        MockWebServer().use { server ->
+            val id = UUID.randomUUID().toString().take(8)
+            val first = "First $id"
+            val second = "Second $id"
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val title = if (request.path == "/first") first else second
+                    return MockResponse().setHeader("Content-Type", "text/html").setBody("<title>$title</title>$title")
+                }
+            }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            val base = "http://127.0.0.1:" + server.port
+            open("$base/first")
+            awaitPage(first)
+            open("$base/second")
+            awaitPage(second)
+            val viewport = pageViewport()
+            val dispatcher = compose.activity.onBackPressedDispatcher
+            for (edge in listOf(BackEventCompat.EDGE_LEFT, BackEventCompat.EDGE_RIGHT)) {
+                compose.runOnIdle { dispatcher.dispatchOnBackStarted(BackEventCompat(0f, 440f, 0f, edge)) }
+                for (progress in listOf(.2f, .48f, .85f)) {
+                    compose.runOnIdle { dispatcher.dispatchOnBackProgressed(BackEventCompat(230f * progress, 440f, progress, edge)) }
+                }
+                assertEquals(viewport, pageViewport())
+                if (edge == BackEventCompat.EDGE_LEFT) {
+                    compose.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+                    compose.waitForIdle()
+                    awaitPage(second)
+                } else {
+                    compose.runOnIdle { dispatcher.onBackPressed() }
+                    awaitPage(first)
+                }
+            }
         }
     }
 

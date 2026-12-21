@@ -582,6 +582,7 @@ internal fun BrowserControlPanel(
     var hideBanner by rememberSaveable { mutableStateOf(false) }
     var showControls by rememberSaveable { mutableStateOf(false) }
     var showMore by rememberSaveable { mutableStateOf(false) }
+    val strings = androidx.compose.ui.platform.LocalResources.current
     val context = LocalContext.current
     val density = LocalDensity.current
     val config = LocalConfiguration.current
@@ -590,11 +591,11 @@ internal fun BrowserControlPanel(
         config.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO
     val activeDownloads = downloads.filter { it.status in setOf(DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED) }
     val debug = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-    val selected = remember(query, context, hasUpdates, privateMode, debug) {
+    val selected = remember(query, strings, hasUpdates, privateMode, debug) {
         if (query.isBlank()) {
             emptyList()
         } else {
-            SettingsRegistry.search(query, context::getString).filter { SettingsRegistry.visible(it, hasUpdates, privateMode, debug) }
+            SettingsRegistry.search(query, strings::getString).filter { SettingsRegistry.visible(it, hasUpdates, privateMode, debug) }
         }
     }
     val allActions = groups.flatMap { it.actions }.distinctBy { it.menuId(context) }
@@ -627,7 +628,7 @@ internal fun BrowserControlPanel(
     })
     val matchingActions = allActions.filter {
         it.menuId(context) !in p.hiddenMenuActions &&
-            SettingsRegistry.relevance(query, context.getString(it.title), listOf(context.getString(it.title))) > 0
+            SettingsRegistry.relevance(query, strings.getString(it.title), listOf(strings.getString(it.title))) > 0
     }
     val matchingSettings = selected.filter { setting -> matchingActions.none { it.title == setting.title } }
     val scroll = rememberLazyListState()
@@ -664,7 +665,7 @@ internal fun BrowserControlPanel(
                 items(matchingActions, key = { "action-" + it.title }) { PanelRow(run(it), keyHints) }
                 items(matchingSettings, key = { it.path }) { setting ->
                     ListItem(modifier = Modifier.clickable { resolve(setting.path) }, supportingContent = {
-                        Text(SettingsRegistry.breadcrumb(setting, context::getString))
+                        Text(SettingsRegistry.breadcrumb(setting, strings::getString))
                     }, trailingContent = { Text("›") }) { Text(stringResource(setting.title)) }
                 }
                 if (matchingActions.isEmpty() && matchingSettings.isEmpty()) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
@@ -746,9 +747,9 @@ internal fun BrowserControlPanel(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceEvenly
                             ) {
-                                TextButton(onClick = { changeZoom(zoom - 10) }, modifier = Modifier.semantics { contentDescription = context.getString(R.string.panel_smaller) }) { Text("−") }
+                                TextButton(onClick = { changeZoom(zoom - 10) }, modifier = Modifier.semantics { contentDescription = strings.getString(R.string.panel_smaller) }) { Text("−") }
                                 TextButton(onClick = zoomDetails) { Text(zoom.toString() + "%") }
-                                TextButton(onClick = { changeZoom(zoom + 10) }, modifier = Modifier.semantics { contentDescription = context.getString(R.string.panel_larger) }) { Text("+") }
+                                TextButton(onClick = { changeZoom(zoom + 10) }, modifier = Modifier.semantics { contentDescription = strings.getString(R.string.panel_larger) }) { Text("+") }
                                 TextButton(onClick = { changeZoom(p.defaultZoom) }) { Text(stringResource(R.string.panel_confirm)) }
                             }
                         }

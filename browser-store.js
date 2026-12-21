@@ -1449,4 +1449,4 @@ function migrateLegacyProfileData(userDataPath, legacyDir) {
   return false;
 }
 
-module.exports = { BrowserStore, migrateLegacyProfileData };
+module.exports = { BrowserStore, migrateLegacyProfileData, BOOKMARK_LIMIT };

@@ -10,7 +10,8 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -213,6 +214,11 @@ private fun RunningBrowser(
     val preferences = data.preferences
     val glassQuality = rememberGlassQuality(activity, preferences.glassIntensity, preferences.reduceGlass, privateMode, preferences.motion == MotionMode.System)
     PreferBrowserRefreshRate(activity)
+    if (!privateMode && library != null) {
+        LaunchedEffect(library) {
+            try { library.runSync() } finally { library.stopSync() }
+        }
+    }
 
     CompositionLocalProvider(LocalGlassQuality provides glassQuality, LocalDinoMotion provides DinoMotion.effective(preferences.motion)) {
         BrowserWindow(data, library, externalUrl, consumeExternal, quit, openPrivate, privateProfile, advanced) { change ->
@@ -234,6 +240,7 @@ private fun BrowserWindow(
     changeTemporaryPreferences: ((Preferences) -> Preferences) -> Unit
 ) {
     val privateMode = privateProfile != null
+    val strings = androidx.compose.ui.platform.LocalResources.current
     val context = LocalContext.current
     val activity = context as? Activity
     val preferences = data.preferences
@@ -334,7 +341,7 @@ private fun BrowserWindow(
             onVisit = { url, title -> launchAction { library?.addVisit(url, title) } },
             onDownload = { source, url, disposition, mime ->
                 if (privateMode) {
-                    notice(context.getString(R.string.private_downloads))
+                    notice(strings.getString(R.string.private_downloads))
                 } else {
                     val web = source.web
                     val signedIn = if (sameDownloadOrigin(web?.url, url)) {
@@ -345,7 +352,10 @@ private fun BrowserWindow(
                         null
                     }
                     val transfer = BrowserDownload(url, disposition, mime, signedIn)
-                    if (latestData.preferences.askDownloads) pendingDownload = transfer else beginDownload(transfer)
+                    if (pendingDownload == null) {
+                        if (latestData.preferences.askDownloads || riskyFile(transfer.name, mime)) pendingDownload = transfer
+                        else beginDownload(transfer)
+                    }
                 }
             },
             onPopupBlocked = { notice("Dino blocked an unrequested popup") },
@@ -418,6 +428,10 @@ private fun BrowserWindow(
         editing = true
     }
     fun submit(input: String) {
+        if (localScope(input) != null) {
+            notice("Choose a result from this device")
+            return
+        }
         when (val target = Navigation.resolve(input, data.preferences.engine)) {
             is Destination.Web -> open(target.url)
             is Destination.Internal -> {
@@ -541,7 +555,8 @@ private fun BrowserWindow(
         }
     }
 
-    BackHandler(
+    val sweep = remember(tab.id) { PageSweep() }
+    PredictiveBackHandler(
         enabled = editing ||
             findQuery != null ||
             page != BrowserPage.Browser ||
@@ -549,8 +564,18 @@ private fun BrowserWindow(
             tabs.fullscreen != null ||
             tabs.tabs.size > 1 ||
             source != null
-    ) {
-        if (!dismissBack() && tabs.tabs.size > 1) closeTab(tab)
+    ) { events ->
+        val animate = glassQuality.motion && !editing && page == BrowserPage.Browser &&
+            !tab.atHome && overlay == null && tabs.fullscreen == null && findQuery == null && source == null
+        val initialUrl = tab.url
+        try {
+            events.collect { event ->
+                if (animate) sweep.follow(event.progress, event.touchY, event.swipeEdge == 0)
+            }
+            if (tabs.active === tab && tab.url == initialUrl && !dismissBack() && tabs.tabs.size > 1) closeTab(tab)
+        } finally {
+            if (animate) sweep.settle(scope) else sweep.release()
+        }
     }
     DisposableEffect(tabs) { onDispose { tabs.dispose() } }
     LaunchedEffect(tab, tab.atHome) { if (!tab.atHome && tab.error == null) tabs.ensureWeb(tab) }
@@ -715,26 +740,39 @@ private fun BrowserWindow(
                 )
             }
             if (editing) {
-                val suggestionHistory = remember(data.bookmarks, data.history) {
-                    data.bookmarks.map { it.title to it.url } + data.history.take(60).map { it.title to it.url }
-                }
-                val query = address.text.toString().trim()
-                val suggestions = remember(editing, query, data.preferences.suggestions, suggestionHistory, tabs.tabs.size) {
-                    if (!editing || !data.preferences.suggestions || query.isEmpty()) {
-                        emptyList()
-                    } else {
-                        val openTabs = tabs.tabs.asSequence().mapNotNull { other ->
-                            other.url?.takeIf { !other.atHome && (other.title.contains(query, true) || it.contains(query, true)) }
-                                ?.let { Triple(other.title, it, other) }
-                        }.take(3)
-                        val saved = suggestionHistory.asSequence()
-                            .filter { (title, url) -> title.contains(query, true) || url.contains(query, true) }
-                            .map { (title, url) -> Triple(title, url, null) }
-                        (openTabs + saved).distinctBy { it.second }.take(5).toList()
+                val raw = address.text.toString().trim()
+                val local = localScope(raw)
+                val query = local?.second ?: raw
+                val kind = local?.first
+                val suggestions = if (local == null && (!preferences.suggestions || query.isEmpty())) {
+                    emptyList()
+                } else {
+                    val matches = sequence {
+                        if (kind == null || kind == "tabs") {
+                            for (other in tabs.tabs) {
+                                val url = other.url ?: continue
+                                if (!other.atHome && (other.title.contains(query, true) || url.contains(query, true))) {
+                                    yield(Triple(other.title, url, other))
+                                }
+                            }
+                        }
+                        if (!privateMode && (kind == null || kind == "bookmarks")) {
+                            for (entry in data.bookmarks) {
+                                if (entry.title.contains(query, true) || entry.url.contains(query, true)) yield(Triple(entry.title, entry.url, null))
+                            }
+                        }
+                        if (!privateMode && (kind == null || kind == "history")) {
+                            for (entry in data.history.asSequence().take(if (kind == null) 60 else data.history.size)) {
+                                if (entry.title.contains(query, true) || entry.url.contains(query, true)) yield(Triple(entry.title, entry.url, null))
+                            }
+                        }
                     }
+                    matches.distinctBy { it.second }.take(if (kind == null) 5 else 30).toList()
                 }
                 Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
-                    if (address.text.isNotBlank()) {
+                    if (local != null) {
+                        Text(if (suggestions.isEmpty()) "No matching $kind" else "Search $kind on this device", Modifier.padding(12.dp))
+                    } else if (address.text.isNotBlank()) {
                         TextButton(onClick = { submit(address.text.toString()) }) {
                             Text("Go or search with " + data.preferences.engine.label)
                         }
@@ -866,7 +904,10 @@ private fun BrowserWindow(
         }
     }
     fun pageShare() {
-        pageUrl?.let { launchAction { actions.share(it) } }
+        pageUrl?.let { url ->
+            val shared = ShieldRules.navigate(url, policy.copy(https = false)).url
+            launchAction { actions.share(shared) }
+        }
     }
     fun pagePrint() {
         if (privateMode) return
@@ -929,7 +970,7 @@ private fun BrowserWindow(
                         navigatePage(BrowserPage.Tabs)
                     }),
                     ControlAction(R.string.panel_recent, Glyph.Tabs, { navigatePage(BrowserPage.Tabs) }),
-                    ControlAction(R.string.panel_reopen, Glyph.Reload, closeThen { if (!tabs.undoClose()) notice(context.getString(R.string.panel_no_reopen)) }, tabs.canReopen),
+                    ControlAction(R.string.panel_reopen, Glyph.Reload, closeThen { if (!tabs.undoClose()) notice(strings.getString(R.string.panel_no_reopen)) }, tabs.canReopen),
                     ControlAction(R.string.panel_desktop_site, Glyph.Globe, ::requestDesktop, hasSite)
                 ) + listOfNotNull(openPrivate?.let { ControlAction(R.string.private_new, Glyph.Tabs, closeThen(it)) })
             ),
@@ -1110,14 +1151,14 @@ private fun BrowserWindow(
         }
     }
 
-    fun flag(value: Boolean) = context.getString(if (value) R.string.panel_on else R.string.panel_off)
+    fun flag(value: Boolean) = strings.getString(if (value) R.string.panel_on else R.string.panel_off)
     val tileControls = preferences.tiles.map { tile ->
         fun tile(icon: Glyph, enabled: Boolean = true, state: String? = null, detail: (() -> Unit)? = null, action: () -> Unit) = TileControl(tile, ControlAction(tile.title(), icon, action, enabled, detail = detail), state)
         when (tile) {
             PanelTile.Sound -> tile(
                 Glyph.Speaker,
                 hasSite && tabs.canMute,
-                context.getString(if (tab.muted) R.string.panel_muted_state else R.string.panel_unmuted_state)
+                strings.getString(if (tab.muted) R.string.panel_muted_state else R.string.panel_unmuted_state)
             ) {
                 overlay = BrowserOverlay.Sound
             }.copy(reason = if (tabs.canMute) R.string.panel_unavailable else R.string.panel_sound_unsupported)
@@ -1130,7 +1171,7 @@ private fun BrowserWindow(
             PanelTile.Desktop -> tile(
                 Glyph.Globe,
                 hasSite,
-                context.getString(if (tab.desktop) R.string.panel_desktop else R.string.panel_mobile),
+                strings.getString(if (tab.desktop) R.string.panel_desktop else R.string.panel_mobile),
                 { settings("site-settings/desktop-default") },
                 ::requestDesktop
             )
@@ -1280,7 +1321,7 @@ private fun BrowserWindow(
                         }
                         when {
                             tab.atHome -> if (privateMode) {
-                                PageMessage(context.getString(R.string.private_title), context.getString(R.string.private_summary), context.getString(R.string.private_search), ::edit)
+                                PageMessage(strings.getString(R.string.private_title), strings.getString(R.string.private_summary), strings.getString(R.string.private_search), ::edit)
                             } else {
                                 val blocked by tabs.blockedRequests.collectAsState()
                                 BrowserStart(
@@ -1300,7 +1341,15 @@ private fun BrowserWindow(
                             }
                             tab.error != null -> PageMessage("This page couldn’t load", tab.error.orEmpty(), "Reload page", tabs::reload)
                             else -> Box(Modifier.fillMaxSize()) {
-                                HostedView(tab.web, Modifier.fillMaxSize())
+                                HostedView(tab.web, Modifier.fillMaxSize().graphicsLayer {
+                                    val drag = sweep.progress
+                                    translationX = size.width * .095f * drag * (if (sweep.left) 1 else -1)
+                                    scaleX = 1f - drag * .065f
+                                    scaleY = scaleX
+                                    clip = drag > 0f
+                                    shape = sweep.shape
+                                })
+                                BackEdge(sweep)
                                 val topEdge = preferences.layout == BrowserLayout.Classic
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = collapsed,
@@ -1636,7 +1685,16 @@ private fun BrowserWindow(
         }
     }
     pendingDownload?.let { transfer ->
-        ConfirmChange(R.string.panel_download_confirm, null, { pendingDownload = null }, R.string.panel_download_start) {
+        if (riskyFile(transfer.name, transfer.mime)) {
+            AlertDialog(
+                onDismissRequest = { pendingDownload = null },
+                title = { Text("Check this download") },
+                text = { Text("This file may install software or disguise its type. Only save it if you trust the source.\n\n" +
+                    android.net.Uri.parse(transfer.url).host.orEmpty() + "\n" + transfer.name.filterNot { Character.getType(it) == Character.FORMAT.toInt() }) },
+                confirmButton = { TextButton(onClick = { pendingDownload = null; beginDownload(transfer) }) { Text("Save anyway") } },
+                dismissButton = { TextButton(onClick = { pendingDownload = null }) { Text("Cancel") } }
+            )
+        } else ConfirmChange(R.string.panel_download_confirm, null, { pendingDownload = null }, R.string.panel_download_start) {
             pendingDownload = null
             beginDownload(transfer)
         }

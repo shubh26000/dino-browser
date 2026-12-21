@@ -8,6 +8,15 @@ import org.junit.Test
 
 class PortableBackupTest {
     @Test
+    fun readsDesktopBookmarksAndRejectsThemAsFullBackups() {
+        val file = java.util.Base64.getDecoder().decode("RElOT0xJTksx+R4xK001sTd1kMUYUIaCOUyiNoAlANxZ2Ju+iGf3FGmAVieLYDLxwGZ5/RSs7W7e/pCa9k1nK1PbsZYwW/r+Ye5Sexv0Iu0ItfBu7burhNWoHeUfIblNKixjwA==")
+        val pass = "test-only-2026".toCharArray()
+        val plain = """[{"url":"https://example.org/","title":"Dino"}]""".toByteArray()
+        assertArrayEquals(plain, PortableBackup.decrypt(file, pass, bookmarksOnly = true))
+        assertThrows(IllegalArgumentException::class.java) { PortableBackup.decrypt(file, pass) }
+    }
+
+    @Test
     fun portableBackupRoundTripsAndRejectsTampering() {
         val secret = "correct horse battery staple".toCharArray()
         val data = BrowserDataCodec.encode(BrowserData(bookmarks = listOf(Bookmark("id", "https://example.com/", "Example"))))

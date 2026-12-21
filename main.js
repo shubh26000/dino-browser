@@ -24,7 +24,7 @@ const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
 const { cleanGroupName, orderTabs, readTabOrganization, updateTabGroup } = require('./tab-organization');
-const { sanitizeUserAgentString } = require('./shields');
+const { cleanTrackingParameters, downloadWarning, sanitizeUserAgentString } = require('./shields');
 const { PrivacyFilterEngine } = require('./privacy/filter-engine');
 const { ListsManager } = require('./privacy/lists-manager');
 const { MalwareGuard } = require('./privacy/malware-guard');
@@ -419,9 +419,22 @@ function configureDownloadHandling(browserSession) {
     const id = randomUUID();
     const targetDir = getDefaultDownloadDirectory();
     const rawFilename = item.getFilename() || 'download';
-    if (store.state.settings.askDownloadLocation) {
+    const warning = downloadWarning(rawFilename, item.getMimeType() || '');
+    if (warning === 'disguised') {
+      _event.preventDefault();
+      sendError('Download blocked. The filename contains hidden text-direction controls.');
+      return;
+    }
+    if (warning || store.state.settings.askDownloadLocation) {
       const safeName = path.basename(rawFilename).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || 'download';
-      item.setSaveDialogOptions({ defaultPath: path.join(targetDir, safeName) });
+      item.setSaveDialogOptions({
+        defaultPath: path.join(targetDir, safeName),
+        ...(warning ? {
+          title: 'This file may run software. Save only if you trust the source.',
+          message: 'This file may run software. Save only if you trust the source.',
+          buttonLabel: 'Save anyway',
+        } : {}),
+      });
     } else {
       try {
         // eslint-disable-next-line security/detect-non-literal-fs-filename -- Download directory chosen in the desktop process.
@@ -2052,6 +2065,9 @@ function showPageContextMenu(contents, params, controller = null) {
       template.push(
         { label: 'Open link in new tab', click: () => openTab(params.linkURL) },
         { label: 'Copy link address', click: () => clipboard.writeText(params.linkURL) },
+        ...(cleanTrackingParameters(params.linkURL, true) !== params.linkURL ? [
+          { label: 'Copy without tracking parameters', click: () => clipboard.writeText(cleanTrackingParameters(params.linkURL, true)) },
+        ] : []),
         { type: 'separator' },
       );
     }
@@ -3524,6 +3540,84 @@ ipcMain.handle('browser:disable-extension-support', async (event) => {
 ipcMain.handle('browser:restart', (event) => {
   assertTrustedUiSender(event);
   restartBrowser();
+});
+let linkSession;
+let linkStatus = 'Off';
+function stopLinkSync(status = 'Off') {
+  linkSession?.stop();
+  clearTimeout(linkSession?.timer);
+  linkSession = null;
+  linkStatus = status;
+}
+app.on('will-quit', () => stopLinkSync());
+
+async function mergeLinks(entries) {
+  const urls = new Set([...store.snapshot().bookmarks, ...entries].map(entry => entry.url));
+  if (urls.size > require('./browser-store').BOOKMARK_LIMIT) throw new Error('Transfer exceeds the bookmark limit. No changes made.');
+  const count = store.importBookmarks(entries);
+  if (count) await persistAndSendLibrary({ errorMessage: 'Imported bookmarks could not be saved.' });
+  return count;
+}
+
+async function startLinkSync(folder, phrase) {
+  stopLinkSync('Connecting');
+  const session = require('./privacy/link-sync').createSync(folder, phrase, () => store.snapshot().bookmarks, mergeLinks);
+  linkSession = session;
+  const cycle = async () => {
+    try {
+      await session.tick();
+      if (linkSession !== session) return;
+      linkStatus = 'Active';
+      session.timer = setTimeout(cycle, 30000);
+    } catch {
+      if (linkSession === session) stopLinkSync('Stopped. Check folder, passphrase and bookmark limits.');
+    }
+  };
+  await cycle();
+  return linkStatus;
+}
+
+ipcMain.handle('browser:transfer-links', async (event, mode, phrase) => {
+  if (assertTrustedUiSender(event)) throw new Error('Use a regular window for bookmark transfers.');
+  if (mode === 'status') return linkStatus;
+  if (mode === 'stop') { stopLinkSync(); return linkStatus; }
+  if (!['import', 'export', 'sync'].includes(mode) || typeof phrase !== 'string' || phrase.length < 8 || phrase.length > 1024) {
+    throw new Error('Provide a passphrase of 8 to 1024 characters.');
+  }
+  if (mode === 'sync') {
+    const picked = await dialog.showOpenDialog(browserWindow, { title: 'Sync all bookmarks to a dedicated shared folder', properties: ['openDirectory'] });
+    if (picked.canceled || picked.filePaths.length !== 1) return linkStatus;
+    return startLinkSync(picked.filePaths[0], phrase);
+  }
+  const { encryptLinks, decryptLinks, limit } = require('./privacy/link-transfer');
+  const filters = [{ name: 'Encrypted Dino bookmarks', extensions: ['dinolinks'] }];
+  if (mode === 'export') {
+    const result = await dialog.showSaveDialog(browserWindow, { title: 'Export encrypted bookmarks', defaultPath: 'Dino-bookmarks.dinolinks', filters });
+    if (result.canceled || !result.filePath) return null;
+    const entries = store.snapshot().bookmarks;
+    const bytes = await encryptLinks(entries, phrase);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- User selected the destination in the save dialog.
+    await fs.writeFile(result.filePath, bytes, { mode: 0o600 });
+    return entries.length;
+  }
+  const result = await dialog.showOpenDialog(browserWindow, { title: 'Merge encrypted bookmarks', properties: ['openFile'], filters });
+  if (result.canceled || result.filePaths.length !== 1) return null;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- User selected the source in the open dialog.
+  const file = await fs.open(result.filePaths[0], 'r');
+  let entries;
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.size > limit) throw new Error('Invalid file.');
+    const bytes = Buffer.alloc(info.size);
+    const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+    if (bytesRead !== bytes.length) throw new Error('Incomplete file.');
+    entries = await decryptLinks(bytes, phrase);
+  } catch {
+    throw new Error('Check the passphrase and choose a Dino bookmarks file.');
+  } finally {
+    await file.close();
+  }
+  return mergeLinks(entries);
 });
 ipcMain.handle('browser:import-bookmarks', async (event) => {
   assertTrustedUiSender(event);
