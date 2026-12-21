@@ -27,8 +27,9 @@ Feature guide for Windows 2.0.8, Android preview 0.6.17 and Apple Silicon previe
 
 ## Preview validation
 
-- [Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/50664808799) passed packaging, launch, profile restore and the encrypted transfer smoke test. The separate published-upgrade job checks public 2.0.7 to 2.0.8.
-- [Windows](https://github.com/shubh26000/dino-browser/actions/runs/50664808761) passed on the preview branch. The main checkout also passed its local packaged transfer and narrow layout tests.
+- [Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/50756472964) verified the public download from 2.0.8, the disk image and the Open installer prompt. The test copied 2.0.9 into a temporary location and confirmed that preferences survived relaunch using a test Keychain.
+- [Windows standalone](https://github.com/shubh26000/dino-browser/actions/runs/50756639986) automatically updated from 2.0.7 to 2.0.8 and kept the profile and session.
+- Android 0.6.15 downloaded and verified the public 0.6.17 APK. Play Protect requested a scan on the emulator. We declined it, so the device stayed on 0.6.15.
 - Desktop and Android exchanged test bookmark batches in both directions via an emulator folder and ADB.
 
 ## Android emulator results
