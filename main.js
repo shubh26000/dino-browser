@@ -228,6 +228,10 @@ function configureDesktopInstaller() {
 function configureAutoUpdater() {
   if (!app.isPackaged) return;
   if (autoUpdater) configureDesktopInstaller();
+  if (linuxUpdater) {
+    void linuxUpdater.prune(path.join(app.getPath('userData'), 'LinuxUpdates'), app.getVersion())
+      .catch(error => console.warn('Unable to clean the update cache:', error));
+  }
   updateCheckTimer = setTimeout(() => {
     if (store?.state.settings.autoUpdateApp !== false) {
       void checkForBrowserUpdates();

@@ -1,8 +1,8 @@
 # Dino Browser Privacy Policy & Technical Disclosures
 
-This page covers Dino Browser for Windows and the update behavior of the [macOS preview for Apple Silicon](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.6-preview/PRIVACY.md). See the [Android privacy policy](android/PRIVACY.md) for the mobile app.
+This page covers Dino Browser for Windows, Linux and the update behavior of the [macOS preview for Apple Silicon](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.6-preview/PRIVACY.md). See the [Android privacy policy](android/PRIVACY.md) for the mobile app.
 
-The Linux preview stores its encrypted library using Electron safeStorage and a desktop keyring. Dino refuses to open the library with the basic text fallback. Linux application updates are manual. Filter list updates have their own settings.
+The Linux preview stores its encrypted library using Electron safeStorage and a desktop keyring. Dino refuses to open the library with the basic text fallback. Starting with Linux 2.0.9, Dino checks GitHub after 15 seconds and hourly by default. It queries `api.github.com` and downloads matching preview packages from `github.com` and `release-assets.githubusercontent.com`. GitHub sees your IP address and a Dino Linux user agent. Dino checks the installed version locally and sends no browsing data with these requests. Turn off **Check for updates automatically** under **Settings → Privacy and security** to stop scheduled checks. Filter lists have separate controls.
 
 The Microsoft Store edition uses a separate local profile. Microsoft Store handles its application updates. On Windows, only the standalone installer uses the GitHub updater.
 

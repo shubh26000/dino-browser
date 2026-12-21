@@ -57,19 +57,21 @@ async function upgrade(executablePath, file) {
     await ui.evaluate(() => window.browser.openInternal('settings'));
     await ui.getByRole('button', { name: 'Check for updates' }).click();
     const ready = isDeb ? 'installer-ready' : 'downloaded';
-    await ui.waitForFunction(async () => !['checking', 'downloading'].includes((await window.browser.getUpdateStatus()).state));
+    await ui.waitForFunction(async targetState => {
+      const { state } = await window.browser.getUpdateStatus();
+      return state === targetState || state === 'error' || state === 'not-available';
+    }, ready, { timeout: 60000, polling: 150 });
+    await ui.getByRole('button', { name: isDeb ? 'Open installer' : 'Restart to update' }).waitFor();
     const status = await ui.evaluate(() => window.browser.getUpdateStatus());
     assert.equal(status.state, ready, JSON.stringify(status));
     assert.equal(status.availableVersion, target);
     assert.equal(status.percent, 100);
     if (isDeb) {
       await ui.getByRole('button', { name: 'Open installer' }).click();
-      await ui.waitForFunction(async () => (await window.browser.getUpdateStatus()).opened);
+      await ui.waitForFunction(async () => (await window.browser.getUpdateStatus()).opened, null, { polling: 150 });
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- CI-only handoff record.
       const actual = await fs.readFile(path.join(os.homedir(), 'installer'), 'utf8');
       assert.equal(actual, path.join(profile, 'LinuxUpdates', name));
-    } else {
-      await ui.getByRole('button', { name: 'Restart to update' }).waitFor();
     }
   } finally {
     await app.close();

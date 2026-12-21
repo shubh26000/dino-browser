@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { latest, selectUpdate, verify, download, replaceImage } = require('./linux-update');
+const { latest, selectUpdate, verify, download, replaceImage, prune } = require('./linux-update');
 const { Response } = globalThis;
 const body = 'Dino package fixture';
 const sha = createHash('sha256').update(body).digest('hex');
@@ -74,6 +74,14 @@ test('Downloads reject untrusted redirects, truncation and tampering, reuse only
   await assert.rejects(verify(file, update), /checksum/);
   await fetchFile(() => new Response(body));
   await verify(file, update);
+});
+
+test('Update cleanup keeps newer installers and unrelated files', async t => {
+  const dir = await tempDir(t);
+  const names = ['Dino-Browser-2.0.9-linux-amd64-preview.deb', 'Dino-Browser-2.0.10-linux-x86_64-preview.AppImage', 'other.deb'];
+  for (const name of names) await fs.writeFile(path.join(dir, name), body);
+  await prune(dir, '2.0.9');
+  assert.deepEqual((await fs.readdir(dir)).sort(), names.slice(1));
 });
 
 test('AppImage replacement preserves the original on failure and rejects symlinks', { skip: process.platform !== 'linux' }, async t => {

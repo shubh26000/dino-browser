@@ -59,6 +59,21 @@ async function verify(file, update) {
   if (hash.digest('hex') !== update.digest) throw new Error('Installer checksum mismatch');
 }
 
+// Remove only packages whose versions are already installed or superseded.
+// This leaves a pending Debian installer available after a canceled handoff.
+async function prune(directory, current) {
+  const files = await fs.promises.readdir(directory, { withFileTypes: true }).catch(error => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  for (const file of files) {
+    const version = /^Dino-Browser-(\d{1,6}\.\d{1,6}\.\d{1,6})-linux-(?:amd64-preview\.deb|x86_64-preview\.AppImage)$/.exec(file.name)?.[1];
+    if (version && path.join(directory, file.name) !== process.env.APPIMAGE && file.isFile() && compare(version, current) <= 0) {
+      await fs.promises.unlink(path.join(directory, file.name));
+    }
+  }
+}
+
 async function assetResponse(url, request) {
   const signal = AbortSignal.timeout(900000);
   for (let redirects = 0; redirects <= 4; redirects++) {
@@ -123,4 +138,4 @@ async function replaceImage(destination, file, update) {
   }
 }
 
-module.exports = { selectUpdate, latest, verify, download, replaceImage };
+module.exports = { selectUpdate, latest, verify, download, replaceImage, prune };
