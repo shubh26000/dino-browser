@@ -32,8 +32,10 @@ internal fun PreferBrowserRefreshRate(activity: Activity? = null) {
         val window = activity?.window ?: (view.parent as? DialogWindowProvider)?.window
         val rate = view.highBrowserRate()
         val original = window?.attributes?.preferredRefreshRate
-        fun attached() = view.isAttachedToWindow && window?.peekDecorView()?.isAttachedToWindow == true &&
-            activity?.isFinishing != true && activity?.isDestroyed != true
+        fun attached() = view.isAttachedToWindow &&
+            window?.peekDecorView()?.isAttachedToWindow == true &&
+            activity?.isFinishing != true &&
+            activity?.isDestroyed != true
         // A view-level vote alone can leave the compositor at its 60 Hz default.
         if (window != null && rate != null && original != rate && attached()) {
             window.attributes = window.attributes.apply { preferredRefreshRate = rate }
@@ -46,7 +48,10 @@ internal fun PreferBrowserRefreshRate(activity: Activity? = null) {
                 view.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT)
             }
             // Compose can dispose after the activity has removed its decor view.
-            if (window != null && original != null && original != rate && attached() &&
+            if (window != null &&
+                original != null &&
+                original != rate &&
+                attached() &&
                 window.attributes.preferredRefreshRate == rate
             ) {
                 window.attributes = window.attributes.apply { preferredRefreshRate = original }

@@ -11,7 +11,7 @@ class NavigationTest {
         assertEquals(null, localScope("@tabs.example"))
         assertEquals(Destination.Web("https://github.com/search?q=blue%20%26%20green"), Navigation.resolve("@github blue & green", SearchEngine.Google))
         val portable = """{"version":1,"presets":{"Desktop mix":[-6,-5,-3,-2,0,2,3,2,-1,-3]}}"""
-        assertEquals(listOf(-6,-5,-3,-2,0,2,3,2,-1,-3), decodePresets(portable)["Desktop mix"])
+        assertEquals(listOf(-6, -5, -3, -2, 0, 2, 3, 2, -1, -3), decodePresets(portable)["Desktop mix"])
     }
 
     @Test

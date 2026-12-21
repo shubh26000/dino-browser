@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -92,6 +91,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -216,7 +216,11 @@ private fun RunningBrowser(
     PreferBrowserRefreshRate(activity)
     if (!privateMode && library != null) {
         LaunchedEffect(library) {
-            try { library.runSync() } finally { library.stopSync() }
+            try {
+                library.runSync()
+            } finally {
+                library.stopSync()
+            }
         }
     }
 
@@ -353,8 +357,11 @@ private fun BrowserWindow(
                     }
                     val transfer = BrowserDownload(url, disposition, mime, signedIn)
                     if (pendingDownload == null) {
-                        if (latestData.preferences.askDownloads || riskyFile(transfer.name, mime)) pendingDownload = transfer
-                        else beginDownload(transfer)
+                        if (latestData.preferences.askDownloads || riskyFile(transfer.name, mime)) {
+                            pendingDownload = transfer
+                        } else {
+                            beginDownload(transfer)
+                        }
                     }
                 }
             },
@@ -565,8 +572,14 @@ private fun BrowserWindow(
             tabs.tabs.size > 1 ||
             source != null
     ) { events ->
-        val animate = glassQuality.motion && !editing && page == BrowserPage.Browser &&
-            !tab.atHome && overlay == null && tabs.fullscreen == null && findQuery == null && source == null
+        val animate = glassQuality.motion &&
+            !editing &&
+            page == BrowserPage.Browser &&
+            !tab.atHome &&
+            overlay == null &&
+            tabs.fullscreen == null &&
+            findQuery == null &&
+            source == null
         val initialUrl = tab.url
         try {
             events.collect { event ->
@@ -1341,14 +1354,17 @@ private fun BrowserWindow(
                             }
                             tab.error != null -> PageMessage("This page couldn’t load", tab.error.orEmpty(), "Reload page", tabs::reload)
                             else -> Box(Modifier.fillMaxSize()) {
-                                HostedView(tab.web, Modifier.fillMaxSize().graphicsLayer {
-                                    val drag = sweep.progress
-                                    translationX = size.width * .095f * drag * (if (sweep.left) 1 else -1)
-                                    scaleX = 1f - drag * .065f
-                                    scaleY = scaleX
-                                    clip = drag > 0f
-                                    shape = sweep.shape
-                                })
+                                HostedView(
+                                    tab.web,
+                                    Modifier.fillMaxSize().graphicsLayer {
+                                        val drag = sweep.progress
+                                        translationX = size.width * .095f * drag * (if (sweep.left) 1 else -1)
+                                        scaleX = 1f - drag * .065f
+                                        scaleY = scaleX
+                                        clip = drag > 0f
+                                        shape = sweep.shape
+                                    }
+                                )
                                 BackEdge(sweep)
                                 val topEdge = preferences.layout == BrowserLayout.Classic
                                 androidx.compose.animation.AnimatedVisibility(
@@ -1689,14 +1705,25 @@ private fun BrowserWindow(
             AlertDialog(
                 onDismissRequest = { pendingDownload = null },
                 title = { Text("Check this download") },
-                text = { Text("This file may install software or disguise its type. Only save it if you trust the source.\n\n" +
-                    android.net.Uri.parse(transfer.url).host.orEmpty() + "\n" + transfer.name.filterNot { Character.getType(it) == Character.FORMAT.toInt() }) },
-                confirmButton = { TextButton(onClick = { pendingDownload = null; beginDownload(transfer) }) { Text("Save anyway") } },
+                text = {
+                    Text(
+                        "This file may install software or disguise its type. Only save it if you trust the source.\n\n" +
+                            android.net.Uri.parse(transfer.url).host.orEmpty() + "\n" + transfer.name.filterNot { Character.getType(it) == Character.FORMAT.toInt() }
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingDownload = null
+                        beginDownload(transfer)
+                    }) { Text("Save anyway") }
+                },
                 dismissButton = { TextButton(onClick = { pendingDownload = null }) { Text("Cancel") } }
             )
-        } else ConfirmChange(R.string.panel_download_confirm, null, { pendingDownload = null }, R.string.panel_download_start) {
-            pendingDownload = null
-            beginDownload(transfer)
+        } else {
+            ConfirmChange(R.string.panel_download_confirm, null, { pendingDownload = null }, R.string.panel_download_start) {
+                pendingDownload = null
+                beginDownload(transfer)
+            }
         }
     }
 

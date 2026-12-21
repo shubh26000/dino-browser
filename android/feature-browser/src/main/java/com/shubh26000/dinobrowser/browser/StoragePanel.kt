@@ -94,12 +94,16 @@ internal fun StoragePanel(
     val exportLinks = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { target ->
         val secret = CharArray(password.text.length) { password.text[it] }
         password.clearText()
-        if (target == null) secret.fill(0.toChar()) else run {
-            try {
-                library.exportLinks(target, secret)
-                notify(strings.getString(R.string.storage_saved))
-            } finally {
-                secret.fill(0.toChar())
+        if (target == null) {
+            secret.fill(0.toChar())
+        } else {
+            run {
+                try {
+                    library.exportLinks(target, secret)
+                    notify(strings.getString(R.string.storage_saved))
+                } finally {
+                    secret.fill(0.toChar())
+                }
             }
         }
     }
@@ -146,10 +150,19 @@ internal fun StoragePanel(
                 ActionEntry(R.string.storage_import_bookmarks) { importHtml.launch(arrayOf("text/html", "application/octet-stream")) }
                 SettingsHeading("Transfer between devices")
                 Text("Share encrypted bookmark titles and links with Dino on Windows, Mac or Android. Imports merge by URL.", Modifier.padding(DinoMetrics.gutter))
-                ActionEntry(R.string.export_links) { password.clearText(); mode = "exportLinks" }
-                ActionEntry(R.string.import_links) { password.clearText(); importLinks.launch(arrayOf("*/*")) }
+                ActionEntry(R.string.export_links) {
+                    password.clearText()
+                    mode = "exportLinks"
+                }
+                ActionEntry(R.string.import_links) {
+                    password.clearText()
+                    importLinks.launch(arrayOf("*/*"))
+                }
                 Text("Sync · $syncStatus. Choose a dedicated shared folder and the same passphrase on each device. All bookmark additions sync every 30 seconds while Dino runs. Deleted links may return on reconnect.", Modifier.padding(DinoMetrics.gutter))
-                ActionEntry(R.string.sync_links) { password.clearText(); pickFolder.launch(null) }
+                ActionEntry(R.string.sync_links) {
+                    password.clearText()
+                    pickFolder.launch(null)
+                }
                 ActionEntry(R.string.stop_sync_links) { library.stopSync() }
                 SettingsHeading("Full Android backup")
                 ActionEntry(R.string.storage_export_backup) {
@@ -174,13 +187,19 @@ internal fun StoragePanel(
                 password.clearText()
                 mode = null
             },
-            title = { Text(stringResource(when (mode) {
-                "sync" -> R.string.sync_links
-                "importLinks" -> R.string.import_links
-                "exportLinks" -> R.string.export_links
-                "restore" -> R.string.storage_restore_confirm
-                else -> R.string.storage_export_backup
-            })) },
+            title = {
+                Text(
+                    stringResource(
+                        when (mode) {
+                            "sync" -> R.string.sync_links
+                            "importLinks" -> R.string.import_links
+                            "exportLinks" -> R.string.export_links
+                            "restore" -> R.string.storage_restore_confirm
+                            else -> R.string.storage_export_backup
+                        }
+                    )
+                )
+            },
             text = {
                 Column {
                     OutlinedSecureTextField(
@@ -197,7 +216,11 @@ internal fun StoragePanel(
                     if (action == "sync") {
                         val secret = CharArray(password.text.length) { password.text[it] }
                         password.clearText()
-                        try { restoreUri?.let { library.startSync(it, secret) } } finally { secret.fill(0.toChar()) }
+                        try {
+                            restoreUri?.let { library.startSync(it, secret) }
+                        } finally {
+                            secret.fill(0.toChar())
+                        }
                         restoreUri = null
                     } else if (action == "exportLinks") {
                         exportLinks.launch("Dino-bookmarks.dinolinks")

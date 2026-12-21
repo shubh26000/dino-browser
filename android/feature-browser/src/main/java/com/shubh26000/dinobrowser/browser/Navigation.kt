@@ -39,8 +39,11 @@ internal object Navigation {
         val text = wellFormed(input.trim())
         val shortcut = Regex("""^@(youtube|github)\s+(.+)$""", RegexOption.IGNORE_CASE).matchEntire(text)
         if (shortcut != null) {
-            val site = if (shortcut.groupValues[1].equals("youtube", true))
-                "https://www.youtube.com/results?search_query=" else "https://github.com/search?q="
+            val site = if (shortcut.groupValues[1].equals("youtube", true)) {
+                "https://www.youtube.com/results?search_query="
+            } else {
+                "https://github.com/search?q="
+            }
             return Destination.Web(site + URLEncoder.encode(shortcut.groupValues[2], "UTF-8").replace("+", "%20"))
         }
         if (text.isEmpty()) return Destination.Web(engine.home)

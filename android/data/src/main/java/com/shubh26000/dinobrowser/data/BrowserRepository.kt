@@ -2,10 +2,8 @@ package com.shubh26000.dinobrowser.data
 
 import android.content.Context
 import android.net.Uri
-import android.provider.DocumentsContract as Docs
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import android.os.Build
+import android.provider.DocumentsContract as Docs
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
@@ -18,6 +16,8 @@ import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -165,33 +165,32 @@ class BrowserRepository(private val context: Context) {
         context.contentResolver.openOutputStream(target, "wt")?.use { it.write(encrypted) } ?: error("Could not save file.")
     }
 
-    suspend fun importLinks(source: Uri, password: CharArray): Int {
-        return mergeBookmarks(withContext(Dispatchers.IO) { readLinks(source, password) })
-    }
+    suspend fun importLinks(source: Uri, password: CharArray): Int = mergeBookmarks(withContext(Dispatchers.IO) { readLinks(source, password) })
 
     private fun readLinks(source: Uri, password: CharArray): List<Bookmark> {
-            val bytes = readDocument(source, PortableBackup.MAX_BYTES)
-            val plain = try {
-                PortableBackup.decrypt(bytes, password, bookmarksOnly = true)
-            } catch (_: Exception) {
-                error("Check the passphrase and choose a Dino bookmarks file.")
+        val bytes = readDocument(source, PortableBackup.MAX_BYTES)
+        val plain = try {
+            PortableBackup.decrypt(bytes, password, bookmarksOnly = true)
+        } catch (_: Exception) {
+            error("Check the passphrase and choose a Dino bookmarks file.")
+        }
+        try {
+            val array = org.json.JSONArray(plain.toString(Charsets.UTF_8))
+            require(array.length() <= 2000)
+            return List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                val url = item.getString("url")
+                require(isWebAddress(url) && url.length <= 4096)
+                Bookmark(UUID.randomUUID().toString(), url, item.getString("title").take(512))
             }
-            try {
-                val array = org.json.JSONArray(plain.toString(Charsets.UTF_8))
-                require(array.length() <= 2000)
-                return List(array.length()) { index ->
-                    val item = array.getJSONObject(index)
-                    val url = item.getString("url")
-                    require(isWebAddress(url) && url.length <= 4096)
-                    Bookmark(UUID.randomUUID().toString(), url, item.getString("title").take(512))
-                }
-            } finally {
-                plain.fill(0)
-            }
+        } finally {
+            plain.fill(0)
+        }
     }
 
     private val syncState = MutableStateFlow("Off")
     val syncStatus = syncState.asStateFlow()
+
     @Volatile private var sync: FolderSession? = null
 
     fun startSync(folder: Uri, password: CharArray) {
@@ -267,8 +266,12 @@ class BrowserRepository(private val context: Context) {
             if (additions.isEmpty() || sync !== this) return
             check(files.size < 128)
             val name = "Dino-${UUID.randomUUID()}.dinolinks"
-            val temp = Docs.createDocument(resolver, Docs.buildDocumentUriUsingTree(tree, parent),
-                "application/octet-stream", "$name.partial") ?: error("Cannot write")
+            val temp = Docs.createDocument(
+                resolver,
+                Docs.buildDocumentUriUsingTree(tree, parent),
+                "application/octet-stream",
+                "$name.partial"
+            ) ?: error("Cannot write")
             writeLinks(temp, password, additions)
             currentCoroutineContext().ensureActive()
             if (sync !== this) return
