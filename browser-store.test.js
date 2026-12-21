@@ -645,3 +645,26 @@ test('bookmark variants resolve to one entry', () => {
   assert.equal(store.addBookmark('https://example.org', 'Test'), false);
   assert.equal(store.toggleBookmark('https://example.org/'), false);
 });
+
+test('Linux profile requires a desktop keyring for both loading and saving', async (context) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-keyring-'));
+  context.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'profile.enc');
+  let backend = 'gnome_libsecret';
+  const store = new BrowserStore(file, {
+    ...makeEncryption(),
+    getSelectedStorageBackend: () => backend,
+  }, undefined, 'linux');
+  await store.load();
+  await store.save();
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Isolated test profile.
+  const readProfile = () => fs.readFile(file);
+  const saved = await readProfile();
+  for (backend of ['basic_text', 'unknown']) {
+    await assert.rejects(store.load(), /encryption is unavailable/);
+    await assert.rejects(store.save(), /encryption is unavailable/);
+    assert.deepEqual(await readProfile(), saved);
+  }
+  backend = 'kwallet6';
+  await store.load();
+});

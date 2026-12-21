@@ -1,0 +1,100 @@
+name: Linux preview
+
+on:
+  push:
+    branches: [feature/linux-preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm run lint && npm test
+      - run: npm run build:linux
+      - name: Check packages and create checksums
+        working-directory: dist
+        run: |
+          test "$(dpkg-deb -f ./*.deb Architecture)" = amd64
+          test "$(dpkg-deb -f ./*.deb Package)" = dino-browser
+          test -x ./*.AppImage
+          sha256sum *.deb *.AppImage > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dino-linux-x64-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/SHA256SUMS
+
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: deb
+            os: ubuntu-24.04
+          - package: AppImage
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: dino-linux-x64-${{ github.sha }}
+          path: dist
+      - name: Install desktop test dependencies
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth dbus-x11 gnome-keyring libsecret-1-0 desktop-file-utils
+      - name: Install and validate Debian package
+        if: matrix.package == 'deb'
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          entry=/usr/share/applications/dino-browser.desktop
+          desktop-file-validate "$entry"
+          grep -F 'x-scheme-handler/https' "$entry"
+          echo "DINO_EXE=$(command -v dino-browser)" >> "$GITHUB_ENV"
+      - name: Prepare portable AppImage
+        if: matrix.package == 'AppImage'
+        run: |
+          chmod +x dist/*.AppImage
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          echo "DINO_EXE=$(realpath dist/*.AppImage)" >> "$GITHUB_ENV"
+      - name: Test the packaged browser with a disposable login keyring
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: |
+          export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"
+          xvfb-run -a dbus-run-session -- bash -eo pipefail -c '
+            eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
+            node test/e2e/linux-preview.js "$DINO_EXE"
+          '
+      - name: Check uninstall
+        if: matrix.package == 'deb'
+        run: |
+          sudo apt-get remove -y dino-browser
+          test ! -e /usr/bin/dino-browser

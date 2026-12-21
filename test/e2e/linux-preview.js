@@ -1,0 +1,65 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron } = require('playwright');
+
+async function verify(executablePath) {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-linux-'));
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end('<title>Dino Linux fixture</title><p>Local page</p>');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const url = 'http://127.0.0.1:' + server.address().port + '/linux-preview';
+  try {
+    for (const first of [true, false]) {
+      const app = await _electron.launch({
+        executablePath,
+        args: ['--user-data-dir=' + profile, ...(first ? [url] : [])],
+        chromiumSandbox: true,
+        timeout: 30000,
+      });
+      app.process().stderr.on('data', data => process.stderr.write(data));
+      try {
+        const ui = await app.firstWindow({ timeout: 30000 });
+        await ui.waitForSelector('.tab');
+        const info = await app.evaluate(({ app, safeStorage }) => ({
+          packaged: app.isPackaged,
+          backend: safeStorage.getSelectedStorageBackend(),
+          sandbox: !app.commandLine.hasSwitch('no-sandbox'),
+        }));
+        assert.deepEqual(info, { packaged: true, backend: 'gnome_libsecret', sandbox: true });
+        assert.equal(await ui.evaluate(() => window.browser.linuxPreview), true);
+        assert.equal(await ui.evaluate(async () => (await window.browser.checkForUpdates()).state), 'manual');
+        if (first) {
+          await ui.waitForFunction(async u => (await window.browser.getLibrary()).history.some(h => h.url === u), url);
+          await ui.evaluate(() => window.browser.toggleBookmark());
+          await ui.evaluate(() => window.browser.openInternal('settings'));
+          await ui.getByText('Linux preview updates', { exact: true }).waitFor({ state: 'attached' });
+        } else {
+          const library = await ui.evaluate(() => window.browser.getLibrary());
+          assert.ok(library.bookmarks.some(b => b.url === url), 'Bookmark missing after restart');
+        }
+      } finally {
+        await app.close();
+      }
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Isolated test profile.
+      const data = await fs.readFile(path.join(profile, 'browser-data.enc'), 'utf8');
+      assert.ok(data.startsWith('ChromiumBrowserEncrypted:v1\n'));
+      assert.ok(!data.includes(url));
+    }
+    console.log('PASS Linux package, URL launch, sandbox, manual updates, encryption and bookmark restore');
+  } finally {
+    server.close();
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+}
+
+verify(process.argv[2]).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

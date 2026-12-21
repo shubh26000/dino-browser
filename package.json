@@ -2,7 +2,7 @@
   "name": "dino-browser",
   "version": "2.0.8",
   "private": true,
-  "description": "Dino Browser for Windows and macOS (Apple Silicon preview), built with Electron and Chromium.",
+  "description": "Dino Browser for Windows, Linux and macOS, built with Electron and Chromium.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -14,7 +14,8 @@
     "test:audio-offline": "node spikes/audio-feasibility.js --dsp-only --out=dist/audio-lab",
     "bench:youtube": "node bench/runner.js",
     "bench:interactive": "node bench/interactive.js",
-    "bench:gestures": "node test/gestures/gesture-e2e.js --soak"
+    "bench:gestures": "node test/gestures/gesture-e2e.js --soak",
+    "build:linux": "electron-builder --linux --x64 --publish never"
   },
   "build": {
     "appId": "com.shubh26000.dinobrowser",
@@ -83,6 +84,30 @@
       "owner": "shubh26000",
       "repo": "dino-browser",
       "releaseType": "release"
+    },
+    "toolsets": { "appimage": "1.0.3" },
+    "linux": {
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "executableName": "dino-browser",
+      "syncDesktopName": true,
+      "icon": "assets/browser-icon.png",
+      "category": "Network;WebBrowser;",
+      "mimeTypes": [
+        "x-scheme-handler/http",
+        "x-scheme-handler/https"
+      ],
+      "artifactName": "Dino-Browser-${version}-linux-${arch}-preview.${ext}",
+      "maintainer": "Shubham Pandey <shubh26000@users.noreply.github.com>",
+      "desktop": {
+        "entry": {
+          "GenericName": "Web Browser",
+          "Comment": "Browse the web with Dino Browser",
+          "StartupNotify": "true"
+        }
+      }
     }
   },
   "devDependencies": {
@@ -98,5 +123,7 @@
     "@ghostery/adblocker": "^2.20.3",
     "electron-updater": "^6.8.12",
     "tldts": "^7.6.4"
-  }
+  },
+  "homepage": "https://github.com/shubh26000/dino-browser",
+  "desktopName": "dino-browser.desktop"
 }

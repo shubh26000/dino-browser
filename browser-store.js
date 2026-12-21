@@ -364,7 +364,8 @@ function parseStartPage(value) {
 }
 
 class BrowserStore {
-  constructor(filePath, encryption, legacyFilePath) {
+  constructor(filePath, encryption, legacyFilePath, platform = process.platform) {
+    this.platform = platform;
     this.filePath = filePath;
     this.encryption = encryption;
     this.legacyFilePath = legacyFilePath;
@@ -382,13 +383,19 @@ class BrowserStore {
     } else if (typeof this.encryption.isEncryptionAvailable === 'function') {
       available = this.encryption.isEncryptionAvailable();
     }
+    // Linux can report encryption support with Chromium's shared basic_text key.
+    // Only accept a desktop keyring after the encryptor has initialized.
+    if (available && this.platform === 'linux' && typeof this.encryption.getSelectedStorageBackend === 'function') {
+      const backend = this.encryption.getSelectedStorageBackend();
+      available = ['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6'].includes(backend);
+    }
     if (!available) {
       throw new Error(message);
     }
   }
 
   async load() {
-    await this.ensureEncryptionAvailable('Windows account encryption is unavailable; browser data was not opened.');
+    await this.ensureEncryptionAvailable('System encryption is unavailable. Browser data was not opened.');
 
     let encryptedText;
     try {
@@ -414,7 +421,7 @@ class BrowserStore {
         plaintext = this.encryption.decryptString(encrypted);
       }
     } catch (error) {
-      throw new Error('Browser data could not be decrypted for this Windows account.', { cause: error });
+      throw new Error('Browser data could not be decrypted for this user account.', { cause: error });
     }
 
     this.state = parseState(plaintext);
@@ -1031,7 +1038,7 @@ class BrowserStore {
   }
 
   async save() {
-    await this.ensureEncryptionAvailable('Windows account encryption is unavailable; browser data was not saved.');
+    await this.ensureEncryptionAvailable('System encryption is unavailable. Browser data was not saved.');
 
     const snapshot = this.snapshot();
     const tempPath = `${this.filePath}.${randomUUID()}.tmp`;

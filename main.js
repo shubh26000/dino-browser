@@ -19,7 +19,9 @@ const {
   shell,
   contentTracing,
 } = require('electron');
-const { autoUpdater } = require('electron-updater');
+const linuxPreview = process.platform === 'linux';
+const autoUpdater = linuxPreview ? null : require('electron-updater').autoUpdater;
+const browserIcon = path.join(__dirname, 'assets', linuxPreview ? 'browser-icon.png' : 'browser-icon.ico');
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
@@ -169,7 +171,7 @@ let pipelineErrorCount = 0;
 let fullscreenChromeVisible = false;
 let findBarOpen = false;
 let updateStatus = {
-  state: 'idle',
+  state: linuxPreview ? 'manual' : 'idle',
   currentVersion: app.getVersion(),
   availableVersion: null,
   percent: 0,
@@ -189,7 +191,7 @@ function setUpdateStatus(state, details = {}) {
 }
 
 function configureAutoUpdater() {
-  if (!app.isPackaged) return;
+  if (!autoUpdater || !app.isPackaged) return;
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -233,6 +235,7 @@ function configureAutoUpdater() {
 }
 
 async function checkForBrowserUpdates() {
+  if (!autoUpdater) return updateStatus;
   if (!app.isPackaged) {
     setUpdateStatus('unsupported');
     return updateStatus;
@@ -1700,7 +1703,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     tab.error = {
       title: outOfMemory ? 'This tab ran out of memory' : 'This tab crashed',
       description: outOfMemory
-        ? 'The page used more memory than Windows could provide. Reload the tab to try again.'
+        ? 'The page used more memory than your system could provide. Reload the tab to try again.'
         : 'The page stopped responding. Reload the tab to try again.',
       code: details?.reason || 'render-process-gone',
       url: contents.getURL(),
@@ -2815,7 +2818,7 @@ function openPrivateWindow() {
     store,
     UI_URL,
     preloadPath: path.join(__dirname, 'preload.js'),
-    iconPath: path.join(__dirname, 'assets', 'browser-icon.ico'),
+    iconPath: browserIcon,
     filterEngine: privacyFilterEngine,
     malwareGuard: privacyMalwareGuard,
     privacyListsManager,
@@ -4216,7 +4219,7 @@ function createWindow() {
     height: 820,
     minWidth: 720,
     minHeight: 480,
-    icon: path.join(__dirname, 'assets', 'browser-icon.ico'),
+    icon: browserIcon,
     frame: false,
     autoHideMenuBar: true,
     backgroundColor: getWindowBackgroundColor(),
@@ -4416,7 +4419,7 @@ if (!hasSingleInstanceLock) {
   if (fsSync.existsSync(disableNetPredictionFlagPath)) {
     app.commandLine.appendSwitch('disable-features', 'NetworkPrediction');
   }
-  migrateLegacyProfileIfNeeded();
+  if (!linuxPreview) migrateLegacyProfileIfNeeded();
 
   app.whenReady().then(async () => {
     try {
@@ -4441,7 +4444,9 @@ if (!hasSingleInstanceLock) {
       console.error('Unable to load browser data:', error);
       dialog.showErrorBox(
         'Dino Browser could not start',
-        'Browser data could not be protected or previous website data could not be cleared. The browser stopped instead of starting with insecure storage.',
+        linuxPreview
+          ? 'Dino could not open the protected profile or clear previous website data. Unlock GNOME Keyring or KDE Wallet, then reopen Dino.'
+          : 'Browser data could not be protected or previous website data could not be cleared. The browser stopped instead of starting with insecure storage.',
       );
       app.quit();
     }

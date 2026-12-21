@@ -2363,7 +2363,7 @@ function renderSettingsPage() {
   themePicker.setAttribute('aria-label', 'Color theme');
   const selectedTheme = library.settings.theme === 'light' ? 'daylight' : library.settings.theme === 'dark' ? 'night' : library.settings.theme;
   const themes = [
-    ['system', 'System', 'Follow Windows appearance'],
+    ['system', 'System', 'Follow system appearance'],
     ['daylight', 'Daylight', 'A clear light palette'],
     ['night', 'Dino Night', 'A calm violet night palette'],
     ['aurora', 'Aurora', 'Teal and indigo'],
@@ -2400,7 +2400,7 @@ function renderSettingsPage() {
     });
     themePicker.append(button);
   }
-  addSetting('Color theme', 'Preview and apply a palette. System follows Windows light or dark mode.', themePicker);
+  addSetting('Color theme', 'Preview and apply a palette. System follows your desktop’s light or dark mode.', themePicker);
   const density = makeSelect(
     [['comfortable', 'Comfortable'], ['compact', 'Compact']],
     library.settings.density,
@@ -2609,7 +2609,7 @@ function openSiteDataDialog() {
   dialog.showModal();
 }
 
-  toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
+  if (!window.browser.linuxPreview) toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
   buttonSetting('Manage cookies and site data', 'Inspect stored cookies by site and clear individual domains.', 'Manage site data…', () => openSiteDataDialog());
   toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Clears local visit history automatically when Dino Browser closes.');
@@ -2677,7 +2677,7 @@ function openSiteDataDialog() {
   );
 
   section('accessibility', 'Accessibility', 'Motion and keyboard visibility.');
-  toggleSetting('reduceMotion', 'Reduce motion', library.settings.reduceMotion, 'Reduce browser UI animation. Motion is also reduced when Windows requests it.');
+  toggleSetting('reduceMotion', 'Reduce motion', library.settings.reduceMotion, 'Reduce browser UI animation. Motion is also reduced when your system requests it.');
   toggleSetting('highContrast', 'High contrast', library.settings.highContrast, 'Use strong text and control contrast for the browser interface.');
   section('reset', 'Reset settings', 'Restore the original browser preferences.');
   buttonSetting('Restore default settings', 'Reset appearance, search, profile label, and Shields preferences. Bookmarks and start-page data stay.', 'Reset settings', () => {
@@ -2699,42 +2699,50 @@ function openSiteDataDialog() {
   }).catch(() => {
     about.textContent = 'Version information is not available.';
   });
-  const updateControls = document.createElement('div');
-  updateControls.className = 'update-controls';
-  updateStatusLine = document.createElement('p');
-  updateStatusLine.className = 'update-status';
-  updateStatusLine.setAttribute('role', 'status');
-  checkUpdateButton = document.createElement('button');
-  checkUpdateButton.className = 'secondary-button';
-  checkUpdateButton.type = 'button';
-  checkUpdateButton.textContent = 'Check for updates';
-  checkUpdateButton.addEventListener('click', () => {
-    checkUpdateButton.disabled = true;
-    updateStatusLine.textContent = 'Checking for updates…';
-    run(window.browser.checkForUpdates());
-  });
-  restartUpdateButton = document.createElement('button');
-  restartUpdateButton.className = 'primary-button';
-  restartUpdateButton.type = 'button';
-  restartUpdateButton.textContent = 'Restart to update';
-  restartUpdateButton.hidden = true;
-  restartUpdateButton.addEventListener('click', () => {
-    restartUpdateButton.disabled = true;
-    run(window.browser.installUpdate().then(() => {
-      updateStatusLine.textContent = 'Saving your session before restarting…';
-    }).catch((error) => {
-      restartUpdateButton.disabled = false;
-      throw error;
-    }));
-  });
-  updateControls.append(updateStatusLine, checkUpdateButton, restartUpdateButton);
-  addSetting(
-    'Updates',
-    'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
-    updateControls,
-  );
-  window.browser.getUpdateStatus().then(renderUpdateStatus).catch(() => {});
+  if (window.browser.linuxPreview) {
+    addSetting('Linux preview updates', 'Install a newer Dino .deb or replace your AppImage after closing Dino. Your profile stays on this computer.');
+  } else {
+    addUpdateControls();
+  }
   addSetting('Open-source credits', 'Built with Electron and Chromium. See the Electron and Chromium license notices in the installed application.');
+
+  function addUpdateControls() {
+    const updateControls = document.createElement('div');
+    updateControls.className = 'update-controls';
+    updateStatusLine = document.createElement('p');
+    updateStatusLine.className = 'update-status';
+    updateStatusLine.setAttribute('role', 'status');
+    checkUpdateButton = document.createElement('button');
+    checkUpdateButton.className = 'secondary-button';
+    checkUpdateButton.type = 'button';
+    checkUpdateButton.textContent = 'Check for updates';
+    checkUpdateButton.addEventListener('click', () => {
+      checkUpdateButton.disabled = true;
+      updateStatusLine.textContent = 'Checking for updates…';
+      run(window.browser.checkForUpdates());
+    });
+    restartUpdateButton = document.createElement('button');
+    restartUpdateButton.className = 'primary-button';
+    restartUpdateButton.type = 'button';
+    restartUpdateButton.textContent = 'Restart to update';
+    restartUpdateButton.hidden = true;
+    restartUpdateButton.addEventListener('click', () => {
+      restartUpdateButton.disabled = true;
+      run(window.browser.installUpdate().then(() => {
+        updateStatusLine.textContent = 'Saving your session before restarting…';
+      }).catch((error) => {
+        restartUpdateButton.disabled = false;
+        throw error;
+      }));
+    });
+    updateControls.append(updateStatusLine, checkUpdateButton, restartUpdateButton);
+    addSetting(
+      'Updates',
+      'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
+      updateControls,
+    );
+    window.browser.getUpdateStatus().then(renderUpdateStatus).catch(() => {});
+  }
 
   settingsDestination = previousDestination;
   const firstNav = nav.querySelector('.settings-nav-link');
@@ -4172,7 +4180,7 @@ function openGestureTestDialog() {
   feedback.setAttribute('role', 'status');
   const help = document.createElement('p');
   help.className = 'modal-description';
-  help.textContent = 'If the pad detects nothing, check your Windows touchpad settings. Mouse Back and Forward buttons and Alt+Left or Alt+Right still work.';
+  help.textContent = 'If the pad detects nothing, check your touchpad settings. Mouse Back and Forward buttons and Alt+Left or Alt+Right still work.';
   let recommendation = null;
   let accepting = false;
   let closed = false;

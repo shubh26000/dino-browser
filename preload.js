@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('browser', {
+  linuxPreview: process.platform === 'linux',
   navigate: (address) => ipcRenderer.invoke('browser:navigate', address),
   newTab: (address) => ipcRenderer.invoke('browser:new-tab', address),
   reorderTab: (fromId, toId) => ipcRenderer.invoke('browser:reorder-tab', fromId, toId),
