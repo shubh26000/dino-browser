@@ -50,27 +50,22 @@ async function upgrade(executablePath, file) {
       };
       // Record the handoff instead of opening a GUI package manager on CI.
       if (setup.isDeb) shell.openPath = installer => {
-        process.getBuiltinModule('fs').writeFileSync(setup.handoff, installer);
+        globalThis.dinoHandoff = installer;
         return Promise.resolve('');
       };
-    }, { file, asset, releases, isDeb, handoff: path.join(os.homedir(), 'installer') });
+    }, { file, asset, releases, isDeb });
     await ui.evaluate(() => window.browser.openInternal('settings'));
     await ui.getByRole('button', { name: 'Check for updates' }).click();
     const ready = isDeb ? 'installer-ready' : 'downloaded';
-    await ui.waitForFunction(async targetState => {
-      const { state } = await window.browser.getUpdateStatus();
-      return state === targetState || state === 'error' || state === 'not-available';
-    }, ready, { timeout: 60000, polling: 150 });
-    await ui.getByRole('button', { name: isDeb ? 'Open installer' : 'Restart to update' }).waitFor();
+    await ui.getByRole('button', { name: isDeb ? 'Open installer' : 'Restart to update' }).waitFor({ timeout: 60000 });
     const status = await ui.evaluate(() => window.browser.getUpdateStatus());
     assert.equal(status.state, ready, JSON.stringify(status));
     assert.equal(status.availableVersion, target);
     assert.equal(status.percent, 100);
     if (isDeb) {
       await ui.getByRole('button', { name: 'Open installer' }).click();
-      await ui.waitForFunction(async () => (await window.browser.getUpdateStatus()).opened, null, { polling: 150 });
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- CI-only handoff record.
-      const actual = await fs.readFile(path.join(os.homedir(), 'installer'), 'utf8');
+      await ui.getByText('Finish installation in your package manager', { exact: false }).waitFor();
+      const actual = await app.evaluate(() => globalThis.dinoHandoff);
       assert.equal(actual, path.join(profile, 'LinuxUpdates', name));
     }
   } finally {

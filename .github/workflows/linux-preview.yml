@@ -59,7 +59,7 @@ jobs:
             os: ubuntu-24.04
             desktop: Weston
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -76,7 +76,7 @@ jobs:
       - name: Install desktop test dependencies
         run: |
           (cd dist && sha256sum -c SHA256SUMS)
-          sudo apt-get update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
           sudo apt-get install -y xvfb xauth dbus-x11 gnome-keyring libsecret-1-0 desktop-file-utils
           case "${{ matrix.desktop }}" in
             Weston) sudo apt-get install -y --no-install-recommends weston wayland-utils ;;
