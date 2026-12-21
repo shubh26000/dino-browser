@@ -8,6 +8,9 @@ const path = require('node:path');
 const { _electron } = require('playwright');
 
 async function verify(executablePath) {
+  const wayland = process.env.XDG_SESSION_TYPE === 'wayland';
+  const kde = process.env.XDG_CURRENT_DESKTOP === 'KDE';
+  if (wayland) assert.ok(process.env.WAYLAND_DISPLAY && !process.env.DISPLAY);
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-linux-'));
   const server = http.createServer((_req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html' });
@@ -19,7 +22,7 @@ async function verify(executablePath) {
     for (const first of [true, false]) {
       const app = await _electron.launch({
         executablePath,
-        args: ['--user-data-dir=' + profile, ...(first ? [url] : [])],
+        args: ['--user-data-dir=' + profile, ...(wayland ? ['--ozone-platform=wayland'] : []), ...(first ? [url] : [])],
         chromiumSandbox: true,
         timeout: 30000,
       });
@@ -32,7 +35,8 @@ async function verify(executablePath) {
           backend: safeStorage.getSelectedStorageBackend(),
           sandbox: !app.commandLine.hasSwitch('no-sandbox'),
         }));
-        assert.deepEqual(info, { packaged: true, backend: 'gnome_libsecret', sandbox: true });
+        assert.deepEqual(info, { packaged: true, backend: kde ? 'kwallet5' : 'gnome_libsecret', sandbox: true });
+        console.log('Desktop', process.env.XDG_CURRENT_DESKTOP, wayland ? 'Wayland' : 'X11', info);
         assert.equal(await ui.evaluate(() => window.browser.linuxPreview), true);
         assert.equal(await ui.evaluate(async () => (await window.browser.checkForUpdates()).state), 'manual');
         if (first) {

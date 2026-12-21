@@ -48,8 +48,16 @@ jobs:
         include:
           - package: deb
             os: ubuntu-24.04
+            desktop: X11
           - package: AppImage
             os: ubuntu-22.04
+            desktop: X11
+          - package: deb
+            os: ubuntu-24.04
+            desktop: KDE
+          - package: deb
+            os: ubuntu-24.04
+            desktop: Weston
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -70,6 +78,10 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           sudo apt-get update -qq
           sudo apt-get install -y xvfb xauth dbus-x11 gnome-keyring libsecret-1-0 desktop-file-utils
+          case "${{ matrix.desktop }}" in
+            Weston) sudo apt-get install -y --no-install-recommends weston wayland-utils ;;
+            KDE) sudo apt-get install -y --no-install-recommends kwin-wayland plasma-workspace libkf5wallet-bin qtwayland5 wayland-utils ;;
+          esac
       - name: Install and validate Debian package
         if: matrix.package == 'deb'
         run: |
@@ -84,7 +96,15 @@ jobs:
           chmod +x dist/*.AppImage
           echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
           echo "DINO_EXE=$(realpath dist/*.AppImage)" >> "$GITHUB_ENV"
+      - name: Test native Wayland and desktop keyring
+        if: matrix.desktop != 'X11'
+        env:
+          XDG_CURRENT_DESKTOP: ${{ matrix.desktop == 'KDE' && 'KDE' || 'GNOME' }}
+        run: |
+          export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"
+          dbus-run-session -- bash test/e2e/linux-wayland.sh
       - name: Test the packaged browser with a disposable login keyring
+        if: matrix.desktop == 'X11'
         env:
           XDG_CURRENT_DESKTOP: GNOME
         run: |
@@ -96,7 +116,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: matrix.package == 'deb'
         with:
-          name: linux-start
+          name: linux-start-${{ matrix.desktop }}
           path: dist/linux-start.png
       - name: Check uninstall
         if: matrix.package == 'deb'
