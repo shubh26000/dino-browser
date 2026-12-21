@@ -872,6 +872,59 @@ body.high-contrast .tab.active {
   height: 34px;
 }
 
+/* The native menu reports its state through aria-expanded, including on blur
+   and Escape. Both layers share one grid cell so the popup anchor stays put. */
+.dino-menu {
+  padding: 0;
+}
+
+.dino-menu:hover:not(:disabled, :active) {
+  transform: none;
+}
+
+/* Keep the black mark legible on dark and site-tinted toolbars. */
+.icon-button.dino-menu[aria-expanded="true"] {
+  background: rgb(240 240 240 / 86%);
+  color: #000;
+}
+
+.dino-menu .ui-icon,
+.dino-menu::after {
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+
+.dino-menu .ui-icon {
+  width: 21px;
+  height: 21px;
+  fill: currentColor;
+  transform: rotate(90deg);
+  transition: transform 190ms var(--ease-enter), opacity 110ms ease;
+}
+
+.dino-menu::after {
+  content: "";
+  width: 23px;
+  height: 23px;
+  background: #000;
+  mask: url("assets/dino-menu.svg") center / contain no-repeat;
+  opacity: 0;
+  transform: rotate(-65deg) scale(.35);
+  transition: transform 150ms var(--ease-in-out), opacity 110ms ease;
+}
+
+.dino-menu[aria-expanded="true"] .ui-icon {
+  opacity: 0;
+  transform: rotate(165deg) scale(.35);
+  transition: transform 145ms var(--ease-out), opacity 100ms ease;
+}
+
+.dino-menu[aria-expanded="true"]::after {
+  opacity: 1;
+  transform: none;
+  transition: transform 240ms var(--ease-spring), opacity 105ms ease;
+}
+
 .bookmarks-bar {
   display: flex;
   height: var(--bookmarks-height);
@@ -3499,6 +3552,11 @@ body.high-contrast.density-compact .tab.active {
 }
 
 @media (forced-colors: active) {
+  .dino-menu::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
   .start-page .home-search:focus-within {
     outline: 2px solid Highlight;
     outline-offset: 2px;

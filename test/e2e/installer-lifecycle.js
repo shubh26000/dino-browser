@@ -112,6 +112,10 @@ async function run() {
     }
     browser = await launchBrowser({ installedExecutable, userDataDir, logName: 'installer-upgraded-version' });
     assert.equal(await browser.electronApp.evaluate(({ app }) => app.getVersion()), version);
+    const archive = path.join(installDir, 'resources', 'app.asar');
+    uncache(archive);
+    assert.deepEqual(extractFile(archive, 'assets/dino-menu.svg'), await fs.readFile('assets/dino-menu.svg'));
+    await browser.uiPage.locator('#browser-menu-button.dino-menu').waitFor();
     await browser.uiPage.waitForFunction((address) => document.querySelector('#address').value === address, url);
     const library = await browser.uiPage.evaluate(() => window.browser.getLibrary());
     assert.equal(library.settings.startupBehavior, startupBehavior);

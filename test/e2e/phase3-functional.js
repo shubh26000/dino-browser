@@ -296,9 +296,23 @@ async function runPhase3() {
       `Chrome height normal=${beforeFsHeight}px, fullscreen=${duringFsHeight}px`,
     );
 
+    // Check the final glyph as well as the menu state after interrupted transitions.
+    async function checkMenuIcon(open) {
+      if (process.platform !== 'win32') return;
+      await ui.waitForFunction((expanded) => {
+        const menu = document.querySelector('#browser-menu-button');
+        const logo = window.getComputedStyle(menu, '::after');
+        const dots = window.getComputedStyle(menu.querySelector('svg'));
+        return logo.maskImage.includes('dino-menu.svg') && logo.opacity === (expanded ? '1' : '0')
+          && (window.matchMedia('(forced-colors: active)').matches || logo.backgroundColor === 'rgb(0, 0, 0)')
+          && dots.opacity === (expanded ? '0' : '1');
+      }, open, { timeout: 3000 });
+    }
+
     // 2l-b. Toolbar menu toggle: clicking open menu button a second time closes it
     await ui.click('#browser-menu-button');
     await waitFor(() => ui.evaluate(() => document.querySelector('#browser-menu-button').getAttribute('aria-expanded') === 'true'), 3000, 'menu open 1');
+    await checkMenuIcon(true);
     await ui.click('#browser-menu-button');
     await waitFor(() => ui.evaluate(() => document.querySelector('#browser-menu-button').getAttribute('aria-expanded') === 'false'), 3000, 'menu close 2');
     // Immediately clicking again should re-open cleanly (toggle wasn't stuck), then Shields switches & toggles
@@ -311,6 +325,7 @@ async function runPhase3() {
     )), 3000, 'switch to shields menu');
     await ui.click('#shields-button');
     await waitFor(() => ui.evaluate(() => document.querySelector('#shields-button').getAttribute('aria-expanded') === 'false'), 3000, 'shields menu close 2');
+    await checkMenuIcon(false);
     record(
       'Toolbar/Menus',
       'Second click on menu/shields button closes popup cleanly',

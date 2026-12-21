@@ -13,6 +13,7 @@ const findQuery = document.querySelector('#find-query');
 const findCount = document.querySelector('#find-count');
 const findMatchCase = document.querySelector('#find-match-case');
 const menuButton = document.querySelector('#browser-menu-button');
+menuButton.classList.toggle('dino-menu', window.browser.isWindows === true);
 const internalPage = document.querySelector('#internal-page');
 let internalPageMotion;
 const bookmarksBar = document.querySelector('#bookmarks-bar');

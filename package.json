@@ -1,6 +1,6 @@
 {
   "name": "dino-browser",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "private": true,
   "description": "Dino Browser for Windows and macOS (Apple Silicon preview), built with Electron and Chromium.",
   "main": "main.js",

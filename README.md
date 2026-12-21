@@ -109,10 +109,19 @@ Dino runs on Electron and Chromium. Try **Settings → Gestures → Set up gestu
 | 🛡️ Privacy | Adjust Shields per site, open isolated private windows and grant one-time media permissions on secure sites. Windows DPAPI protects your local library. |
 | 🧰 Tools | Search bookmarks and history, manage downloads, print pages and inspect source. Local unpacked extensions are experimental. |
 
+<details>
+<summary><strong>See the Windows 2.0.9 menu animation</strong></summary>
+
+Open the three-dot menu to see the black Dino logo. Press <kbd>Esc</kbd> or click the button again to bring back the dots. With reduced motion enabled, the icon switches instantly.
+
+<img src="docs/screenshots/windows-menu.gif" alt="The three dots turn into a black Dino head inside a pale circle while the browser menu is open." width="300">
+
+</details>
+
 ### Which Windows edition should I install?
 
 - **Microsoft Store** · Open [Dino Browser - Private Browsing](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) and select **Get**. The Store manages updates on its own schedule.
-- **GitHub** · If you already use the standalone edition, check **Settings → About** or let Dino download updates in the background. Choose **Restart to update** or close the browser. Dino restores your session when you reopen it.
+- **GitHub** · Open **Settings → About → Check for updates** or let Dino download updates in the background. When the download finishes, choose **Restart to update** or close the browser normally. Dino restores your session when you reopen it.
 
 The two editions use [separate local profiles](PRIVACY.md). If you switch editions, your bookmarks, history and settings won’t appear automatically.
 
