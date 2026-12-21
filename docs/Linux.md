@@ -1,16 +1,16 @@
 # Dino Browser for Linux
 
-This x86-64 preview is based on the 2.0.9 desktop code. It is available as a GitHub Actions artifact. The GitHub updater accepts published Linux preview releases. Workflow artifacts do not appear in the updater.
+[Dino Browser 2.0.9](https://github.com/shubh26000/dino-browser/releases/tag/linux-v2.0.9-preview) is the first public x86-64 Linux preview. Choose the [Debian package](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/Dino-Browser-2.0.9-linux-amd64-preview.deb) or the [portable AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/Dino-Browser-2.0.9-linux-x86_64-preview.AppImage).
 
 ## Install a preview
 
-Sign in to GitHub, select a successful [Linux preview run](https://github.com/shubh26000/dino-browser/actions?query=branch%3Afeature%2Flinux-preview), and download the **dino-linux-x64** artifact. Extract it and check the files from that directory.
+Save [SHA256SUMS](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/SHA256SUMS) beside the package you downloaded. In that directory run
 
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
 ```
 
-Both files should report OK. The hashes check file integrity. These preview packages are unsigned.
+Check that your package reports OK. The hashes check file integrity. These preview packages are unsigned.
 
 ### Ubuntu and Debian
 
@@ -61,6 +61,6 @@ npm run build:linux
 
 Packages appear under `dist/`. The [workflow](../.github/workflows/linux-preview.yml) checks the installed Debian package on Ubuntu 24.04 and the AppImage in extract-and-run mode on Ubuntu 22.04. The desktop tests cover X11 under Xvfb and native Wayland under Weston and KDE Plasma 5 with KWin. Wayland jobs unset `DISPLAY` and request Chromium’s Wayland backend. Each session has an isolated D-Bus and a disposable GNOME Keyring or KDE Wallet. Tests open a local web page, check sandbox and sound settings, save a bookmark and verify it after restarting.
 
-The X11 jobs build a newer test-only package. Playwright supplies simulated GitHub metadata and the package bytes in the running browser. For Debian the test captures the installer handoff and installs the verified package with apt on the disposable runner. For AppImage the test closes the browser and checks the replacement. Both jobs launch the upgraded browser and check saved settings. The test package is never published. Live release delivery requires a newer GitHub preview.
+The X11 jobs build a newer test-only package. Playwright supplies simulated GitHub metadata and the package bytes in the running browser. For Debian the test captures the installer handoff and installs the verified package with apt on the disposable runner. For AppImage the test closes the browser and checks the replacement. Both jobs launch the upgraded browser and check saved settings. The test package is never published. [Live release checks](https://github.com/shubh26000/dino-browser/actions/runs/50879604792) use a specially built client with a lower version number and the updater enabled. They download the public 2.0.9 packages from GitHub and compare them with the pinned release hashes. The original 2.0.8 test build lacks that updater.
 
 FUSE mounting, hardware acceleration, physical displays and distributions beyond the test matrix still need device testing.
