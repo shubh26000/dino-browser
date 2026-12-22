@@ -131,7 +131,7 @@ let settingsPageEvents;
 let toastTimer;
 let clockTimer;
 let wallpaperTimer;
-let notesSaveTimer;
+let noteRevision = 0;
 let shortcutSequence = 0;
 let tabSearchSignature = '';
 let updateStatusLine;
@@ -1039,7 +1039,13 @@ function createWidgetCard(widget) {
       event.preventDefault();
       const text = input.value.trim();
       if (!text) return;
-      const todoItems = [...startPageValues().todoItems, { id: `todo-${Date.now()}-${++shortcutSequence}`, text, done: false }].slice(-50);
+      const tasks = startPageValues().todoItems;
+      if (tasks.length >= widget.settingsSchema.maxItems) {
+        showToast(`Your list has ${widget.settingsSchema.maxItems} tasks. Remove a task to make room.`);
+        input.focus();
+        return;
+      }
+      const todoItems = [...tasks, { id: `todo-${Date.now()}-${++shortcutSequence}`, text, done: false }];
       run(window.browser.updateStartPage({ todoItems }).then((startPage) => {
         library.startPage = startPage;
         renderStartPageContent();
@@ -1072,7 +1078,10 @@ function createWidgetCard(widget) {
         const todoItems = startPageValues().todoItems.filter((saved) => saved.id !== todo.id);
         run(window.browser.updateStartPage({ todoItems }).then((startPage) => {
           library.startPage = startPage;
+          const draft = input.value;
           renderStartPageContent();
+          const nextInput = document.querySelector('.todo-form input');
+          if (draft && nextInput) nextInput.value = draft;
         }));
       });
       item.append(toggle, text, remove);
@@ -1095,24 +1104,15 @@ function createWidgetCard(widget) {
     saveStatus.setAttribute('aria-live', 'polite');
     saveStatus.textContent = 'Saved locally';
     notes.addEventListener('input', () => {
-      window.clearTimeout(notesSaveTimer);
-      const value = notes.value;
+      const revision = ++noteRevision;
+      library.startPage.notes = notes.value;
       saveStatus.textContent = 'Saving…';
-      notesSaveTimer = window.setTimeout(() => {
-        window.browser.updateStartPage({ notes: value }).then(
-          () => { saveStatus.textContent = 'Saved locally'; },
-          (error) => {
-            saveStatus.textContent = 'Could not save';
-            showToast(error.message || 'Your note could not be saved.');
-          },
-        );
-      }, 500);
-    });
-    notes.addEventListener('blur', () => {
-      window.clearTimeout(notesSaveTimer);
-      window.browser.updateStartPage({ notes: notes.value }).then(
-        () => { saveStatus.textContent = 'Saved locally'; },
+      window.browser.saveNote(notes.value).then(
+        (saved) => {
+          if (saved && revision === noteRevision) saveStatus.textContent = 'Saved locally';
+        },
         (error) => {
+          if (revision !== noteRevision) return;
           saveStatus.textContent = 'Could not save';
           showToast(error.message || 'Your note could not be saved.');
         },
@@ -1841,7 +1841,7 @@ function renderHistoryPage(previousQuery = '', restoreSearchFocus = false) {
   if (restoreSearchFocus) search.focus();
 }
 
-function renderBookmarksPage(previousQuery = '', restoreSearchFocus = false) {
+function renderBookmarksPage(previousQuery = '', restoreSearchFocus = false, selectedFolder = 'all') {
   const folderOptions = [
     ['all', 'All bookmarks'],
     ['bar', 'Bookmarks bar'],
@@ -1850,7 +1850,7 @@ function renderBookmarksPage(previousQuery = '', restoreSearchFocus = false) {
     ['quick', 'Quick access'],
   ];
   const folderLabelMap = Object.fromEntries(folderOptions);
-  let activeFolder = 'all';
+  let activeFolder = selectedFolder;
 
   internalPage.append(
     makePageHeading('Bookmarks', 'Saved pages organized by folder, ready when you are.'),
@@ -1984,7 +1984,7 @@ function confirmClearData() {
   const heading = document.createElement('h2');
   heading.textContent = 'Clear browsing data';
   const summary = document.createElement('p');
-  summary.textContent = 'Bookmarks and saved browser settings will stay. The time range applies to history; selected website data and cache are cleared completely.';
+  summary.textContent = 'The time range covers visits and tabs closed during that period. Selected site data and cache are cleared for all time. Bookmarks stay. Clearing history or site data also removes all saved audio site rules.';
   const rangeLabel = document.createElement('label');
   rangeLabel.textContent = 'Time range';
   const range = document.createElement('select');
@@ -2505,6 +2505,7 @@ function renderSettingsPage() {
     (cookiePolicy) => saveSetting({ cookiePolicy }),
     'Cookie blocking policy',
   );
+  cookiePolicySelect.dataset.settingKey = 'cookiePolicy';
   addSetting('Cookies and site data', 'Control first-party and cross-site Cookie / Set-Cookie headers when Shields are on.', cookiePolicySelect);
   toggleSetting('forgetSitesOnClose', 'Forget sites when closed', Boolean(library.settings.forgetSitesOnClose), 'Clear cookies and site storage about 2 seconds after the last tab for a site closes or navigates away.');
   const referrerSelect = makeSelect(
@@ -2517,6 +2518,7 @@ function renderSettingsPage() {
     (referrerPolicy) => saveSetting({ referrerPolicy }),
     'Cross-origin referrer policy',
   );
+  referrerSelect.dataset.settingKey = 'referrerPolicy';
   addSetting('Referrer policy', 'Prevent full URL paths from leaking across websites.', referrerSelect);
   toggleSetting('gpcEnabled', 'Global Privacy Control (Sec-GPC)', library.settings.gpcEnabled !== false, 'Send Sec-GPC: 1 and set navigator.globalPrivacyControl = true.');
   toggleSetting('dntEnabled', 'Send Do Not Track (DNT: 1)', Boolean(library.settings.dntEnabled), 'Off by default. Sends DNT: 1 header and sets navigator.doNotTrack = "1".');
@@ -2530,6 +2532,7 @@ function renderSettingsPage() {
     (webrtcPolicy) => saveSetting({ webrtcPolicy }),
     'WebRTC IP handling policy',
   );
+  webrtcSelect.dataset.settingKey = 'webrtcPolicy';
   addSetting('WebRTC IP protection', 'Control how peer-to-peer WebRTC connections expose network interfaces.', webrtcSelect);
   const dnsModeSelect = makeSelect(
     [
@@ -2541,6 +2544,7 @@ function renderSettingsPage() {
     (dnsMode) => saveSetting({ dnsMode }),
     'Secure DNS mode',
   );
+  dnsModeSelect.dataset.settingKey = 'dnsMode';
   addSetting('Secure DNS (DoH)', 'Encrypt DNS lookups with DNS-over-HTTPS when enabled.', dnsModeSelect);
   const dnsProviderSelect = makeSelect(
     [
@@ -2552,6 +2556,7 @@ function renderSettingsPage() {
     (dnsProvider) => saveSetting({ dnsProvider }),
     'Secure DNS provider',
   );
+  dnsProviderSelect.dataset.settingKey = 'dnsProvider';
   addSetting('DNS provider', 'Used when Secure DNS mode is Automatic or Secure.', dnsProviderSelect);
 function openSiteDataDialog() {
   const dialog = document.createElement('dialog');
@@ -3195,6 +3200,9 @@ function renderInternalPage(page, preserveSearch = false) {
   settingsPageEvents = undefined;
   const previousSearch = preserveSearch ? internalPage.querySelector('.page-search') : null;
   const searchQuery = previousSearch?.value || '';
+  const onlyDuplicates = previousSearch?.dataset.duplicates === 'yes';
+  const folder = preserveSearch && page === 'bookmarks'
+    ? internalPage.querySelector('.bookmark-folder-pill[aria-pressed="true"]')?.dataset.folder : undefined;
   const restoreSearchFocus = Boolean(previousSearch && document.activeElement === previousSearch);
   if (page !== 'home') {
     window.clearInterval(clockTimer);
@@ -3205,16 +3213,16 @@ function renderInternalPage(page, preserveSearch = false) {
   internalPage.classList.toggle('settings-page', page === 'settings');
   if (page === 'home') renderHomePage();
   else if (page === 'history') renderHistoryPage(searchQuery, restoreSearchFocus);
-  else if (page === 'bookmarks') renderBookmarksPage(searchQuery, restoreSearchFocus);
+  else if (page === 'bookmarks') renderBookmarksPage(searchQuery, restoreSearchFocus, folder);
   else if (page === 'settings') renderSettingsPage();
   else if (page === 'shields') renderShieldsSettingsPage();
   else if (page === 'extensions') renderExtensionsPage();
-  else if (page === 'tab-search') renderTabSearchPage(searchQuery, restoreSearchFocus);
+  else if (page === 'tab-search') renderTabSearchPage(searchQuery, restoreSearchFocus, onlyDuplicates);
   else if (page === 'downloads') renderDownloadsPage(searchQuery, restoreSearchFocus);
   else if (page === 'error') renderErrorPage(browserState.error);
 }
 
-function renderTabSearchPage(previousQuery, restoreSearchFocus) {
+function renderTabSearchPage(previousQuery, restoreSearchFocus, onlyDuplicates) {
   tabSearchSignature = getTabSearchSignature();
   internalPage.append(makePageHeading('Search tabs', 'Find an open tab or restore a recently closed one.'));
   const search = document.createElement('input');
@@ -3240,7 +3248,7 @@ function renderTabSearchPage(previousQuery, restoreSearchFocus) {
     restore.className = 'secondary-button';
     restore.type = 'button';
     restore.textContent = 'Restore';
-    restore.addEventListener('click', () => run(window.browser.restoreClosedTab()));
+    restore.addEventListener('click', () => run(window.browser.restoreClosedTab(tab.restoreId)));
     row.append(title, restore);
     closed.append(row);
   }
@@ -3250,14 +3258,14 @@ function renderTabSearchPage(previousQuery, restoreSearchFocus) {
     if (/^https?:/i.test(tab.url)) counts.set(tab.url, (counts.get(tab.url) || 0) + 1);
   }
   const duplicateCount = [...counts.values()].filter(n => n > 1).reduce((sum, n) => sum + n, 0);
-  if (duplicateCount) {
+  if (duplicateCount || onlyDuplicates) {
     const filter = document.createElement('button');
     filter.className = 'secondary-button';
     filter.type = 'button';
     const updateLabel = () => {
       filter.textContent = search.dataset.duplicates ? 'Show all tabs' : `Show duplicate tabs (${duplicateCount})`;
     };
-    search.dataset.duplicates = '';
+    search.dataset.duplicates = onlyDuplicates ? 'yes' : '';
     filter.addEventListener('click', () => {
       search.dataset.duplicates = search.dataset.duplicates ? '' : 'yes';
       updateLabel();
@@ -3739,7 +3747,7 @@ function renderState(state) {
     || (state.internalPage === 'error' && state.error !== previousError)
     || tabSearchChanged
   )) {
-    renderInternalPage(state.internalPage);
+    renderInternalPage(state.internalPage, tabSearchChanged && state.internalPage === previousInternalPage);
     applyPendingSearch();
     if (state.internalPage !== previousInternalPage && state.internalPage !== 'home'
       && !document.body.classList.contains('reduce-motion')) {

@@ -92,6 +92,11 @@ async function run() {
     await browser.uiPage.evaluate(({ startupBehavior, automatic }) => window.browser.updateSettings(
       automatic ? { startupBehavior } : { startupBehavior, autoUpdateApp: false },
     ), { startupBehavior, automatic });
+    const widgetData = {
+      notes: 'Keep this note across the upgrade',
+      todoItems: Array.from({ length: 50 }, (_, i) => ({ id: 'upgrade-' + i, text: 'Saved task ' + i, done: i === 1 })),
+    };
+    await browser.uiPage.evaluate(patch => window.browser.updateStartPage(patch), widgetData);
     await browser.uiPage.evaluate((address) => window.browser.navigate(address), url);
     await browser.uiPage.getByRole('button', { name: 'Fixture Normal', exact: true }).waitFor();
     await browser.uiPage.evaluate(() => window.browser.toggleBookmark());
@@ -120,6 +125,9 @@ async function run() {
     const library = await browser.uiPage.evaluate(() => window.browser.getLibrary());
     assert.equal(library.settings.startupBehavior, startupBehavior);
     assert.equal(library.bookmarks.some((bookmark) => bookmark.url === url), true);
+    assert.equal(library.startPage.notes, widgetData.notes);
+    assert.deepEqual(library.startPage.todoItems, widgetData.todoItems);
+    console.log('PASS upgraded profile retained the note, 50 tasks, bookmark, startup preference and open tab');
     await browser.close();
     browser = null;
 

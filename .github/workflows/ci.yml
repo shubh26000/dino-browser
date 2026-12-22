@@ -55,6 +55,7 @@ jobs:
           node test/e2e/private-chrome-actions.js
           node test/e2e/renderer-lifecycle.js
           node test/e2e/settings.js
+          node test/e2e/profile-regressions.js
           node test/e2e/tab-organization.js
           node test/e2e/media-permissions.js
           node test/e2e/toolbar-restart.js

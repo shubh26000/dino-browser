@@ -106,6 +106,7 @@ const tabsByWebContentsId = new Map();
 const shieldsUpdateTimers = new Map();
 let shieldsStatsSaveTimer;
 let librarySaveTimer;
+let pendingNoteSave;
 let activeToolbarMenu = null;
 let lastClosedToolbarMenu = { kind: null, at: 0 };
 const ANCHORED_PANEL_BLUR_GUARD_MS = 100;
@@ -1001,7 +1002,7 @@ function sendState() {
   const activeTab = tabs.get(activeTabId);
   browserWindow.webContents.send('browser:state', {
     tabs: [...tabs.values()].map(getTabState),
-    recentlyClosedTabs: recentlyClosedTabs.map((tab) => ({ ...tab })),
+    recentlyClosedTabs: recentlyClosedTabs.map(({ restoreId, url, title }) => ({ restoreId, url, title })),
     activeTabId,
     canGoBack: navigationService.canGoBack(activeTab),
     canGoForward: navigationService.canGoForward(activeTab),
@@ -1936,7 +1937,9 @@ function closeTab(id) {
 
   const serialized = navigationService.serializeTabHistory(tab);
   if (serialized && shouldSaveTab(tab, serialized)) {
-    recentlyClosedTabs.unshift({ ...serialized, ...readTabOrganization(tab) });
+    recentlyClosedTabs.unshift({
+      ...serialized, ...readTabOrganization(tab), restoreId: randomUUID(), closedAt: Date.now(),
+    });
     recentlyClosedTabs.length = Math.min(recentlyClosedTabs.length, 10);
   }
 
@@ -1988,8 +1991,11 @@ function selectTabIndex(index) {
   activateTab(ids[index < 0 ? ids.length - 1 : Math.min(index, ids.length - 1)]);
 }
 
-function restoreClosedTab() {
-  const closed = recentlyClosedTabs.shift();
+function restoreClosedTab(restoreId) {
+  // Ctrl+Shift+T uses the latest tab. A stale row must never restore a different one.
+  const index = restoreId === undefined ? 0 : recentlyClosedTabs.findIndex((tab) => tab.restoreId === restoreId);
+  if (index < 0) return sendError('That tab is no longer available.');
+  const [closed] = recentlyClosedTabs.splice(index, 1);
   if (closed) {
     const group = closed.group && [...tabs.values()].find((tab) => tab.group?.id === closed.group.id)?.group;
     activateTab(restoreSerializedTab(group ? { ...closed, group } : closed));
@@ -3215,9 +3221,9 @@ ipcMain.handle('browser:close-tab', (event, id) => {
   if (priv) return priv.closeTab(id);
   return closeTab(id);
 });
-ipcMain.handle('browser:restore-closed-tab', (event) => {
-  assertTrustedUiSender(event);
-  restoreClosedTab();
+ipcMain.handle('browser:restore-closed-tab', (event, restoreId) => {
+  if (assertTrustedUiSender(event)) return;
+  restoreClosedTab(restoreId);
 });
 function findTrackedWebTabAndNav(contentsId) {
   const mainTab = tabsByWebContentsId.get(contentsId);
@@ -3953,6 +3959,23 @@ ipcMain.handle('browser:reset-settings', async (event) => {
   syncBackgroundColor();
   return store.snapshot().settings;
 });
+ipcMain.handle('browser:save-note', (event, notes) => {
+  assertTrustedUiSender(event);
+  // Stage each edit before the renderer can close. The normal quit flush now
+  // includes it even if the debounced disk write has not yet started.
+  store.updateStartPage({ notes });
+  if (pendingNoteSave) {
+    clearTimeout(pendingNoteSave.timer);
+    pendingNoteSave.resolve(false);
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pendingNoteSave = undefined;
+      persistAndSendLibrary({ errorMessage: 'Your note could not be saved.' }).then(resolve, reject);
+    }, 500);
+    pendingNoteSave = { timer, resolve };
+  });
+});
 ipcMain.handle('browser:update-start-page', async (event, patch) => {
   assertTrustedUiSender(event);
   store.updateStartPage(patch);
@@ -4111,7 +4134,11 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
         controller.sendState();
       }
     } else {
-      store.clearHistorySince(Date.now() - Object.getOwnPropertyDescriptor(durations, timeRange)?.value);
+      const cutoff = Date.now() - Object.getOwnPropertyDescriptor(durations, timeRange).value;
+      store.clearHistorySince(cutoff);
+      for (let i = recentlyClosedTabs.length - 1; i >= 0; i -= 1) {
+        if (recentlyClosedTabs.at(i).closedAt >= cutoff) recentlyClosedTabs.splice(i, 1);
+      }
     }
   }
   const saved = await persistAndSendLibrary();
@@ -4471,6 +4498,11 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (quitPhase === 'saving') return;
   quitPhase = 'saving';
+  if (pendingNoteSave) {
+    clearTimeout(pendingNoteSave.timer);
+    pendingNoteSave.resolve(false);
+    pendingNoteSave = undefined;
+  }
   snapshotStore.clearAll();
   clearTimeout(shieldsStatsSaveTimer);
   clearTimeout(librarySaveTimer);

@@ -109,8 +109,14 @@ Dino runs on Electron and Chromium. Try **Settings → Gestures → Set up gestu
 | 🛡️ Privacy | Adjust Shields per site, open isolated private windows and grant one-time media permissions on secure sites. Windows DPAPI protects your local library. |
 | 🧰 Tools | Search bookmarks and history, manage downloads, print pages and inspect source. Local unpacked extensions are experimental. |
 
+### Keeping your place on Windows
+
+- **Quick Notes and tasks** · Choose the Cards layout on the start page. Dino saves edits to Quick Notes when you close the last tab. At 50 tasks, remove one to make room for another.
+- **Tabs** · Press `Ctrl+Shift+A` and choose **Restore** beside the page you want. Press `Ctrl+Shift+T` to reopen the most recently closed tab. Tab search keeps your query and duplicate filter when other tabs change.
+- **History** · Clearing the last hour removes visits and entries in Recently closed from that hour. Older closed tabs remain available. Clearing all time empties the list.
+
 <details>
-<summary><strong>See the Windows 2.0.9 menu animation</strong></summary>
+<summary><strong>See the Windows menu animation</strong></summary>
 
 Open the three-dot menu to see the black Dino logo. Press <kbd>Esc</kbd> or click the button again to bring back the dots. With reduced motion enabled, the icon switches instantly.
 
