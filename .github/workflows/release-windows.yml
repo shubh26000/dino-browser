@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     env:
       DINO_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3", "v2.0.4", "v2.0.5", "v2.0.6", "v2.0.7", "v2.0.8", "v2.0.9"]'), inputs.tag || github.ref_name) }}
+      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3", "v2.0.4", "v2.0.5", "v2.0.6", "v2.0.7", "v2.0.8", "v2.0.9", "v2.0.10"]'), inputs.tag || github.ref_name) }}
       DINO_VERIFY_ONLY: ${{ inputs.verify_only || false }}
     steps:
       - name: Check out source
