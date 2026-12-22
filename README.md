@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
 | Platform | Download | Before you install |
 | :--- | :--- | :--- |
 | 🖥️ **Windows · Store** | [**Get the free preview**](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store handles installation and updates. |
-| 🖥️ **Windows · GitHub** | [**2.0.8 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.8/Dino-Browser-Setup-2.0.8.exe) | The standalone installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.8) |
+| 🖥️ **Windows · GitHub** | [**2.0.9 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.9/Dino-Browser-Setup-2.0.9.exe) | The standalone installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.9) |
 | 🍎 **macOS** | [**2.0.9 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.9-preview/Dino-Browser-2.0.9-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.9-preview/Dino-Browser-2.0.9-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.9-preview/SHA256SUMS) |
 | 📱 **Android** | [**0.6.17 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.17/Dino-Browser-Android-0.6.17-build24-preview.apk) | Android 8.0+. [Build 24 · Play Protect scan requested](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.17) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.17/Dino-Browser-Android-0.6.17-build24-preview.apk.sha256) |
 | 🐧 **Linux** | [**2.0.9 · DEB**](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/Dino-Browser-2.0.9-linux-amd64-preview.deb) · [AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/Dino-Browser-2.0.9-linux-x86_64-preview.AppImage) | x86-64 preview, unsigned. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/SHA256SUMS) · [Installation and updates](#linux) |
@@ -142,10 +142,11 @@ The two editions use [separate local profiles](PRIVACY.md). If you switch editio
 </details>
 
 <details>
-<summary><strong>Windows patch history · 1.0.1 to 2.0.8</strong></summary>
+<summary><strong>Windows patch history · 1.0.1 to 2.0.9</strong></summary>
 
 | Patch | Highlights |
 | --- | --- |
+| [2.0.9](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.9) | The three dots turn into a black Dino logo while the menu is open. The [automatic upgrade from 2.0.8](https://github.com/shubh26000/dino-browser/actions/runs/50886656356) preserved bookmarks, settings and the open tab. |
 | [2.0.8](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.8) | Adds history gesture feedback, download warnings and encrypted bookmark sharing. [Automatic upgrade from 2.0.7](https://github.com/shubh26000/dino-browser/actions/runs/50756639986) preserved the profile and session. |
 | [2.0.7](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.7) | Improves desktop data handling and search matching. Standalone GitHub installs can update from 2.0.6 on restart or exit. [Upgrade test](https://github.com/shubh26000/dino-browser/actions/runs/50630198067) |
 | [2.0.6](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.6) | Numeric searches, selected text and pasted URLs now open as intended. Equivalent bookmarks stay together. Clearing a time range preserves older visits recorded by this version. [Upgrade test from 2.0.5](https://github.com/shubh26000/dino-browser/actions/runs/50527048071) |
