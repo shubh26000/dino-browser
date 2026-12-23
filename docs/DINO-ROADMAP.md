@@ -1,6 +1,6 @@
 # Dino cross-platform preview
 
-Feature guide for Windows 2.0.9, Android preview 0.6.17 and Apple Silicon preview 2.0.9. See the [download table](../README.md) for release availability.
+Feature guide for Windows 2.0.10, Android preview 0.6.17 and Apple Silicon preview 2.0.9. See the [download table](../README.md) for release availability.
 
 | Area | What to try | Limits |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Feature guide for Windows 2.0.9, Android preview 0.6.17 and Apple Silicon previe
 ## Preview validation
 
 - [Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/50756472964) verified the public download from 2.0.8, the disk image and the Open installer prompt. The test copied 2.0.9 into a temporary location and confirmed that preferences survived relaunch using a test Keychain.
-- [Windows standalone](https://github.com/shubh26000/dino-browser/actions/runs/50886656356) downloaded 2.0.9 from GitHub while running 2.0.8, installed it on exit and restored the open tab, bookmark and startup preference on relaunch.
+- [Windows standalone](https://github.com/shubh26000/dino-browser/actions/runs/51031314893) downloaded 2.0.10 from GitHub while running 2.0.9 and installed it on exit. On relaunch, the test verified the saved note, all 50 tasks, bookmark, startup preference and open tab.
 - Android 0.6.15 downloaded and verified the public 0.6.17 APK. Play Protect requested a scan on the emulator. We declined it, so the device stayed on 0.6.15.
 - Desktop and Android exchanged test bookmark batches in both directions via an emulator folder and ADB.
 
