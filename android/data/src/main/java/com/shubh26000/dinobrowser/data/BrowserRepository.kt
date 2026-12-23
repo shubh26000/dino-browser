@@ -96,25 +96,31 @@ class BrowserRepository(private val context: Context) {
 
     suspend fun exportBookmarks(target: Uri) = withContext(Dispatchers.IO) {
         val all = (library.value as? LibraryState.Ready)?.data?.bookmarks ?: error("The library is unavailable.")
-        val html = buildString {
-            append("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Dino bookmarks</TITLE>\n<DL><p>\n")
-            for ((folder, items) in all.groupBy(Bookmark::folder)) {
-                if (folder.isNotEmpty()) append("<DT><H3>").append(Html.escapeHtml(folder)).append("</H3>\n<DL><p>\n")
-                for (bookmark in items) {
-                    append("<DT><A HREF=\"")
-                    append(Html.escapeHtml(bookmark.url).replace("\"", "&quot;"))
-                    append("\">").append(Html.escapeHtml(bookmark.title)).append("</A>\n")
-                }
-                if (folder.isNotEmpty()) append("</DL><p>\n")
-            }
-            append("</DL><p>\n")
+        // Check the escaped UTF-8 size before opening (and truncating) the destination.
+        val chunks = mutableListOf<ByteArray>()
+        var total = 0
+        fun line(text: String) {
+            val bytes = text.toByteArray()
+            total += bytes.size
+            require(total <= MAX_HTML_BYTES) { "HTML export exceeds 16 MiB. Use an encrypted bookmark file instead." }
+            chunks.add(bytes)
         }
-        context.contentResolver.openOutputStream(target, "wt")?.bufferedWriter()?.use { it.write(html) } ?: error("Could not save bookmarks.")
+        line("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Dino bookmarks</TITLE>\n<DL><p>\n")
+        for ((folder, items) in all.groupBy(Bookmark::folder)) {
+            if (folder.isNotEmpty()) line("<DT><H3>" + Html.escapeHtml(folder) + "</H3>\n<DL><p>\n")
+            for (bookmark in items) {
+                val url = Html.escapeHtml(bookmark.url).replace("\"", "&quot;").replace("'", "&#39;")
+                line("<DT><A HREF=\"$url\">" + Html.escapeHtml(bookmark.title) + "</A>\n")
+            }
+            if (folder.isNotEmpty()) line("</DL><p>\n")
+        }
+        line("</DL><p>\n")
+        context.contentResolver.openOutputStream(target, "wt")?.buffered()?.use { out -> chunks.forEach(out::write) } ?: error("Could not save bookmarks.")
     }
 
     suspend fun importBookmarks(source: Uri): Int {
         val parsed = withContext(Dispatchers.IO) {
-            val text = readDocument(source, 3 * 1024 * 1024).toString(Charsets.UTF_8)
+            val text = readDocument(source, MAX_HTML_BYTES).toString(Charsets.UTF_8)
             val folders = mutableListOf<String>()
             var pending = ""
             fun decode(value: String) = Html.fromHtml(value, Html.FROM_HTML_MODE_COMPACT).toString().trim()
@@ -180,7 +186,7 @@ class BrowserRepository(private val context: Context) {
             return List(array.length()) { index ->
                 val item = array.getJSONObject(index)
                 val url = item.getString("url")
-                require(isWebAddress(url) && url.length <= 4096)
+                require(isWebAddress(url)) { "Unsupported bookmark address." }
                 Bookmark(UUID.randomUUID().toString(), url, item.getString("title").take(512))
             }
         } finally {
@@ -304,14 +310,9 @@ class BrowserRepository(private val context: Context) {
         var result: SavedSession? = null
         update(retainPrevious = false) { current ->
             val pending = current.pendingUpdate
-            if (pending != null && pending.versionCode == installedCode) {
-                result = pending.session
-                current.copy(pendingUpdate = null)
-            } else if (pending != null && pending.versionCode < installedCode) {
-                current.copy(pendingUpdate = null)
-            } else {
-                current
-            }
+            // A restart on the old build means the handoff did not complete.
+            result = pending?.takeIf { it.versionCode == installedCode }?.session
+            current.copy(pendingUpdate = null)
         }
         return result
     }
@@ -347,18 +348,22 @@ class BrowserRepository(private val context: Context) {
     }
 
     private companion object {
+        const val MAX_HTML_BYTES = 16 * 1024 * 1024
+
+        // Allow escaped entities here. Validate the decoded address with isWebAddress.
         val BOOKMARK_LINK = Regex(
-            """<a\b[^>]*?\bhref\s*=\s*(["'])([^"'<>]{1,8192})\1[^>]*>(.{0,8192}?)</a\s*>|<h3\b[^>]*>(.{0,2048}?)</h3\s*>|</?dl\b[^>]*>""",
+            """<a\b[^>]*?\bhref\s*=\s*(["'])([^"'<>]{1,${MAX_URL_LENGTH * 10}})\1[^>]*>(.{0,8192}?)</a\s*>|<h3\b[^>]*>(.{0,2048}?)</h3\s*>|</?dl\b[^>]*>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         )
     }
 
     suspend fun addVisit(url: String, title: String) {
         if (!isWebAddress(url)) return
+        val savedTitle = title.take(512)
         update {
-            if (it.history.firstOrNull()?.let { last -> last.url == url && last.title == title } == true) return@update it
+            if (it.history.firstOrNull()?.let { last -> last.url == url && last.title == savedTitle } == true) return@update it
             val date = System.currentTimeMillis()
-            it.copy(history = (listOf(Visit(url, title.take(512), date)) + it.history).take(MAX_VISITS))
+            it.copy(history = (listOf(Visit(url, savedTitle, date)) + it.history).take(MAX_VISITS))
         }
     }
 
@@ -422,7 +427,9 @@ class BrowserRepository(private val context: Context) {
                 pins.takeIf(List<SavedTab>::isNotEmpty)?.let { SavedSession(pins.first().id, pins) }
             }
         }
-        it.copy(session = retained)
+        // An install can be canceled without restarting. Compare before applying
+        // the pinned-only policy so an unchanged handoff still restores all tabs once.
+        it.copy(session = retained, pendingUpdate = it.pendingUpdate?.takeIf { pending -> pending.session == session })
     }
 
     private suspend fun update(retainPrevious: Boolean = true, change: (BrowserData) -> BrowserData) = withContext(Dispatchers.IO) {

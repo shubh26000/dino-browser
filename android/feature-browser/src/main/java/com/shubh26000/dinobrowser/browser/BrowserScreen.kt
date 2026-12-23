@@ -403,10 +403,14 @@ private fun BrowserWindow(
         editing = false
         keyboard?.hide()
     }
-    fun open(url: String) {
+    fun showBrowser() {
         doneEditing()
+        overlay = null
         morph = null
         page = BrowserPage.Browser
+    }
+    fun open(url: String) {
+        showBrowser()
         tabs.open(url)
     }
     fun settings(path: String? = null) {
@@ -601,7 +605,7 @@ private fun BrowserWindow(
     LaunchedEffect(externalUrl) {
         externalUrl?.let {
             if (latestData.preferences.externalNewTab && !tabs.active.atHome) {
-                if (tabs.newTab(it) != null) page = BrowserPage.Browser else open(it)
+                if (tabs.newTab(it) != null) showBrowser() else open(it)
             } else {
                 open(it)
             }

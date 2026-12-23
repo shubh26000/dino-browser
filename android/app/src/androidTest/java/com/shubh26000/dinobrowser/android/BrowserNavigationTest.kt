@@ -1,5 +1,7 @@
 package com.shubh26000.dinobrowser.android
 
+import android.content.Intent
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -809,6 +811,59 @@ class BrowserNavigationTest {
             findWebView(view.getChildAt(i))?.let { return it }
         }
         return null
+    }
+
+    private fun withNavigationPage(check: (String, String) -> Unit) {
+        MockWebServer().use { server ->
+            val title = "Navigation " + UUID.randomUUID().toString().take(8)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse().setHeader("Content-Type", "text/html").setBody("<title>" + (if (request.path == "/new") "Incoming" else title) + "</title>Fixture")
+            }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            val url = "http://127.0.0.1:${server.port}/"
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty() }
+            open(url)
+            awaitPage(title)
+            check(url, title)
+        }
+    }
+
+    @Test
+    fun homeTitleAfterRecreation() = withNavigationPage { _, title ->
+        val repo = compose.activity.library
+        compose.onNodeWithContentDescription("Start page").performClick()
+        compose.waitUntil(10_000) {
+            val session = (repo.state.value as LibraryState.Ready).data.session
+            session?.tabs?.any { it.id == session.active && it.url == null && it.title.isEmpty() } == true
+        }
+        compose.activityRule.scenario.recreate()
+        val count = SemanticsMatcher("tab count") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.matches(Regex("[0-9]+ tabs?")) } == true
+        }
+        compose.waitUntil(20_000) { compose.onAllNodes(count).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(count).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("tab-card").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(title).assertDoesNotExist()
+        compose.onNodeWithText("Start page").assertExists()
+    }
+
+    @Test
+    fun openingExternalLinkEndsOldEdit() = withNavigationPage { url, _ ->
+        val activity = compose.activity
+        compose.onNode(SemanticsMatcher("address pill") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Edit address" }).performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("unfinished query")
+        val launchIntent = activity.intent
+        try {
+            compose.runOnIdle {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url + "new"), activity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }
+            awaitPage("Incoming")
+            compose.onNodeWithText("unfinished query").assertDoesNotExist()
+            compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        } finally {
+            // ActivityScenario identifies the activity by its launch intent during teardown.
+            compose.runOnIdle { activity.intent = launchIntent }
+        }
     }
 
     private fun open(url: String) {

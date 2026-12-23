@@ -1,6 +1,6 @@
 # Dino cross-platform preview
 
-Feature guide for Windows 2.0.10, Android preview 0.6.17 and Apple Silicon preview 2.0.9. See the [download table](../README.md) for release availability.
+Feature guide for Windows 2.0.10, Android preview 0.6.18 and Apple Silicon preview 2.0.9. See the [download table](../README.md) for release availability.
 
 | Area | What to try | Limits |
 | --- | --- | --- |

@@ -2,10 +2,16 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. Looking for the desktop browser? See [Windows](../README.md#windows) or the [macOS preview for Apple Silicon](../README.md#macos).
 
-## Dino Glass 0.6.17 · build 24
+## Dino Glass 0.6.18 · build 25
 
 > [!WARNING]
-> **Android 0.6.17 · Installation unconfirmed.** On the emulator, Dino 0.6.15 downloaded and verified build 24. Play Protect requested a scan. We declined the scan and 0.6.15 stayed installed. Keep Play Protect enabled. If Android warns you, stop and keep your current version.
+> **Android 0.6.18 is a preview.** It uses the original development certificate. Android may request a Play Protect scan. Keep Play Protect enabled. If Android warns you or blocks installation, stop and keep your current version.
+
+- **Tab recovery** discards an abandoned update snapshot when browsing continues. A successful installation can still restore regular tabs once.
+- **Navigation** shows the start page label and icon on Home tabs and closes unfinished address edits when an incoming link opens. Repeated visits with long titles no longer duplicate consecutive history entries.
+- **Bookmarks** support addresses up to 8,192 characters in encrypted Android transfers. HTML import and export share a 16 MiB limit. For larger files, use encrypted transfer.
+
+### Highlights from 0.6.17
 
 - **Back gestures** show how far you have dragged on devices with predictive back. Reverse direction to stay on the page.
 - **Tab search** filters duplicate addresses. Search open tabs with `@tabs`, saved pages with `@bookmarks` and past visits with `@history`.
@@ -72,9 +78,9 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 
 ## Download the public Android preview
 
-[**Download 0.6.17 · build 24**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.17/Dino-Browser-Android-0.6.17-build24-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.17) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.17/Dino-Browser-Android-0.6.17-build24-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.15)
+[**Download 0.6.18 · build 25**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.18/Dino-Browser-Android-0.6.18-build25-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.18) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.18/Dino-Browser-Android-0.6.18-build25-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.17)
 
-On 0.6.15, open **Settings → Updates → Check for updates**. Build 24 uses the same package and preview certificate as 0.6.15 with debugging disabled. Android 8.0 or newer is required.
+On 0.6.17, open **Settings → Updates → Check for updates**. Build 25 uses the same package and preview certificate as 0.6.17 with debugging disabled. Android 8.0 or newer is required.
 
 Android may ask for confirmation or a Play Protect scan. If you see a warning or block, stop. Keep Play Protect enabled. See [manual QA](MANUAL_QA.md) for physical-device checks.
 
@@ -144,9 +150,11 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 Public Android previews starting with 0.6.3 use the installed updater’s Android tag format. Each release includes an APK, its checksum and `latest.json`. The 0.6.3 release on the original Android-only repository brings older installs onto the unified GitHub feed.
 
-For 0.6.17 build 24, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
+For 0.6.18 build 25, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
 
-The [Android release workflow](../.github/workflows/android-release.yml) uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The Android updater reads public Android release tags from the shared repository and checks the APK against the app’s installed signing certificate. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
+Public previews are published separately from the production workflow. Attach the original-key preview APK, its SHA-256 file and matching `latest.json` to a public `android-v<version>` release. The Android updater skips drafts and GitHub prereleases. Keep the desktop release selected as Latest.
+
+The production [Android release workflow](../.github/workflows/android-release.yml) uses `android-v<version>` and publishes a signed GitHub APK, Play app bundle, SHA-256 file, and `latest.json` for the updater. Set `DINO_ANDROID_KEYSTORE_BASE64`, `DINO_ANDROID_STORE_PASSWORD`, `DINO_ANDROID_KEY_PASSWORD`, and `DINO_ANDROID_KEY_ALIAS` as GitHub Actions secrets before tagging a release. The Android updater reads public Android release tags from the shared repository and checks the APK against the app’s installed signing certificate. The development APK uses a debug certificate and the `.debug` package. The Play flavor leaves APK installation to Play.
 
 Before the first production APK, use Android Studio’s **Build > Generate Signed Bundle / APK** and **Create new** to generate a release keystore outside this repository. Choose a validity of at least 25 years, keep an encrypted backup offline, and store the passwords separately in a password manager. Record the signing certificate fingerprint and verify the public APK with `apksigner verify --print-certs`. Updates to an existing GitHub installation need its signing identity. For the Play flavor, use Play App Signing and protect the upload key. [Android signing guide](https://developer.android.com/studio/publish/app-signing)
 

@@ -517,12 +517,12 @@ internal class WebTabs(
         }
     }
 
-    private fun toSaved(tab: WebTab): SavedTab = SavedTab(tab.id, tab.url.takeUnless { tab.atHome }, tab.title, tab.pinned, tab.lastUsed, tab.group)
+    private fun toSaved(tab: WebTab): SavedTab = SavedTab(tab.id, tab.url.takeUnless { tab.atHome }, if (tab.atHome) "" else tab.title, tab.pinned, tab.lastUsed, tab.group)
 
     private fun fromSaved(tab: SavedTab): WebTab = WebTab(tab.id).apply {
         url = tab.url
-        title = tab.title
         atHome = tab.url == null
+        if (!atHome) title = tab.title
         pinned = tab.pinned
         group = tab.group
         lastUsed = tab.lastUsed

@@ -65,6 +65,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -84,10 +85,13 @@ import com.shubh26000.dinobrowser.ui.LocalDinoMotion
 import com.shubh26000.dinobrowser.ui.LocalDinoPalette
 
 @Composable
+private fun WebTab.displayTitle() = if (atHome) stringResource(R.string.panel_start) else title
+
+@Composable
 internal fun TabStrip(tabs: WebTabs, select: (WebTab) -> Unit, newTab: (Rect?) -> Unit) {
     LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = DinoMetrics.compact)) {
         items(tabs.tabs, key = { it.id }) { tab ->
-            FilterChip(tab == tabs.active, { select(tab) }, label = { Text(tab.title.take(32), maxLines = 1) })
+            FilterChip(tab == tabs.active, { select(tab) }, label = { Text(tab.displayTitle().take(32), maxLines = 1) })
         }
         item { TabAddButton("New tab", newTab) }
     }
@@ -157,7 +161,15 @@ internal fun TabBoard(
     val duplicates = tabs.tabs.asSequence().filterNot { it.atHome }.mapNotNull { it.url }
         .groupingBy { it }.eachCount().filterValues { it > 1 }
     var duplicatesOnly by remember(duplicates.isEmpty()) { mutableStateOf(false) }
-    val groups = tabs.tabs.filter { !emptyBoard && (!duplicatesOnly || it.url in duplicates) && (it.title.contains(query, true) || it.url?.contains(query, true) == true) }
+    val homeTitle = stringResource(R.string.panel_start)
+    val groups = tabs.tabs.filter { tab ->
+        when {
+            emptyBoard -> false
+            tab.atHome -> !duplicatesOnly && homeTitle.contains(query, true)
+            duplicatesOnly && tab.url !in duplicates -> false
+            else -> tab.title.contains(query, true) || tab.url?.contains(query, true) == true
+        }
+    }
         .sortedWith(compareByDescending<WebTab> { it.group != null && it.group == focusedGroup }.thenByDescending { it.pinned })
         .groupBy { it.group }
     LaunchedEffect(focusedGroup) {
@@ -310,13 +322,13 @@ internal fun TabBoard(
                                 ) {
                                     when {
                                         marked -> SelectionCheck(colors.onPrimary)
-                                        icon != null -> Image(icon, null, Modifier.size(if (list) 23.dp else 18.dp))
+                                        !tab.atHome && icon != null -> Image(icon, null, Modifier.size(if (list) 23.dp else 18.dp))
                                         else -> DinoGlyph(if (tab.atHome) Glyph.Home else Glyph.Globe, if (active) colors.primary else colors.onSurfaceVariant)
                                     }
                                 }
                                 Column(Modifier.weight(1f).padding(start = if (list) 12.dp else 7.dp, top = 6.dp, bottom = 6.dp)) {
                                     Text(
-                                        tab.title,
+                                        tab.displayTitle(),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         style = if (list) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
@@ -333,7 +345,7 @@ internal fun TabBoard(
                                     }
                                 }
                                 if (list) TabCardOptions(tab, marked, { editing = listOf(tab) }, { toggle(tab) })
-                                DinoIconButton(Glyph.Close, "Close " + tab.title) { close(tab) }
+                                DinoIconButton(Glyph.Close, "Close " + tab.displayTitle()) { close(tab) }
                             }
                             if (!list) {
                                 Box(
@@ -462,7 +474,7 @@ private fun TabCardOptions(tab: WebTab, selected: Boolean, group: () -> Unit, to
         if (overPreview) {
             Box(Modifier.align(Alignment.Center).size(34.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = .94f), GlassTokens.capsule))
         }
-        CollectionOptions("Options for " + tab.title) { menuOpen = true }
+        CollectionOptions("Options for " + tab.displayTitle()) { menuOpen = true }
         DropdownMenu(menuOpen, { menuOpen = false }) {
             DropdownMenuItem(text = { Text(if (tab.pinned) "Unpin" else "Pin") }, onClick = {
                 menuOpen = false
