@@ -29,6 +29,7 @@ Feature guide for Windows 2.0.10, Android preview 0.6.18 and Apple Silicon previ
 
 - [Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/50756472964) verified the public download from 2.0.8, the disk image and the Open installer prompt. The test copied 2.0.9 into a temporary location and confirmed that preferences survived relaunch using a test Keychain.
 - [Windows standalone](https://github.com/shubh26000/dino-browser/actions/runs/51031314893) downloaded 2.0.10 from GitHub while running 2.0.9 and installed it on exit. On relaunch, the test verified the saved note, all 50 tasks, bookmark, startup preference and open tab.
+- Android 0.6.17 downloaded and verified 0.6.18 build 25 from GitHub. After confirmation, Play Protect requested a scan. We declined. The emulator retained build 24, two regular tabs and the test bookmark. The installation did not complete.
 - Android 0.6.15 downloaded and verified the public 0.6.17 APK. Play Protect requested a scan on the emulator. We declined it, so the device stayed on 0.6.15.
 - Desktop and Android exchanged test bookmark batches in both directions via an emulator folder and ADB.
 
