@@ -165,6 +165,7 @@ function renderUpdateStatus(status) {
   const version = status.availableVersion ? ` ${status.availableVersion}` : '';
   const percent = Number.isFinite(status.percent) ? ` (${status.percent}%)` : '';
   const labels = {
+    store: 'Open Microsoft Store and check your Library for updates.',
     idle: 'Updates are checked automatically. You can also check now.',
     checking: 'Checking for updates…',
     downloading: `Downloading update${version}${percent}…`,
@@ -176,6 +177,7 @@ function renderUpdateStatus(status) {
     error: 'Could not check for updates. Check your connection and try again.',
   };
   updateStatusLine.textContent = labels[status.state] || labels.idle;
+  checkUpdateButton.hidden = status.state === 'store';
   const busy = ['checking', 'downloading'].includes(status.state);
   checkUpdateButton.disabled = busy || status.state === 'unsupported' || status.state === 'installing';
   checkUpdateButton.textContent = busy ? 'Checking…' : 'Check for updates';
@@ -2671,7 +2673,9 @@ function openSiteDataDialog() {
   dialog.showModal();
 }
 
-  toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
+  if (!library.storeEdition) {
+    toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
+  }
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
   buttonSetting('Manage cookies and site data', 'Inspect stored cookies by site and clear individual domains.', 'Manage site data…', () => openSiteDataDialog());
   toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Clears local visit history automatically when Dino Browser closes.');
@@ -2769,6 +2773,7 @@ function openSiteDataDialog() {
   checkUpdateButton = document.createElement('button');
   checkUpdateButton.className = 'secondary-button';
   checkUpdateButton.type = 'button';
+  checkUpdateButton.hidden = Boolean(library.storeEdition);
   checkUpdateButton.textContent = 'Check for updates';
   checkUpdateButton.addEventListener('click', () => {
     checkUpdateButton.disabled = true;
@@ -2792,7 +2797,8 @@ function openSiteDataDialog() {
   updateControls.append(updateStatusLine, checkUpdateButton, restartUpdateButton);
   addSetting(
     'Updates',
-    'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
+    library.storeEdition ? 'Microsoft Store manages updates for this edition.' :
+      'Dino Browser downloads updates while you browse and installs them in the background when you restart or close it.',
     updateControls,
   );
   window.browser.getUpdateStatus().then(renderUpdateStatus).catch(() => {});

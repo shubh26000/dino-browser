@@ -19,7 +19,16 @@ const {
   shell,
   contentTracing,
 } = require('electron');
-const { autoUpdater } = require('electron-updater');
+const storeEdition = process.windowsStore === true || require('./package.json').dinoChannel === 'microsoft-store';
+const autoUpdater = storeEdition ? null : require('electron-updater').autoUpdater;
+// Avoid sharing a Chromium profile or single-instance lock with the standalone edition.
+if (storeEdition && !app.commandLine.hasSwitch('user-data-dir')) {
+  const profile = path.join(app.getPath('appData'), 'Dino Browser Store');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Fixed Store directory under Electron appData.
+  fsSync.mkdirSync(profile, { recursive: true });
+  app.setPath('userData', profile);
+  app.setPath('sessionData', profile);
+}
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
 const { reviewExtension } = require('./privacy/navigation-safety');
@@ -184,7 +193,7 @@ let pipelineErrorCount = 0;
 let fullscreenChromeVisible = false;
 let findBarOpen = false;
 let updateStatus = {
-  state: 'idle',
+  state: storeEdition ? 'store' : 'idle',
   currentVersion: app.getVersion(),
   availableVersion: null,
   percent: 0,
@@ -204,7 +213,7 @@ function setUpdateStatus(state, details = {}) {
 }
 
 function configureAutoUpdater() {
-  if (!app.isPackaged) return;
+  if (storeEdition || !app.isPackaged) return;
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -248,6 +257,7 @@ function configureAutoUpdater() {
 }
 
 async function checkForBrowserUpdates() {
+  if (storeEdition) return updateStatus;
   if (!app.isPackaged) {
     setUpdateStatus('unsupported');
     return updateStatus;
@@ -822,6 +832,7 @@ function configureRequestProtection() {
 
 function getLibraryState() {
   const library = store.snapshot();
+  library.storeEdition = storeEdition;
   library.extensions = library.extensions.map((extension) => {
     const { path: extensionPath, ...publicExtension } = extension;
     void extensionPath;
@@ -3507,7 +3518,7 @@ ipcMain.handle('browser:check-updates', (event) => {
 });
 ipcMain.handle('browser:install-update', (event) => {
   assertTrustedUiSender(event);
-  if (!app.isPackaged || updateStatus.state !== 'downloaded') {
+  if (storeEdition || !app.isPackaged || updateStatus.state !== 'downloaded') {
     throw new Error('There is no downloaded update ready to install.');
   }
   restartBrowser();
@@ -4433,6 +4444,7 @@ function syncNetPredictionFlag(enabled) {
 }
 
 function migrateLegacyProfileIfNeeded() {
+  if (storeEdition) return;
   const hasCustomProfile = process.argv.some((arg) => arg === '--user-data-dir' || arg.startsWith('--user-data-dir='));
   if (hasCustomProfile) return;
   const userDataPath = app.getPath('userData');

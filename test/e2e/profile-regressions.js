@@ -5,6 +5,9 @@ const { launchBrowser } = require('./harness');
 const { startFixtureServers } = require('./fixture-server');
 
 const packaged = process.argv.includes('--packaged');
+const installedExecutable = packaged && process.env.DINO_STORE_PAYLOAD
+  ? require('node:path').resolve(process.env.DINO_STORE_PAYLOAD, 'Dino Browser.exe')
+  : undefined;
 
 async function checkWidgets(browser) {
   const { uiPage: ui, electronApp } = browser;
@@ -120,10 +123,10 @@ async function run() {
   let original;
   let reopened;
   try {
-    original = await launchBrowser({ packaged, logName: 'profile-widgets' });
+    original = await launchBrowser({ packaged, installedExecutable, logName: 'profile-widgets' });
     original.uiPage.setDefaultTimeout(8000);
     await checkWidgets(original);
-    reopened = await launchBrowser({ packaged, userDataDir: original.profileDir, logName: 'profile-lists' });
+    reopened = await launchBrowser({ packaged, installedExecutable, userDataDir: original.profileDir, logName: 'profile-lists' });
     const ui = reopened.uiPage;
     ui.setDefaultTimeout(8000);
     const { notes, todoItems } = await ui.evaluate(async () => (await window.browser.getLibrary()).startPage);
