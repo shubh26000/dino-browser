@@ -81,6 +81,12 @@ jobs:
             echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
           fi
           echo "DINO_EXE=$(realpath dist/*.AppImage)" >> "$GITHUB_ENV"
+      - name: Identify the Linux display adapter
+        run: |
+          for card in /sys/class/drm/card[0-9]; do
+            if [[ -e "$card/device/driver" ]]; then readlink -f "$card/device/driver"; fi
+          done
+          ls -l /dev/dri || true
       - name: Download from the live GitHub feed and verify the installed update
         env:
           XDG_CURRENT_DESKTOP: GNOME
@@ -89,4 +95,14 @@ jobs:
           xvfb-run -a dbus-run-session -- bash -eo pipefail -c '
             eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
             timeout 320s node test/e2e/linux-live.js "$DINO_EXE" "${{ matrix.action }}"
+          '
+      - name: Check graphics and software fallback on the upgraded package
+        if: matrix.package == 'deb' || (matrix.mount == 'fuse' && matrix.action == 'quit')
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: |
+          export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"
+          xvfb-run -a dbus-run-session -- bash -eo pipefail -c '
+            eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
+            timeout 120s node test/e2e/linux-graphics.js "$DINO_EXE"
           '
