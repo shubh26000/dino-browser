@@ -19,6 +19,14 @@ jobs:
           - package: AppImage
             os: ubuntu-22.04
             action: restart
+          - package: AppImage
+            os: ubuntu-22.04
+            action: quit
+            mount: fuse
+          - package: AppImage
+            os: ubuntu-22.04
+            action: restart
+            mount: fuse
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -55,11 +63,23 @@ jobs:
           desktop-file-validate "$entry"
           grep -F 'x-scheme-handler/https' "$entry"
           echo "DINO_EXE=$(command -v dino-browser)" >> "$GITHUB_ENV"
+      - name: Check FUSE and the graphics devices available to the runner
+        if: matrix.mount == 'fuse'
+        run: |
+          sudo apt-get install -y --no-remove libfuse2
+          if ! command -v fusermount; then sudo apt-get install -y --no-remove fuse; fi
+          ls -l /dev/fuse
+          if [[ -d /dev/dri ]]; then ls -l /dev/dri; else echo 'No DRM graphics device'; fi
+          if [[ -c /dev/dxg ]]; then ls -l /dev/dxg; fi
       - name: Prepare portable AppImage
         if: matrix.package == 'AppImage'
         run: |
           chmod +x dist/*.AppImage
-          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          if [[ "${{ matrix.mount }}" == fuse ]]; then
+            echo "DINO_REQUIRE_FUSE=1" >> "$GITHUB_ENV"
+          else
+            echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          fi
           echo "DINO_EXE=$(realpath dist/*.AppImage)" >> "$GITHUB_ENV"
       - name: Download from the live GitHub feed and verify the installed update
         env:

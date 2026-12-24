@@ -8,6 +8,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright');
 
+const fuse = process.env.DINO_REQUIRE_FUSE === '1';
+const mounts = new Set();
+
+async function checkMount(pid, stage) {
+  assert.ok(!process.env.APPIMAGE_EXTRACT_AND_RUN);
+  const exe = await fs.realpath('/proc/' + pid + '/exe');
+  const info = await fs.readFile('/proc/self/mountinfo', 'utf8');
+  const match = info.split('\n').find(line => exe.startsWith(line.split(' ')[4] + '/') && / - fuse(?:\.\S+)? /.test(line));
+  assert.ok(match, 'Expected an actual FUSE mount for ' + exe);
+  mounts.add(match.split(' ')[4]);
+  console.log('PASS FUSE', stage, exe, match.split(' - ')[1]);
+}
+
 async function upgrade(executablePath, format) {
   const isDeb = format === 'installer';
   const profile = path.join(os.homedir(), 'upgrade-profile');
@@ -62,6 +75,12 @@ async function upgrade(executablePath, format) {
     await ui.waitForSelector('.tab');
     assert.equal(await ui.evaluate(async () => (await window.browser.getAbout()).version), '2.0.9');
     await ui.evaluate(() => window.browser.updateSettings({ reduceMotion: true }));
+    if (fuse) {
+      const pid = restart
+        ? require('node:child_process').execFileSync('xdotool', ['search', '--sync', '--onlyvisible', '--name', '^Dino Browser', 'getwindowpid'], { encoding: 'utf8', timeout: 10000 }).trim()
+        : await app.evaluate(() => process.pid);
+      await checkMount(pid, '2.0.9');
+    }
     console.log('PASS started public 2.0.9', format);
     if (isDeb) await app.evaluate(({ shell }) => {
       // Record the handoff instead of opening a GUI package manager on CI.
@@ -114,6 +133,7 @@ async function upgrade(executablePath, format) {
     assert.match(pid, /^\d+$/);
     const exe = await fs.realpath('/proc/' + pid + '/exe');
     console.log('Relaunched Dino window', id, pid, exe);
+    if (fuse) await checkMount(pid, '2.0.10 automatic restart');
     const extracted = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-release-check-'));
     const env = { ...process.env };
     delete env.APPIMAGE_EXTRACT_AND_RUN;
@@ -141,11 +161,24 @@ async function upgrade(executablePath, format) {
     await ui.evaluate(() => window.browser.openInternal('settings'));
     await ui.getByRole('button', { name: 'Check for updates' }).click();
     await ui.waitForFunction(async () => (await window.browser.getUpdateStatus()).state === 'not-available', null, { timeout: 45000 });
+    if (fuse) await checkMount(await next.evaluate(() => process.pid), '2.0.10 reopened');
     console.log('PASS live release', name, digest, 'latest confirmed');
     console.log('PASS verified', isDeb ? 'Debian installer handoff and apt upgrade' : 'AppImage replacement on ' + format,
       'and launched', target, 'with retained settings');
   } finally {
     await next.close();
+  }
+  if (fuse) {
+    const { setTimeout: delay } = require('node:timers/promises');
+    for (let i = 0; i < 50; i++) {
+      const info = await fs.readFile('/proc/self/mountinfo', 'utf8');
+      if (![...mounts].some(dir => info.includes(' ' + dir + ' '))) {
+        console.log('PASS all Dino FUSE mounts released after exit');
+        return;
+      }
+      await delay(100);
+    }
+    throw new Error('An AppImage mount was left behind');
   }
 }
 
