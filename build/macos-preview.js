@@ -1,6 +1,6 @@
 'use strict';
 
-const { build } = require('../package.json');
+const { build, version } = require('../package.json');
 const team = process.env.DINO_MAC_TEAM_ID;
 if (team && !/^[A-Z0-9]{10}$/.test(team)) throw new Error('Invalid Apple Developer Team ID');
 
@@ -9,7 +9,7 @@ module.exports = {
   productName: build.productName,
   files: [...build.files, 'mac-update.js', 'mac-keychain.js'],
   forceCodeSigning: Boolean(team),
-  extraMetadata: { version: '2.0.9' },
+  extraMetadata: { version },
   directories: { output: 'dist/mac-preview' },
   publish: null,
   beforePack: ({ arch }) => {

@@ -3,6 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('toolbarPanel', {
+  isMac: process.platform === 'darwin',
   ready: () => ipcRenderer.send('toolbar-panel:ready'),
   onUpdate: (callback) => {
     if (typeof callback !== 'function') return;

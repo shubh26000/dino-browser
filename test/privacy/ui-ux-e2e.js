@@ -31,12 +31,15 @@ async function waitForPage(app, needle, timeoutMs = 8000) {
 }
 
 async function waitForChromeColor(ui, color) {
-  try {
-    await ui.waitForFunction((expected) =>
-      window.getComputedStyle(document.querySelector('.toolbar')).backgroundColor === expected, color, { timeout: 5000 });
-  } catch (error) {
-    const actual = await ui.locator('.toolbar').evaluate((toolbar) => window.getComputedStyle(toolbar).backgroundColor);
-    throw new Error(`Expected toolbar to settle at ${color}, got ${actual}`, { cause: error });
+  // A hosted desktop can stop scheduling animation frames once the toolbar
+  // settles. Read the final style independently of the frame-by-frame trace.
+  const toolbar = ui.locator('.toolbar');
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    const actual = await toolbar.evaluate((element) => window.getComputedStyle(element).backgroundColor);
+    if (actual === color) return;
+    if (Date.now() >= deadline) throw new Error(`Expected toolbar to settle at ${color}, got ${actual}`);
+    await sleep(50);
   }
 }
 

@@ -8,6 +8,7 @@ function resolveBrowserShortcut(input, platform = process.platform) {
   if (platform === 'darwin' && input.meta) {
     if (key === 'h') return null; // Keep the macOS Hide shortcuts with the application menu.
     if (key === 'f' && input.control && !shift && !alt) return null; // Let the Window menu toggle full screen.
+    if (shift && !alt && key === 'backspace') return { action: 'clearBrowsingData' };
     if (!shift && !alt && key === 'y') return { action: 'history' };
     if (!shift && !alt && key === '[') return { action: 'back' };
     if (!shift && !alt && key === ']') return { action: 'forward' };

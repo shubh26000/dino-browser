@@ -1,6 +1,7 @@
 const browserChrome = document.querySelector('.browser-chrome');
 const isMac = window.browser.platform === 'darwin';
 if (isMac) document.body.classList.add('macos');
+const desktopTabs = isMac || window.browser.platform === 'win32';
 const tabsElement = document.querySelector('#tabs');
 const addressInput = document.querySelector('#address');
 const secureMark = document.querySelector('.secure-mark');
@@ -15,6 +16,7 @@ const findQuery = document.querySelector('#find-query');
 const findCount = document.querySelector('#find-count');
 const findMatchCase = document.querySelector('#find-match-case');
 const menuButton = document.querySelector('#browser-menu-button');
+menuButton.classList.toggle('dino-menu', desktopTabs);
 const internalPage = document.querySelector('#internal-page');
 let internalPageMotion;
 const bookmarksBar = document.querySelector('#bookmarks-bar');
@@ -84,7 +86,7 @@ newTabButton.className = 'new-tab chrome-button';
 newTabButton.type = 'button';
 newTabButton.append(makeIcon('add'));
 newTabButton.setAttribute('aria-label', 'New tab');
-newTabButton.setAttribute('aria-keyshortcuts', 'Control+T');
+newTabButton.setAttribute('aria-keyshortcuts', isMac ? 'Meta+T' : 'Control+T');
 newTabButton.title = 'New tab';
 newTabButton.addEventListener('click', () => run(window.browser.newTab()));
 
@@ -132,7 +134,7 @@ let settingsPageEvents;
 let toastTimer;
 let clockTimer;
 let wallpaperTimer;
-let notesSaveTimer;
+let noteRevision = 0;
 let shortcutSequence = 0;
 let tabSearchSignature = '';
 let updateStatusLine;
@@ -627,6 +629,27 @@ function makeEmptyState(message) {
   return empty;
 }
 
+// Session-only assignments. Repainting the library must not advance the photos.
+const tabPhotos = new Map();
+let remainingPhotos = [];
+let lastPhoto;
+
+function startWallpaper(settings) {
+  if (!desktopTabs || !settings.rotateWallpapers) return settings.wallpaper;
+  const id = browserState.activeTabId;
+  if (!tabPhotos.has(id)) {
+    if (!remainingPhotos.length) remainingPhotos = wallpaperCatalog.photos.map((photo) => photo.id);
+    const choices = remainingPhotos.filter((photo) => photo !== lastPhoto);
+    const next = !lastPhoto ? settings.wallpaper
+      : choices.at(Math.floor(Math.random() * choices.length))
+        || wallpaperCatalog.photos.find((photo) => photo.id !== lastPhoto)?.id || settings.wallpaper;
+    remainingPhotos = remainingPhotos.filter((photo) => photo !== next);
+    tabPhotos.set(id, next);
+  }
+  lastPhoto = tabPhotos.get(id);
+  return lastPhoto;
+}
+
 function renderHomePage() {
   const root = document.createElement('div');
   root.id = 'start-page';
@@ -774,7 +797,7 @@ function buildShortcut(entry, faviconUrl) {
   open.type = 'button';
   open.title = entry.url;
   open.setAttribute('aria-label', `${entry.title || entry.url}, ${entry.url}`);
-  if (shortcutId) open.setAttribute('aria-keyshortcuts', 'Control+ArrowLeft Control+ArrowRight');
+  if (shortcutId) open.setAttribute('aria-keyshortcuts', isMac ? 'Meta+ArrowLeft Meta+ArrowRight' : 'Control+ArrowLeft Control+ArrowRight');
   const favicon = document.createElement('span');
   favicon.className = 'start-shortcut-icon';
   favicon.setAttribute('aria-hidden', 'true');
@@ -844,7 +867,7 @@ function buildShortcut(entry, faviconUrl) {
       moveStartShortcut(sourceId, shortcutId);
     });
     open.addEventListener('keydown', (event) => {
-      if (!event.ctrlKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      if (!(event.ctrlKey || (isMac && event.metaKey)) || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       event.preventDefault();
       const shortcuts = [...startPageValues().shortcuts];
       const index = shortcuts.findIndex((shortcut) => shortcut.id === shortcutId);
@@ -967,9 +990,9 @@ function createWidgetCard(widget) {
   dragHandle.textContent = '⠿';
   dragHandle.title = 'Drag to reorder widget';
   dragHandle.setAttribute('aria-label', `Drag to reorder ${widget.name} widget`);
-  dragHandle.setAttribute('aria-keyshortcuts', 'Control+ArrowUp Control+ArrowDown');
+  dragHandle.setAttribute('aria-keyshortcuts', isMac ? 'Meta+ArrowUp Meta+ArrowDown' : 'Control+ArrowUp Control+ArrowDown');
   dragHandle.addEventListener('keydown', (event) => {
-    if (!event.ctrlKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    if (!(event.ctrlKey || (isMac && event.metaKey)) || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();
     const widgets = [...startPageValues().widgets];
     const index = widgets.indexOf(widget.id);
@@ -1042,7 +1065,13 @@ function createWidgetCard(widget) {
       event.preventDefault();
       const text = input.value.trim();
       if (!text) return;
-      const todoItems = [...startPageValues().todoItems, { id: `todo-${Date.now()}-${++shortcutSequence}`, text, done: false }].slice(-50);
+      const tasks = startPageValues().todoItems;
+      if (tasks.length >= widget.settingsSchema.maxItems) {
+        showToast(`Your list has ${widget.settingsSchema.maxItems} tasks. Remove a task to make room.`);
+        input.focus();
+        return;
+      }
+      const todoItems = [...tasks, { id: `todo-${Date.now()}-${++shortcutSequence}`, text, done: false }];
       run(window.browser.updateStartPage({ todoItems }).then((startPage) => {
         library.startPage = startPage;
         renderStartPageContent();
@@ -1075,7 +1104,10 @@ function createWidgetCard(widget) {
         const todoItems = startPageValues().todoItems.filter((saved) => saved.id !== todo.id);
         run(window.browser.updateStartPage({ todoItems }).then((startPage) => {
           library.startPage = startPage;
+          const draft = input.value;
           renderStartPageContent();
+          const nextInput = document.querySelector('.todo-form input');
+          if (draft && nextInput) nextInput.value = draft;
         }));
       });
       item.append(toggle, text, remove);
@@ -1098,24 +1130,15 @@ function createWidgetCard(widget) {
     saveStatus.setAttribute('aria-live', 'polite');
     saveStatus.textContent = 'Saved locally';
     notes.addEventListener('input', () => {
-      window.clearTimeout(notesSaveTimer);
-      const value = notes.value;
+      const revision = ++noteRevision;
+      library.startPage.notes = notes.value;
       saveStatus.textContent = 'Saving…';
-      notesSaveTimer = window.setTimeout(() => {
-        window.browser.updateStartPage({ notes: value }).then(
-          () => { saveStatus.textContent = 'Saved locally'; },
-          (error) => {
-            saveStatus.textContent = 'Could not save';
-            showToast(error.message || 'Your note could not be saved.');
-          },
-        );
-      }, 500);
-    });
-    notes.addEventListener('blur', () => {
-      window.clearTimeout(notesSaveTimer);
-      window.browser.updateStartPage({ notes: notes.value }).then(
-        () => { saveStatus.textContent = 'Saved locally'; },
+      window.browser.saveNote(notes.value).then(
+        (saved) => {
+          if (saved && revision === noteRevision) saveStatus.textContent = 'Saved locally';
+        },
         (error) => {
+          if (revision !== noteRevision) return;
           saveStatus.textContent = 'Could not save';
           showToast(error.message || 'Your note could not be saved.');
         },
@@ -1155,8 +1178,15 @@ function syncHomeSearchProvider(provider) {
 function renderStartPageContent(focusSearch = false) {
   const root = document.querySelector('#start-page');
   if (!root) return;
+  const changedTab = desktopTabs && root.dataset.activeTab !== String(browserState.activeTabId);
+  if (changedTab) {
+    root.dataset.activeTab = String(browserState.activeTabId);
+    delete root.dataset.entrancePlayed;
+    if (root.querySelector('#customize-drawer:not([hidden])')) closeCustomizeDrawer();
+    root.querySelector('#shortcut-dialog[open]')?.close();
+  }
   const previousSearch = root.querySelector('.home-search-input');
-  const previousSearchValue = previousSearch?.value || '';
+  const previousSearchValue = changedTab ? '' : previousSearch?.value || '';
   const shouldRefocusSearch = document.activeElement === previousSearch;
   const focusedShortcutId = document.activeElement?.closest('.start-shortcut')?.dataset.shortcutId;
   const focusedWidgetId = document.activeElement?.closest('.start-widget')?.dataset.widgetId;
@@ -1165,9 +1195,13 @@ function renderStartPageContent(focusSearch = false) {
     && !document.body.classList.contains('reduce-effects');
   root.dataset.entrancePlayed = 'true';
   const settings = startPageValues();
-  const photo = wallpaperCatalog.photos.find(({ id }) => id === settings.wallpaper);
+  const wallpaper = startWallpaper(settings);
+  const photo = wallpaperCatalog.photos.find(({ id }) => id === wallpaper);
+  if (changedTab && settings.rotateWallpapers && library.settings.accentMode === 'wallpaper') {
+    void updateWallpaperAccent(wallpaper);
+  }
   const wallpaperSource = photo?.image || (settings.wallpaper === 'custom' ? settings.wallpaperUrl : null);
-  root.dataset.wallpaper = settings.wallpaper;
+  root.dataset.wallpaper = wallpaper;
   root.dataset.layout = settings.layout;
   window.clearInterval(wallpaperTimer);
   if (settings.wallpaper === 'time') {
@@ -1181,8 +1215,8 @@ function renderStartPageContent(focusSearch = false) {
     contentHost.className = 'start-content-layer';
     root.prepend(contentHost);
   }
-  const previousScrollTop = contentHost.querySelector('.start-content')?.scrollTop || 0;
-  const previousPageScrollTop = contentHost.scrollTop;
+  const previousScrollTop = changedTab ? 0 : contentHost.querySelector('.start-content')?.scrollTop || 0;
+  const previousPageScrollTop = changedTab ? 0 : contentHost.scrollTop;
   contentHost.replaceChildren();
   let backdrop = root.querySelector('.start-backdrop');
   if (!backdrop) {
@@ -1319,6 +1353,14 @@ function renderStartPageContent(focusSearch = false) {
   content.scrollTop = previousScrollTop;
   contentHost.scrollTop = previousPageScrollTop;
   if (playEntrance) {
+    if (changedTab) {
+      const glint = document.createElement('div');
+      glint.className = 'tab-glint';
+      glint.setAttribute('aria-hidden', 'true');
+      root.querySelector('.tab-glint')?.remove();
+      root.append(glint);
+      glint.addEventListener('animationend', () => glint.remove(), { once: true });
+    }
     const centerChildren = [...center.children];
     const entranceItems = [
       ...centerChildren,
@@ -1414,7 +1456,10 @@ function updateStartWallpaper(root, source) {
     }
     // Keep the current wallpaper underneath until the new layer is opaque.
     const style = window.getComputedStyle(layer);
-    const motion = layer.animate([{ opacity: 0 }, { opacity: 1 }], {
+    const frames = desktopTabs && source
+      ? [{ opacity: 0, transform: 'scale(1.025)' }, { opacity: 1, transform: 'scale(1)' }]
+      : [{ opacity: 0 }, { opacity: 1 }];
+    const motion = layer.animate(frames, {
       duration: Number.parseFloat(style.getPropertyValue('--motion-wallpaper')),
       easing: style.getPropertyValue('--ease-out').trim(),
     });
@@ -1478,6 +1523,19 @@ function renderCustomizeDrawer() {
   const heading = document.createElement('h2');
   heading.textContent = 'Customize';
   drawer.append(close, heading);
+  if (desktopTabs) {
+    const label = 'Shuffle photos on new tabs';
+    const shuffle = makeToggle(startPageValues().rotateWallpapers, label, (enabled) => {
+      const current = wallpaperCatalog.photos.find(({ id }) => id === root.dataset.wallpaper);
+      run(window.browser.updateStartPage({
+        rotateWallpapers: enabled,
+        wallpaper: current?.id || wallpaperCatalog.defaultId,
+        wallpaperPath: null,
+      }));
+    });
+    shuffle.dataset.startKey = 'rotateWallpapers';
+    addDrawerSetting(drawer, label, 'Choose a wallpaper below to keep it on every tab.', shuffle);
+  }
   for (const [name, wallpapers] of [['Photo wallpapers', wallpaperCatalog.photos], ['Gradients', wallpaperCatalog.colors]]) {
     const title = document.createElement('h3');
     title.textContent = name;
@@ -1654,7 +1712,7 @@ function syncStartPageControls() {
       : library.settings.theme === 'light' ? 'daylight' : library.settings.theme;
   });
   drawer.querySelectorAll('[data-start-wallpaper]').forEach((control) => {
-    control.setAttribute('aria-pressed', String(settings.wallpaper === control.dataset.startWallpaper));
+    control.setAttribute('aria-pressed', String(drawer.closest('#start-page').dataset.wallpaper === control.dataset.startWallpaper));
   });
 }
 
@@ -1844,7 +1902,7 @@ function renderHistoryPage(previousQuery = '', restoreSearchFocus = false) {
   if (restoreSearchFocus) search.focus();
 }
 
-function renderBookmarksPage(previousQuery = '', restoreSearchFocus = false) {
+function renderBookmarksPage(previousQuery = '', restoreSearchFocus = false, selectedFolder = 'all') {
   const folderOptions = [
     ['all', 'All bookmarks'],
     ['bar', 'Bookmarks bar'],
@@ -1853,7 +1911,7 @@ function renderBookmarksPage(previousQuery = '', restoreSearchFocus = false) {
     ['quick', 'Quick access'],
   ];
   const folderLabelMap = Object.fromEntries(folderOptions);
-  let activeFolder = 'all';
+  let activeFolder = selectedFolder;
 
   internalPage.append(
     makePageHeading('Bookmarks', 'Saved pages organized by folder, ready when you are.'),
@@ -1987,7 +2045,7 @@ function confirmClearData() {
   const heading = document.createElement('h2');
   heading.textContent = 'Clear browsing data';
   const summary = document.createElement('p');
-  summary.textContent = 'Bookmarks and saved browser settings will stay. The time range applies to history; selected website data and cache are cleared completely.';
+  summary.textContent = 'The time range covers visits and tabs closed during that period. Selected site data and cache are cleared for all time. Bookmarks stay. Clearing history or site data also removes all saved audio site rules.';
   const rangeLabel = document.createElement('label');
   rangeLabel.textContent = 'Time range';
   const range = document.createElement('select');
@@ -2513,6 +2571,7 @@ function renderSettingsPage() {
     (cookiePolicy) => saveSetting({ cookiePolicy }),
     'Cookie blocking policy',
   );
+  cookiePolicySelect.dataset.settingKey = 'cookiePolicy';
   addSetting('Cookies and site data', 'Control first-party and cross-site Cookie / Set-Cookie headers when Shields are on.', cookiePolicySelect);
   toggleSetting('forgetSitesOnClose', 'Forget sites when closed', Boolean(library.settings.forgetSitesOnClose), 'Clear cookies and site storage about 2 seconds after the last tab for a site closes or navigates away.');
   const referrerSelect = makeSelect(
@@ -2525,6 +2584,7 @@ function renderSettingsPage() {
     (referrerPolicy) => saveSetting({ referrerPolicy }),
     'Cross-origin referrer policy',
   );
+  referrerSelect.dataset.settingKey = 'referrerPolicy';
   addSetting('Referrer policy', 'Prevent full URL paths from leaking across websites.', referrerSelect);
   toggleSetting('gpcEnabled', 'Global Privacy Control (Sec-GPC)', library.settings.gpcEnabled !== false, 'Send Sec-GPC: 1 and set navigator.globalPrivacyControl = true.');
   toggleSetting('dntEnabled', 'Send Do Not Track (DNT: 1)', Boolean(library.settings.dntEnabled), 'Off by default. Sends DNT: 1 header and sets navigator.doNotTrack = "1".');
@@ -2538,6 +2598,7 @@ function renderSettingsPage() {
     (webrtcPolicy) => saveSetting({ webrtcPolicy }),
     'WebRTC IP handling policy',
   );
+  webrtcSelect.dataset.settingKey = 'webrtcPolicy';
   addSetting('WebRTC IP protection', 'Control how peer-to-peer WebRTC connections expose network interfaces.', webrtcSelect);
   const dnsModeSelect = makeSelect(
     [
@@ -2549,6 +2610,7 @@ function renderSettingsPage() {
     (dnsMode) => saveSetting({ dnsMode }),
     'Secure DNS mode',
   );
+  dnsModeSelect.dataset.settingKey = 'dnsMode';
   addSetting('Secure DNS (DoH)', 'Encrypt DNS lookups with DNS-over-HTTPS when enabled.', dnsModeSelect);
   const dnsProviderSelect = makeSelect(
     [
@@ -2560,6 +2622,7 @@ function renderSettingsPage() {
     (dnsProvider) => saveSetting({ dnsProvider }),
     'Secure DNS provider',
   );
+  dnsProviderSelect.dataset.settingKey = 'dnsProvider';
   addSetting('DNS provider', 'Used when Secure DNS mode is Automatic or Secure.', dnsProviderSelect);
 function openSiteDataDialog() {
   const dialog = document.createElement('dialog');
@@ -3208,6 +3271,9 @@ function renderInternalPage(page, preserveSearch = false) {
   settingsPageEvents = undefined;
   const previousSearch = preserveSearch ? internalPage.querySelector('.page-search') : null;
   const searchQuery = previousSearch?.value || '';
+  const onlyDuplicates = previousSearch?.dataset.duplicates === 'yes';
+  const folder = preserveSearch && page === 'bookmarks'
+    ? internalPage.querySelector('.bookmark-folder-pill[aria-pressed="true"]')?.dataset.folder : undefined;
   const restoreSearchFocus = Boolean(previousSearch && document.activeElement === previousSearch);
   if (page !== 'home') {
     window.clearInterval(clockTimer);
@@ -3218,16 +3284,16 @@ function renderInternalPage(page, preserveSearch = false) {
   internalPage.classList.toggle('settings-page', page === 'settings');
   if (page === 'home') renderHomePage();
   else if (page === 'history') renderHistoryPage(searchQuery, restoreSearchFocus);
-  else if (page === 'bookmarks') renderBookmarksPage(searchQuery, restoreSearchFocus);
+  else if (page === 'bookmarks') renderBookmarksPage(searchQuery, restoreSearchFocus, folder);
   else if (page === 'settings') renderSettingsPage();
   else if (page === 'shields') renderShieldsSettingsPage();
   else if (page === 'extensions') renderExtensionsPage();
-  else if (page === 'tab-search') renderTabSearchPage(searchQuery, restoreSearchFocus);
+  else if (page === 'tab-search') renderTabSearchPage(searchQuery, restoreSearchFocus, onlyDuplicates);
   else if (page === 'downloads') renderDownloadsPage(searchQuery, restoreSearchFocus);
   else if (page === 'error') renderErrorPage(browserState.error);
 }
 
-function renderTabSearchPage(previousQuery, restoreSearchFocus) {
+function renderTabSearchPage(previousQuery, restoreSearchFocus, onlyDuplicates) {
   tabSearchSignature = getTabSearchSignature();
   internalPage.append(makePageHeading('Search tabs', 'Find an open tab or restore a recently closed one.'));
   const search = document.createElement('input');
@@ -3253,7 +3319,7 @@ function renderTabSearchPage(previousQuery, restoreSearchFocus) {
     restore.className = 'secondary-button';
     restore.type = 'button';
     restore.textContent = 'Restore';
-    restore.addEventListener('click', () => run(window.browser.restoreClosedTab()));
+    restore.addEventListener('click', () => run(window.browser.restoreClosedTab(tab.restoreId)));
     row.append(title, restore);
     closed.append(row);
   }
@@ -3263,14 +3329,14 @@ function renderTabSearchPage(previousQuery, restoreSearchFocus) {
     if (/^https?:/i.test(tab.url)) counts.set(tab.url, (counts.get(tab.url) || 0) + 1);
   }
   const duplicateCount = [...counts.values()].filter(n => n > 1).reduce((sum, n) => sum + n, 0);
-  if (duplicateCount) {
+  if (duplicateCount || onlyDuplicates) {
     const filter = document.createElement('button');
     filter.className = 'secondary-button';
     filter.type = 'button';
     const updateLabel = () => {
       filter.textContent = search.dataset.duplicates ? 'Show all tabs' : `Show duplicate tabs (${duplicateCount})`;
     };
-    search.dataset.duplicates = '';
+    search.dataset.duplicates = onlyDuplicates ? 'yes' : '';
     filter.addEventListener('click', () => {
       search.dataset.duplicates = search.dataset.duplicates ? '' : 'yes';
       updateLabel();
@@ -3681,6 +3747,12 @@ function renderWindowControls() {
 
 function renderState(state) {
   const previousInternalPage = browserState.internalPage;
+  const switchedHome = desktopTabs && previousInternalPage === 'home'
+    && state.internalPage === 'home' && browserState.activeTabId !== state.activeTabId;
+  if (tabPhotos.size && state.tabs.length < browserState.tabs.length) {
+    const openTabs = new Set(state.tabs.map((tab) => tab.id));
+    for (const id of tabPhotos.keys()) if (!openTabs.has(id)) tabPhotos.delete(id);
+  }
   const previousError = browserState.error;
   browserState = state;
   toast.setAttribute('aria-live', isWebPageActive(state) ? 'off' : 'polite');
@@ -3713,13 +3785,13 @@ function renderState(state) {
   setIcon(reloadButton, canStop ? 'stop' : 'reload');
   reloadButton.title = canStop ? 'Stop loading · Esc' : isMac ? 'Reload page · ⌘R' : 'Reload page · F5 or Ctrl+R';
   reloadButton.setAttribute('aria-label', canStop ? 'Stop loading' : 'Reload page');
-  reloadButton.setAttribute('aria-keyshortcuts', canStop ? 'Escape' : 'F5 Control+R');
+  reloadButton.setAttribute('aria-keyshortcuts', canStop ? 'Escape' : isMac ? 'Meta+R' : 'F5 Control+R');
   bookmarkButton.disabled = !activeTab || Boolean(activeTab.internalPage || activeTab.error);
   setIcon(bookmarkButton, activeTab?.isBookmarked ? 'starFilled' : 'star');
   bookmarkButton.title = (activeTab?.isBookmarked ? 'Remove bookmark' : 'Bookmark this page') + (isMac ? ' · ⌘D' : ' · Ctrl+D');
   bookmarkButton.setAttribute('aria-label', activeTab?.isBookmarked ? 'Remove bookmark' : 'Bookmark this page');
   bookmarkButton.setAttribute('aria-pressed', String(Boolean(activeTab?.isBookmarked)));
-  bookmarkButton.setAttribute('aria-keyshortcuts', 'Control+D');
+  bookmarkButton.setAttribute('aria-keyshortcuts', isMac ? 'Meta+D' : 'Control+D');
   const pageProtocol = (() => {
     try { return new URL(activeTab?.url || '').protocol; } catch { return ''; }
   })();
@@ -3745,6 +3817,7 @@ function renderState(state) {
     settingsPageEvents.abort();
     settingsPageEvents = undefined;
   }
+  if (switchedHome) renderStartPageContent(true);
   const tabSearchChanged = state.internalPage === 'tab-search'
     && getTabSearchSignature() !== tabSearchSignature;
   if (state.internalPage && (
@@ -3752,7 +3825,7 @@ function renderState(state) {
     || (state.internalPage === 'error' && state.error !== previousError)
     || tabSearchChanged
   )) {
-    renderInternalPage(state.internalPage);
+    renderInternalPage(state.internalPage, tabSearchChanged && state.internalPage === previousInternalPage);
     applyPendingSearch();
     if (state.internalPage !== previousInternalPage && state.internalPage !== 'home'
       && !document.body.classList.contains('reduce-motion')) {
@@ -3924,9 +3997,9 @@ function applySiteReactiveTheme(activeTab) {
 }
 
 
-async function updateWallpaperAccent() {
+async function updateWallpaperAccent(photoId) {
   const wallpaper = library.startPage;
-  let accent = [...wallpaperCatalog.photos, ...wallpaperCatalog.colors].find(({ id }) => id === wallpaper.wallpaper)?.accent || '#7b6cff';
+  let accent = [...wallpaperCatalog.photos, ...wallpaperCatalog.colors].find(({ id }) => id === (photoId || wallpaper.wallpaper))?.accent || '#7b6cff';
   if (wallpaper.wallpaper === 'custom' && wallpaper.wallpaperUrl?.startsWith('file:')) {
     try {
       const image = new Image();
@@ -3984,8 +4057,14 @@ function setLibrary(data) {
   )) void updateWallpaperAccent();
   const changedExtensions = JSON.stringify(previousLibrary.extensions) !== JSON.stringify(library.extensions)
     || previousLibrary.extensionSupportRestartRequired !== library.extensionSupportRestartRequired;
+  if (previousLibrary.startPage?.rotateWallpapers !== library.startPage.rotateWallpapers) {
+    tabPhotos.clear();
+    remainingPhotos = [];
+    lastPhoto = undefined;
+  }
   const startPageDisplay = (startPage) => startPage && JSON.stringify({
     wallpaper: startPage.wallpaper,
+    rotateWallpapers: startPage.rotateWallpapers,
     wallpaperUrl: startPage.wallpaperUrl,
     layout: startPage.layout,
     greetingName: startPage.greetingName,

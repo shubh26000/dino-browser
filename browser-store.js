@@ -148,6 +148,7 @@ function defaultState() {
     shieldsStats: { ads: 0, trackers: 0, custom: 0, daily: [] },
     startPage: {
       wallpaper: DEFAULT_START_WALLPAPER,
+      rotateWallpapers: ['darwin', 'win32'].includes(process.platform),
       wallpaperPath: null,
       wallpaperDim: 18,
       wallpaperBlur: 0,
@@ -295,8 +296,14 @@ function parseStartPage(value) {
   if (!isRecord(saved)) throw new TypeError('Saved start page settings are invalid.');
   const defaults = defaultState().startPage;
   const startPage = { ...defaults, ...saved };
+  // Upgrades keep the user's existing photo, gradient or local file pinned.
+  if (saved.rotateWallpapers === undefined && startPage.wallpaper !== DEFAULT_START_WALLPAPER) {
+    startPage.rotateWallpapers = false;
+  }
   if (
     !START_PAGE_WALLPAPERS.has(startPage.wallpaper)
+    || typeof startPage.rotateWallpapers !== 'boolean'
+    || (startPage.rotateWallpapers && !photos.some(({ id }) => id === startPage.wallpaper))
     || (startPage.wallpaperPath !== null && (typeof startPage.wallpaperPath !== 'string' || startPage.wallpaperPath.length > 4096))
     || (startPage.wallpaper === 'custom' && !startPage.wallpaperPath)
     || !Number.isInteger(startPage.wallpaperDim) || startPage.wallpaperDim < 0 || startPage.wallpaperDim > 65
@@ -345,6 +352,7 @@ function parseStartPage(value) {
 
   return {
     wallpaper: startPage.wallpaper,
+    rotateWallpapers: startPage.rotateWallpapers,
     wallpaperPath: startPage.wallpaperPath,
     wallpaperDim: startPage.wallpaperDim,
     wallpaperBlur: startPage.wallpaperBlur,
@@ -820,7 +828,9 @@ class BrowserStore {
 
   updateStartPage(patch) {
     if (!isRecord(patch)) throw new TypeError('Start page update must be an object.');
-    this.state.startPage = parseStartPage({ ...this.state.startPage, ...patch });
+    const next = { ...this.state.startPage, ...patch };
+    if (Object.hasOwn(patch, 'wallpaper') && !Object.hasOwn(patch, 'rotateWallpapers')) next.rotateWallpapers = false;
+    this.state.startPage = parseStartPage(next);
   }
 
   recordDownload(entry) {

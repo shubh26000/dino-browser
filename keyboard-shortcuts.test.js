@@ -41,3 +41,10 @@ test('maps page, privacy, zoom, and navigation shortcuts', () => {
   assert.equal(key('0', { control: true, alt: true }), null);
   assert.equal(key('d', { control: true, alt: true }), null);
 });
+
+test('Mac Delete key opens clear browsing data only with Shift and Command', () => {
+  const input = { type: 'keyDown', meta: true, shift: true, key: 'Backspace' };
+  assert.deepEqual(resolveBrowserShortcut(input, 'darwin'), { action: 'clearBrowsingData' });
+  assert.equal(resolveBrowserShortcut({ ...input, shift: false }, 'darwin'), null);
+  assert.equal(resolveBrowserShortcut(input, 'win32'), null);
+});

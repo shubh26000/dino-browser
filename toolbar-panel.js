@@ -309,7 +309,9 @@ function makeMenuItem(iconKey, label, shortcut, onClick, testId = '') {
   if (shortcut) {
     const sc = document.createElement('span');
     sc.className = 'tp-shortcut';
-    sc.textContent = shortcut;
+    sc.textContent = window.toolbarPanel.isMac
+      ? (shortcut === 'Ctrl+H' ? '⌘Y' : shortcut.replace('Ctrl+Shift+', '⇧⌘').replace('Ctrl+', '⌘').replace('Del', '⌫'))
+      : shortcut;
     btn.append(sc);
   }
   btn.addEventListener('click', onClick);
@@ -370,7 +372,7 @@ function renderBrowserMenuPanel(data) {
   fsBtn.type = 'button';
   fsBtn.className = 'tp-icon-btn';
   fsBtn.setAttribute('aria-label', 'Toggle fullscreen');
-  fsBtn.title = 'Fullscreen · F11';
+  fsBtn.title = window.toolbarPanel.isMac ? 'Fullscreen · ⌃⌘F' : 'Fullscreen · F11';
   fsBtn.append(createSvgIcon('expand'));
   fsBtn.addEventListener('click', () => void window.toolbarPanel.action('toggleFullscreen'));
 

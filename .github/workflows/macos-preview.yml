@@ -27,6 +27,7 @@ jobs:
           node node_modules/electron/install.js
           npm run lint -- --max-warnings=0
           npm test
+          npm run check:theme-contrast
 
       - name: Verify live Apple Silicon download
         run: node test/e2e/mac-download.js
@@ -37,7 +38,10 @@ jobs:
       - name: Exercise search, settings and encrypted transfers on Apple Silicon
         run: |
           test "$(uname -m)" = arm64
-          DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser" node test/e2e/device-tools.js
+          export DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser"
+          node test/e2e/device-tools.js
+          node test/e2e/desktop-new-tab.js
+          node test/e2e/profile-regressions.js
 
       - name: Preserve tested Apple Silicon packages
         uses: actions/upload-artifact@v6
