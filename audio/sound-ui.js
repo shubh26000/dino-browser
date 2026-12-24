@@ -327,7 +327,8 @@
     let appearance, shortcut, siteList, advanced, frequencyControl, qControl, typeControl, editIndex;
     if (full) {
       appearance = select([['audio', 'While audio plays'], ['always', 'Always'], ['never', 'Never']], (value) => update({ capsule: value }));
-      shortcut = select([['KeyS', 'Alt+Shift+S'], ['KeyZ', 'Alt+Shift+Z'], ['off', 'Off']], (value) => update({ shortcut: value }));
+      const modifiers = api.platform === 'darwin' ? '⌥⇧' : 'Alt+Shift+';
+      shortcut = select([['KeyS', modifiers + 'S'], ['KeyZ', modifiers + 'Z'], ['off', 'Off']], (value) => update({ shortcut: value }));
       const gate = el('p', 'sound-description', 'Calls, protected streams and page-owned Web Audio stay on their original playback path.');
       const details = el('details', 'sound-details');
       details.append(el('summary', null, 'Advanced filters and import'));

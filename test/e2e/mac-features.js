@@ -1,0 +1,50 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { launchBrowser } = require('./harness');
+const { startFixtureServers } = require('./fixture-server');
+
+const { waitForDocument, swipeBack } = require('../gestures/swipe-fixture');
+
+async function run() {
+  const installedExecutable = process.env.DINO_TEST_EXE;
+  assert.ok(installedExecutable);
+  const fixture = await startFixtureServers();
+  let browser;
+  try {
+    browser = await launchBrowser({ installedExecutable, logName: 'mac-features' });
+    const { uiPage: ui, electronApp } = browser;
+    ui.setDefaultTimeout(10000);
+    const first = fixture.httpUrl + '/normal';
+    const second = fixture.httpUrl + '/page2';
+    for (const url of [first, second]) {
+      await ui.evaluate(address => window.browser.navigate(address), url);
+      await waitForDocument(electronApp, url);
+    }
+    await swipeBack(electronApp, second);
+    await ui.waitForFunction(url => document.querySelector('#address').value === url, first);
+    console.log('PASS precise horizontal wheel back gesture');
+    await ui.evaluate(url => window.browser.newTab(url), fixture.httpUrl + '/shields-page');
+    await ui.waitForFunction(() => Number(document.querySelector('#shields-count').textContent) >= 2);
+    console.log('PASS Shields blocked ad and tracker fixture requests');
+    await ui.evaluate(() => window.browser.openInternal('settings'));
+    const navigation = ui.getByRole('navigation', { name: 'Settings sections' });
+    await navigation.getByRole('button', { name: 'Sound', exact: true }).click();
+    const sound = ui.locator('#settings-section-sound');
+    const toggle = sound.getByRole('checkbox', { name: 'Enable EQ' });
+    await toggle.check();
+    const preset = sound.locator('.sound-actions select').first();
+    await preset.selectOption({ label: 'Rock' });
+    await ui.waitForFunction(() => document.querySelector('#settings-section-sound .sound-actions select').value === 'rock');
+    assert.equal(await toggle.isChecked(), true);
+    await sound.getByText('Spatial and output', { exact: true }).click();
+    assert.equal(await sound.getByRole('button', { name: 'Open Mac Sound settings' }).count(), 1);
+    console.log('PASS EQ controls, Rock preset and system sound link');
+    assert.deepEqual(browser.logs.rendererErrors, []);
+  } finally {
+    await browser?.close();
+    await fixture.close();
+  }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });
