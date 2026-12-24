@@ -1,0 +1,72 @@
+name: Live Linux upgrade from 2.0.9 to 2.0.10
+on:
+  push:
+    branches: [qa/linux-live-210]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: deb
+            os: ubuntu-24.04
+            action: installer
+          - package: AppImage
+            os: ubuntu-22.04
+            action: quit
+          - package: AppImage
+            os: ubuntu-22.04
+            action: restart
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Download and verify the public Linux 2.0.9 package
+        run: |
+          mkdir -p dist
+          cd dist
+          if [[ "${{ matrix.package }}" == deb ]]; then
+            file=Dino-Browser-2.0.9-linux-amd64-preview.deb
+            hash=aeb78487650712a461cee70d6532cdd485ada169c7d7dea6d11794a462f4cfc0
+          else
+            file=Dino-Browser-2.0.9-linux-x86_64-preview.AppImage
+            hash=05e10b5cdd199735d9f954e7a862b5014d1c59f57f2ca6394e4798ad7cdc0e44
+          fi
+          curl -fsSL --retry 3 -o "$file" "https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/$file"
+          echo "$hash  $file" | sha256sum -c -
+      - name: Install desktop test dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
+          sudo apt-get install -y xvfb xauth dbus-x11 gnome-keyring libsecret-1-0 desktop-file-utils
+      - name: Install and validate Debian package
+        if: matrix.package == 'deb'
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          entry=/usr/share/applications/dino-browser.desktop
+          desktop-file-validate "$entry"
+          grep -F 'x-scheme-handler/https' "$entry"
+          echo "DINO_EXE=$(command -v dino-browser)" >> "$GITHUB_ENV"
+      - name: Prepare portable AppImage
+        if: matrix.package == 'AppImage'
+        run: |
+          chmod +x dist/*.AppImage
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          echo "DINO_EXE=$(realpath dist/*.AppImage)" >> "$GITHUB_ENV"
+      - name: Download from the live GitHub feed and verify the installed update
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: |
+          export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"
+          xvfb-run -a dbus-run-session -- bash -eo pipefail -c '
+            eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
+            timeout 320s node test/e2e/linux-live.js "$DINO_EXE" "${{ matrix.action }}"
+          '
