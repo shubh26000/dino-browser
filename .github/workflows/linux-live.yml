@@ -25,8 +25,13 @@ jobs:
             mount: fuse
           - package: AppImage
             os: ubuntu-22.04
+            action: restart-recovery
+            mount: fuse
+          - package: AppImage
+            os: ubuntu-22.04
             action: restart
             mount: fuse
+            client: patched
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -38,7 +43,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Build a test-only client for strict FUSE restart verification
+        if: matrix.client == 'patched'
+        run: |
+          node node_modules/electron/install.js
+          npm run lint
+          npm test
+          node_modules/.bin/electron-builder --linux AppImage --x64 --publish never -c.extraMetadata.version=2.0.9
+          echo "DINO_PATCHED_CLIENT=1" >> "$GITHUB_ENV"
       - name: Download and verify the public Linux 2.0.9 package
+        if: matrix.client != 'patched'
         run: |
           mkdir -p dist
           cd dist

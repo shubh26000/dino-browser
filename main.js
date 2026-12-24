@@ -4634,7 +4634,14 @@ app.on('before-quit', (event) => {
       autoUpdater.quitAndInstall(true, true);
       return;
     }
-    if (restart) app.relaunch(imagePath ? { execPath: imagePath, args: restartArgs } : { args: restartArgs });
+    if (restart && imagePath) {
+      try {
+        await linuxUpdater.restartImage(imagePath, restartArgs);
+      } catch (error) {
+        console.error('Could not launch AppImage restart helper:', error);
+        app.relaunch({ execPath: imagePath, args: restartArgs });
+      }
+    } else if (restart) app.relaunch({ args: restartArgs });
     app.quit();
   });
 });

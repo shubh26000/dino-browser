@@ -171,4 +171,37 @@ async function replaceImage(destination, file, update) {
   }
 }
 
-module.exports = { prepareUpdate, openDebianInstaller, selectUpdate, latest, verify, download, replaceImage, prune };
+// The executable inside a FUSE mount may vanish as soon as Electron exits.
+// Start an independent system helper before quitting, then exec the outer
+// AppImage after the old process has released the profile lock. All paths
+// and flags are positional arguments, never shell source.
+async function restartImage(image, args) {
+  if (!path.isAbsolute(image)) throw new Error('An absolute AppImage path is required');
+  const { spawn } = require('node:child_process');
+  const env = { ...process.env };
+  for (const key of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD']) delete env[key];
+  for (const key of ['LD_LIBRARY_PATH', 'PATH', 'XDG_DATA_DIRS']) {
+    if (process.env.APPDIR && env[key]) {
+      env[key] = env[key].split(':').filter(p => p && p !== process.env.APPDIR &&
+        !p.startsWith(process.env.APPDIR + '/')).join(':');
+    }
+  }
+  const waitForExit = [
+    'pid=$1; shift',
+    'count=0',
+    'while kill -0 "$pid" 2>/dev/null; do',
+    '  count=$((count + 1)); [ "$count" -le 300 ] || exit 1',
+    '  /bin/sleep 0.1',
+    'done',
+    'exec "$@"',
+  ].join('\n');
+  await new Promise((resolve, reject) => {
+    const helper = spawn('/bin/sh', ['-c', waitForExit, 'dino-restart', String(process.pid), image, ...args], {
+      detached: true, stdio: 'ignore', cwd: '/', env,
+    });
+    helper.once('error', reject);
+    helper.once('spawn', () => { helper.unref(); resolve(); });
+  });
+}
+
+module.exports = { restartImage, prepareUpdate, openDebianInstaller, selectUpdate, latest, verify, download, replaceImage, prune };

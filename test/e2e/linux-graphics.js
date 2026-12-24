@@ -37,6 +37,7 @@ async function verify(url, software) {
     args: ['--user-data-dir=' + profile, ...(software ? ['--disable-gpu'] : []), url],
   });
   try {
+    app.process().stderr.on('data', chunk => process.stderr.write(chunk));
     const ui = await app.firstWindow();
     await ui.waitForSelector('.tab');
     assert.equal(await ui.evaluate(async () => (await window.browser.getAbout()).version), '2.0.10');
@@ -45,8 +46,10 @@ async function verify(url, software) {
       const page = webContents.getAllWebContents().find(wc => wc.getURL() === fixture.url);
       const pixels = await page.executeJavaScript(fixture.code);
       const screenshot = await page.capturePage({ x: 64, y: 32, width: 1, height: 1 });
-      const info = await app.getGPUInfo('complete');
       const status = app.getGPUFeatureStatus();
+      // Detailed info itself requires a working GPU process. A virtual
+      // display can still render pages entirely in software.
+      const info = await app.getGPUInfo(status.gpu_compositing === 'enabled' ? 'complete' : 'basic');
       return {
         sandbox: !app.commandLine.hasSwitch('no-sandbox'), disabled: app.commandLine.hasSwitch('disable-gpu'),
         ...pixels, captured: Array.from(screenshot.toBitmap().slice(0, 4)),

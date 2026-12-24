@@ -31,7 +31,9 @@ async function upgrade(executablePath, format) {
     : 'e3db2fb5b1eb3e25e3744e0c4138e771fe67b21732c7cbc22823c0bc75955bd3';
   // The restart test lets Electron relaunch its actual AppImage without
   // Playwright's injected main-process inspector arguments.
-  const restart = format === 'restart';
+  const recovery = format === 'restart-recovery';
+  const restart = format === 'restart' || recovery;
+  const client = process.env.DINO_PATCHED_CLIENT ? 'test-only patched client' : 'public 2.0.9';
   let launched = false;
   async function start() {
     if (restart && !launched) {
@@ -81,7 +83,7 @@ async function upgrade(executablePath, format) {
         : await app.evaluate(() => process.pid);
       await checkMount(pid, '2.0.9');
     }
-    console.log('PASS started public 2.0.9', format);
+    console.log('PASS started', client, format);
     if (isDeb) await app.evaluate(({ shell }) => {
       // Record the handoff instead of opening a GUI package manager on CI.
       shell.openPath = installer => {
@@ -122,19 +124,24 @@ async function upgrade(executablePath, format) {
     const { execFileSync } = require('node:child_process');
     execFileSync('sudo', ['apt-get', 'install', '-y', staged], { stdio: 'inherit' });
   }
-  if (restart) {
+  // The published 2.0.9 FUSE build can exit without opening a new
+  // window. Exercise the manual reopen workaround separately. The
+  // patched client MUST relaunch and cannot take this recovery path.
+  let reopenedManually = false;
+  if (recovery) {
+    await require('node:timers/promises').setTimeout(6000);
+    const windows = require('node:child_process').execFileSync('xwininfo', ['-root', '-tree'], { encoding: 'utf8' });
+    if (!windows.includes('"Dino Browser"')) {
+      console.log('::warning::Public 2.0.9 FUSE restart did not reopen automatically. Verifying manual recovery.');
+      reopenedManually = true;
+    }
+  }
+  if (restart && !reopenedManually) {
     // 2.0.9 does not preserve the debugging port across relaunch. Identify
     // the new window on this isolated display before starting any new client.
     const { execFileSync } = require('node:child_process');
     const { setTimeout: delay } = require('node:timers/promises');
     const xdo = (...args) => execFileSync('xdotool', args, { encoding: 'utf8', timeout: 35000 }).trim();
-    if (fuse) {
-      await delay(4500);
-      const ps = execFileSync('ps', ['-ww', '-eo', 'pid,ppid,stat,comm,args'], { encoding: 'utf8' });
-      console.log('AppImage processes', ps.split('\n').filter(line => /dino-browser|AppImage|AppRun|electron/i.test(line) && !line.includes('bash')).map(line => line.slice(0, 180)));
-      console.log('Dino mounts', (await fs.readFile('/proc/self/mountinfo', 'utf8')).split('\n').filter(line => line.includes('.mount_Dino')));
-      console.log('Visible windows', execFileSync('xwininfo', ['-root', '-tree'], { encoding: 'utf8' }).slice(0, 1200));
-    }
     const id = xdo('search', '--sync', '--onlyvisible', '--name', '^Dino Browser').split('\n')[0];
     const pid = xdo('getwindowpid', id);
     assert.match(pid, /^\d+$/);
