@@ -28,11 +28,11 @@ async function main() {
       await menu.click();
       await ui.waitForFunction(expanded => {
         const button = document.querySelector('#browser-menu-button');
-        const logo = getComputedStyle(button, '::after');
+        const logo = window.getComputedStyle(button, '::after');
         return button.getAttribute('aria-expanded') === String(expanded)
           && logo.maskImage.includes('dino-menu.svg') && logo.backgroundColor === 'rgb(0, 0, 0)'
           && logo.opacity === (expanded ? '1' : '0')
-          && getComputedStyle(button.querySelector('svg')).opacity === (expanded ? '0' : '1');
+          && window.getComputedStyle(button.querySelector('svg')).opacity === (expanded ? '0' : '1');
       }, open, { timeout: 5000 });
     }
     console.log('PASS black Dino menu transition in both directions');
