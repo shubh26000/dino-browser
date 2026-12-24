@@ -27,12 +27,19 @@ async function upgrade(executablePath, format) {
       const { setTimeout: delay } = require('node:timers/promises');
       if (!launched) {
         const child = require('node:child_process').spawn(executablePath, [
-          '--user-data-dir=' + profile, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=9333',
+          '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=9333',
         ], { stdio: 'inherit' });
+        child.on('exit', (code, signal) => console.log('Original process exit', code, signal));
         child.unref();
         launched = true;
       }
       for (let i = 0; i < 120; i++) {
+        if (i === 16 || i === 80) {
+          const { execFileSync } = require('node:child_process');
+          const processes = execFileSync('ps', ['-eo', 'pid,ppid,comm,args'], { encoding: 'utf8' });
+          console.log('Dino process check', processes.split('\\n').filter(line => /dino-browser|AppImage|AppRun/.test(line) && !line.includes('bash')).map(line => line.slice(0, 230)));
+          console.log('X11 windows', execFileSync('xwininfo', ['-root', '-tree'], { encoding: 'utf8' }).slice(0, 1800));
+        }
         const browser = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 2000 }).catch(() => null);
         if (browser) {
           const ui = browser.contexts()[0].pages().find(page => page.url().endsWith('/index.html'));
