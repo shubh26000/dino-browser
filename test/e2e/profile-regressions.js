@@ -133,29 +133,14 @@ async function run() {
     const { notes, todoItems } = await ui.evaluate(async () => (await window.browser.getLibrary()).startPage);
     assert.equal(notes, 'last edit');
     assert.equal(todoItems.at(-1).text, 'Next task');
-    if (process.platform === 'darwin') {
-      await reopened.electronApp.evaluate(({ app }) => {
-        process.on('uncaughtExceptionMonitor', error => console.error('Main error:', error.stack));
-        for (const event of ['before-quit', 'will-quit', 'quit', 'window-all-closed']) {
-          app.on(event, () => console.error('Mac lifecycle', event));
-        }
-      });
-    }
     await checkReset(ui);
     await checkLists(reopened, fixture.httpUrl);
     assert.deepEqual([...original.logs.rendererErrors, ...reopened.logs.rendererErrors], []);
     console.log('PASS last-tab notes, task limit, settings reset, bookmark folder, selected restore, tab filters and timed clearing');
   } finally {
-    console.log('Closing profile test browser');
-    const watchdog = setTimeout(() => {
-      console.error('Profile teardown timed out', reopened?.logs.mainStderr.slice(-15));
-      process.exit(1);
-    }, 30000);
     await reopened?.close();
-    console.log('Closed profile test browser');
     await original?.close();
     await fixture.close();
-    clearTimeout(watchdog);
   }
 }
 
