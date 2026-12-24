@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     env:
       DINO_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3", "v2.0.4", "v2.0.5", "v2.0.6", "v2.0.7", "v2.0.8", "v2.0.9", "v2.0.10"]'), inputs.tag || github.ref_name) }}
+      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3", "v2.0.4", "v2.0.5", "v2.0.6", "v2.0.7", "v2.0.8", "v2.0.9", "v2.0.10", "v2.0.11"]'), inputs.tag || github.ref_name) }}
       DINO_VERIFY_ONLY: ${{ inputs.verify_only || false }}
     steps:
       - name: Check out source
@@ -57,6 +57,7 @@ jobs:
             'v2.0.8' { '2.0.7' }
             'v2.0.9' { '2.0.8' }
             'v2.0.10' { '2.0.9' }
+            'v2.0.11' { '2.0.10' }
           }
           if ($previousVersion) {
             "DINO_CHECK_PUBLIC_UPDATE=true" >> $env:GITHUB_ENV
@@ -205,6 +206,21 @@ jobs:
               "Bookmark imports recognize equivalent URLs. Clearing recent history preserves earlier visits recorded by this version."
               "GitHub installations of 2.0.5 can update on restart or exit."
             ) -join "`n"
+          }
+
+          if ($tag -eq 'v2.0.11') {
+            $notes = @(
+              if ($env:DINO_ALLOW_UNSIGNED -eq 'true') {
+                "> [!WARNING]"
+                "> This GitHub installer is unsigned. Microsoft Store installations update separately through the Store."
+                ""
+              }
+              "- New tabs open with a brief light sweep and a fresh landscape. Return to a tab to see its photo again."
+              "- Pick a fixed background in Customize or turn on Shuffle photos on new tabs. Reduced motion skips the transition."
+              "- The three dots now ease into the black Dino logo and back, even when you quickly reopen the menu."
+              ""
+              "GitHub 2.0.10 users can open **Settings → About → Check for updates**. Choose **Restart to update** or close Dino after the download finishes."
+            ) -join [Environment]::NewLine
           }
 
           if ($tag -eq 'v2.0.10') {

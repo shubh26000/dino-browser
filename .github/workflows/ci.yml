@@ -44,6 +44,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           node test/e2e/phase3-functional.js
+          node test/e2e/windows-new-tab.js
           node test/e2e/search-unicode.js
           node test/e2e/report-clear-order.js
           node test/e2e/malware-list-status.js

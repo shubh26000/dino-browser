@@ -336,6 +336,18 @@ test('persists local Shields statistics and validates custom host rules', async 
   assert.throws(() => loaded.updateSettings({ adsBlocking: 'false' }), /Invalid browser setting/);
 });
 
+test('photo rotation validates the selection and pins manual wallpaper changes', () => {
+  const store = new BrowserStore('unused', makeEncryption());
+  store.updateStartPage({ wallpaper: 'waterfall', rotateWallpapers: true });
+  store.updateStartPage({ wallpaperDim: 12 });
+  assert.equal(store.snapshot().startPage.rotateWallpapers, true);
+  store.updateStartPage({ wallpaper: 'alpine-lake' });
+  assert.equal(store.snapshot().startPage.rotateWallpapers, false);
+  store.updateStartPage({ wallpaper: 'time' });
+  assert.throws(() => store.updateStartPage({ rotateWallpapers: true }), TypeError);
+  assert.throws(() => store.updateStartPage({ rotateWallpapers: 1 }), TypeError);
+});
+
 test('persists start page layout, custom shortcuts, widgets, tasks, and notes', async (context) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'chromium-browser-start-page-'));
   context.after(() => fs.rm(directory, { recursive: true, force: true }));
