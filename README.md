@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
 | 🖥️ **Windows · GitHub** | [**2.0.10 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.10/Dino-Browser-Setup-2.0.10.exe) | The standalone installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.10) |
 | 🍎 **macOS** | [**2.0.9 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.9-preview/Dino-Browser-2.0.9-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.9-preview/Dino-Browser-2.0.9-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.9-preview/SHA256SUMS) |
 | 📱 **Android** | [**0.6.18 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.18/Dino-Browser-Android-0.6.18-build25-preview.apk) | Android 8.0+. [Build 25 · Play Protect scan requested](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.18) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.18/Dino-Browser-Android-0.6.18-build25-preview.apk.sha256) |
-| 🐧 **Linux** | [**2.0.9 · DEB**](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/Dino-Browser-2.0.9-linux-amd64-preview.deb) · [AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/Dino-Browser-2.0.9-linux-x86_64-preview.AppImage) | x86-64 preview, unsigned. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/SHA256SUMS) · [Installation and updates](#linux) |
+| 🐧 **Linux** | [**2.0.10 · DEB**](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.10-preview/Dino-Browser-2.0.10-linux-amd64-preview.deb) · [AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.10-preview/Dino-Browser-2.0.10-linux-x86_64-preview.AppImage) | x86-64 preview, unsigned. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.10-preview/SHA256SUMS) · [Installation and updates](#linux) |
 
 > [!WARNING]
 > **Android 0.6.18 preview** · On our emulator, 0.6.17 downloaded and verified build 25. After we confirmed the update, Play Protect requested a scan. We declined, so 0.6.17 stayed installed. Keep Play Protect enabled. Stop if Android warns you or blocks installation.
@@ -263,18 +263,22 @@ Protected media and streams that WebView cannot capture keep their original audi
 
 ## Linux
 
-[**2.0.9 preview**](https://github.com/shubh26000/dino-browser/releases/tag/linux-v2.0.9-preview) · [Installation guide](https://github.com/shubh26000/dino-browser/blob/feature/linux-preview/docs/Linux.md) · [Source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.9-preview) · [Ubuntu tests](https://github.com/shubh26000/dino-browser/actions/runs/50846608092)
+[**2.0.10 preview**](https://github.com/shubh26000/dino-browser/releases/tag/linux-v2.0.10-preview) · [Installation guide](https://github.com/shubh26000/dino-browser/blob/linux-v2.0.10-preview/docs/Linux.md) · [Source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.10-preview) · [Ubuntu tests](https://github.com/shubh26000/dino-browser/actions/runs/51562215824)
 
-The first public Linux build brings per-site Shields, private windows, tab search and the ten-band equalizer to x86-64 desktops. Unlock GNOME Keyring or KDE Wallet so Dino can open its encrypted profile.
+Dino brings per-site Shields, private windows, tab search and the ten-band equalizer to x86-64 desktops. Unlock GNOME Keyring or KDE Wallet so Dino can open its encrypted profile.
+
+**New in 2.0.10** · Open multiple links while your keyring unlocks, restore the right closed tab and keep your last note edit on exit. The updater shows download progress and can reopen a verified DEB if GitHub goes offline during the same session.
+
+**Already on 2.0.9?** Open **Settings → About → Check for updates**. Dino selects the matching package and verifies its size and SHA-256 digest. Keep your profile and keyring in place.
 
 | Choose a package | Install | Update |
 | --- | --- | --- |
-| [Debian / Ubuntu](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/Dino-Browser-2.0.9-linux-amd64-preview.deb) | Open the DEB with your package manager for desktop integration. | Select **Open installer**, approve the system prompt and reopen Dino. |
-| [Portable AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.9-preview/Dino-Browser-2.0.9-linux-x86_64-preview.AppImage) | Save it in a folder you own, mark it executable and run it as a regular user. | Choose **Restart to update** or quit normally. Dino replaces the file in place. |
+| [Debian / Ubuntu](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.10-preview/Dino-Browser-2.0.10-linux-amd64-preview.deb) | Open the DEB with your package manager for desktop integration. | Select **Open installer**, approve the system prompt and reopen Dino. |
+| [Portable AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.10-preview/Dino-Browser-2.0.10-linux-x86_64-preview.AppImage) | Save it in a folder you own, mark it executable and run it as a regular user. | Choose **Restart to update** or quit normally. Dino replaces the file in place and keeps its name. Check **About** for the version. |
 
-**Install 2.0.9 manually once** if you tried the 2.0.8 test build. Dino then checks GitHub at startup and hourly, downloads matching Linux previews and verifies their SHA-256 digests. To check now, open **Settings → About → Check for updates**.
+Automatic checks run shortly after startup and hourly. If you still use the 2.0.8 test build, install 2.0.10 manually once.
 
-[Live upgrade tests](https://github.com/shubh26000/dino-browser/actions/runs/50879604792) use a lower-numbered test client with the updater enabled. [Desktop tests](https://github.com/shubh26000/dino-browser/actions/runs/50846608092) cover X11 and native Wayland on Weston and KDE Plasma. Physical GPU acceleration and FUSE mounts still need testing.
+[Live 2.0.9 → 2.0.10 upgrades](https://github.com/shubh26000/dino-browser/actions/runs/51563989282) used the published packages and confirmed saved settings after relaunch. The DEB test captured the installer handoff and used apt. The AppImage tests covered restart and normal quit in extraction mode. [Desktop tests](https://github.com/shubh26000/dino-browser/actions/runs/51562215824) covered X11 and native Wayland on Weston and KDE Plasma. Hardware GPU acceleration and FUSE mounts remain untested.
 
 ## Build and test
 
@@ -314,7 +318,7 @@ The DMG, ZIP and checksums appear in `dist/mac-preview/`. See the [Mac build and
 <details>
 <summary><strong>Linux · x86-64</strong></summary>
 
-Use the [Linux preview source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.9-preview) with Node.js 22 on Linux. The DEB and AppImage are written to `dist/`.
+Use the [Linux preview source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.10-preview) with Node.js 22 on Linux. The DEB and AppImage are written to `dist/`.
 
 ```sh
 npm ci
@@ -351,7 +355,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Windows Store preview | [Microsoft Store](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store manages updates independently of GitHub releases. |
 | Windows standalone | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
 | macOS preview | `macos-v2.0.9-preview` | Apple Silicon DMG and ZIP with SHA-256 checksums. Automatic checks and verified downloads, with manual installation. |
-| Linux preview | `linux-v2.0.9-preview` | GitHub delivers verified downloads for AppImage and Debian installations. |
+| Linux preview | `linux-v2.0.10-preview` | GitHub delivers verified downloads for AppImage and Debian installations. |
 | Android preview | `android-v0.6.18` | Build 25 disables debugging and keeps the preview signing certificate. The updater verifies the APK before handing it to Android for confirmation. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
@@ -365,7 +369,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | :--- | :--- | :--- |
 | Windows | [Compatibility](MANUAL_QA.md) · [Gestures](docs/gestures/MANUAL_QA.md) · [Sound](docs/audio/ARCHITECTURE.md) | [Windows privacy](PRIVACY.md) |
 | macOS | [Build and testing](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.9-preview/docs/macos/ROADMAP.md) · [Source](https://github.com/shubh26000/dino-browser/tree/macos-v2.0.9-preview) | [Mac privacy](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.9-preview/PRIVACY.md) |
-| Linux | [Install, update and build](https://github.com/shubh26000/dino-browser/blob/feature/linux-preview/docs/Linux.md) · [Source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.9-preview) | [Linux privacy](https://github.com/shubh26000/dino-browser/blob/linux-v2.0.9-preview/PRIVACY.md) |
+| Linux | [Install, update and build](https://github.com/shubh26000/dino-browser/blob/linux-v2.0.10-preview/docs/Linux.md) · [Source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.10-preview) | [Linux privacy](https://github.com/shubh26000/dino-browser/blob/linux-v2.0.10-preview/PRIVACY.md) |
 | Android | [Settings](android/SETTINGS.md) · [Known limitations](android/README.md#known-gaps) · [Testing](android/MANUAL_QA.md) | [Android privacy](android/PRIVACY.md) |
 
 [Report a bug](https://github.com/shubh26000/dino-browser/issues) with your platform, Dino version and steps to reproduce it.
