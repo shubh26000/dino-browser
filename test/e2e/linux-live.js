@@ -128,6 +128,13 @@ async function upgrade(executablePath, format) {
     const { execFileSync } = require('node:child_process');
     const { setTimeout: delay } = require('node:timers/promises');
     const xdo = (...args) => execFileSync('xdotool', args, { encoding: 'utf8', timeout: 35000 }).trim();
+    if (fuse) {
+      await delay(4500);
+      const ps = execFileSync('ps', ['-ww', '-eo', 'pid,ppid,stat,comm,args'], { encoding: 'utf8' });
+      console.log('AppImage processes', ps.split('\n').filter(line => /dino-browser|AppImage|AppRun|electron/i.test(line) && !line.includes('bash')).map(line => line.slice(0, 180)));
+      console.log('Dino mounts', (await fs.readFile('/proc/self/mountinfo', 'utf8')).split('\n').filter(line => line.includes('.mount_Dino')));
+      console.log('Visible windows', execFileSync('xwininfo', ['-root', '-tree'], { encoding: 'utf8' }).slice(0, 1200));
+    }
     const id = xdo('search', '--sync', '--onlyvisible', '--name', '^Dino Browser').split('\n')[0];
     const pid = xdo('getwindowpid', id);
     assert.match(pid, /^\d+$/);
