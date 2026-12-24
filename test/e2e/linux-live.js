@@ -21,11 +21,11 @@ async function upgrade(executablePath, format) {
   const restart = format === 'restart';
   let launched = false;
   async function start() {
-    if (restart) {
+    if (restart && !launched) {
       assert.equal(process.env.GITHUB_ACTIONS, 'true');
       const { chromium } = require('playwright');
       const { setTimeout: delay } = require('node:timers/promises');
-      if (!launched) {
+      {
         const child = require('node:child_process').spawn(executablePath, [
           '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=9333',
         ], { stdio: 'inherit' });
@@ -34,12 +34,6 @@ async function upgrade(executablePath, format) {
         launched = true;
       }
       for (let i = 0; i < 120; i++) {
-        if (i === 16 || i === 80) {
-          const { execFileSync } = require('node:child_process');
-          const processes = execFileSync('ps', ['-eo', 'pid,ppid,comm,args'], { encoding: 'utf8' });
-          console.log('Dino process check', processes.split('\\n').filter(line => /dino-browser|AppImage|AppRun/.test(line) && !line.includes('bash')).map(line => line.slice(0, 230)));
-          console.log('X11 windows', execFileSync('xwininfo', ['-root', '-tree'], { encoding: 'utf8' }).slice(0, 1800));
-        }
         const browser = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 2000 }).catch(() => null);
         if (browser) {
           const ui = browser.contexts()[0].pages().find(page => page.url().endsWith('/index.html'));
@@ -57,7 +51,7 @@ async function upgrade(executablePath, format) {
       throw new Error('Could not attach to the running AppImage');
     }
     const app = await _electron.launch({
-      executablePath, args: ['--user-data-dir=' + profile], chromiumSandbox: true, timeout: 30000,
+      executablePath, args: restart ? [] : ['--user-data-dir=' + profile], chromiumSandbox: true, timeout: 30000,
     });
     app.process().stderr.on('data', chunk => process.stderr.write(chunk));
     return app;
@@ -108,6 +102,35 @@ async function upgrade(executablePath, format) {
     assert.equal(process.env.GITHUB_ACTIONS, 'true');
     const { execFileSync } = require('node:child_process');
     execFileSync('sudo', ['apt-get', 'install', '-y', staged], { stdio: 'inherit' });
+  }
+  if (restart) {
+    // 2.0.9 does not preserve the debugging port across relaunch. Identify
+    // the new window on this isolated display before starting any new client.
+    const { execFileSync } = require('node:child_process');
+    const { setTimeout: delay } = require('node:timers/promises');
+    const xdo = (...args) => execFileSync('xdotool', args, { encoding: 'utf8', timeout: 35000 }).trim();
+    const id = xdo('search', '--sync', '--onlyvisible', '--name', '^Dino Browser').split('\n')[0];
+    const pid = xdo('getwindowpid', id);
+    assert.match(pid, /^\d+$/);
+    const exe = await fs.realpath('/proc/' + pid + '/exe');
+    console.log('Relaunched Dino window', id, pid, exe);
+    const extracted = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-release-check-'));
+    const env = { ...process.env };
+    delete env.APPIMAGE_EXTRACT_AND_RUN;
+    execFileSync(executablePath, ['--appimage-extract'], { cwd: extracted, env, stdio: 'ignore' });
+    const asar = 'resources/app.asar';
+    const hash = async file => createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    const running = await hash(path.join(path.dirname(exe), asar));
+    assert.equal(running, await hash(path.join(extracted, 'squashfs-root', asar)));
+    console.log('PASS automatic restart matched 2.0.10 app.asar', running);
+    // Close through the keyboard and reopen the same default profile to
+    // inspect the About version, settings and feed via Playwright.
+    for (let i = 0; i < 30; i++) {
+      await delay(500);
+      if (!await fs.realpath('/proc/' + pid + '/exe').catch(() => null)) break;
+      if (i % 6 === 0) xdo('windowfocus', '--sync', id, 'key', '--clearmodifiers', 'ctrl+w');
+    }
+    assert.equal(await fs.realpath('/proc/' + pid + '/exe').catch(() => null), null);
   }
   const next = await start();
   try {
