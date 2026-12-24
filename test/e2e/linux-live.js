@@ -11,11 +11,17 @@ const { _electron } = require('playwright');
 const fuse = process.env.DINO_REQUIRE_FUSE === '1';
 const mounts = new Set();
 
+function processExecutable(pid) {
+  assert.match(String(pid), /^\d+$/);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Numeric PID of the tested browser on the isolated runner.
+  return fs.realpath('/proc/' + pid + '/exe');
+}
+
 async function checkMount(pid, stage) {
   assert.ok(!process.env.APPIMAGE_EXTRACT_AND_RUN);
-  const exe = await fs.realpath('/proc/' + pid + '/exe');
+  const exe = await processExecutable(pid);
   const info = await fs.readFile('/proc/self/mountinfo', 'utf8');
-  const match = info.split('\n').find(line => exe.startsWith(line.split(' ')[4] + '/') && / - fuse(?:\.\S+)? /.test(line));
+  const match = info.split('\n').find(line => exe.startsWith(line.split(' ')[4] + '/') && (line.includes(' - fuse.') || line.includes(' - fuse ')));
   assert.ok(match, 'Expected an actual FUSE mount for ' + exe);
   mounts.add(match.split(' ')[4]);
   console.log('PASS FUSE', stage, exe, match.split(' - ')[1]);
@@ -145,7 +151,7 @@ async function upgrade(executablePath, format) {
     const id = xdo('search', '--sync', '--onlyvisible', '--name', '^Dino Browser').split('\n')[0];
     const pid = xdo('getwindowpid', id);
     assert.match(pid, /^\d+$/);
-    const exe = await fs.realpath('/proc/' + pid + '/exe');
+    const exe = await processExecutable(pid);
     console.log('Relaunched Dino window', id, pid, exe);
     if (fuse) await checkMount(pid, '2.0.10 automatic restart');
     const extracted = await fs.mkdtemp(path.join(os.tmpdir(), 'dino-release-check-'));
@@ -153,6 +159,7 @@ async function upgrade(executablePath, format) {
     delete env.APPIMAGE_EXTRACT_AND_RUN;
     execFileSync(executablePath, ['--appimage-extract'], { cwd: extracted, env, stdio: 'ignore' });
     const asar = 'resources/app.asar';
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Compare the app.asar of the two test installations.
     const hash = async file => createHash('sha256').update(await fs.readFile(file)).digest('hex');
     const running = await hash(path.join(path.dirname(exe), asar));
     assert.equal(running, await hash(path.join(extracted, 'squashfs-root', asar)));
@@ -161,10 +168,10 @@ async function upgrade(executablePath, format) {
     // inspect the About version, settings and feed via Playwright.
     for (let i = 0; i < 30; i++) {
       await delay(500);
-      if (!await fs.realpath('/proc/' + pid + '/exe').catch(() => null)) break;
+      if (!await processExecutable(pid).catch(() => null)) break;
       if (i % 6 === 0) xdo('windowfocus', '--sync', id, 'key', '--clearmodifiers', 'ctrl+w');
     }
-    assert.equal(await fs.realpath('/proc/' + pid + '/exe').catch(() => null), null);
+    assert.equal(await processExecutable(pid).catch(() => null), null);
   }
   const next = await start();
   try {

@@ -179,12 +179,16 @@ async function restartImage(image, args) {
   if (!path.isAbsolute(image)) throw new Error('An absolute AppImage path is required');
   const { spawn } = require('node:child_process');
   const env = { ...process.env };
-  for (const key of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD']) delete env[key];
-  for (const key of ['LD_LIBRARY_PATH', 'PATH', 'XDG_DATA_DIRS']) {
-    if (process.env.APPDIR && env[key]) {
-      env[key] = env[key].split(':').filter(p => p && p !== process.env.APPDIR &&
-        !p.startsWith(process.env.APPDIR + '/')).join(':');
-    }
+  delete env.APPIMAGE;
+  delete env.APPDIR;
+  delete env.ARGV0;
+  delete env.OWD;
+  const mount = process.env.APPDIR;
+  if (mount) {
+    const clean = value => value.split(':').filter(p => p && p !== mount && !p.startsWith(mount + '/')).join(':');
+    if (env.LD_LIBRARY_PATH) env.LD_LIBRARY_PATH = clean(env.LD_LIBRARY_PATH);
+    if (env.PATH) env.PATH = clean(env.PATH);
+    if (env.XDG_DATA_DIRS) env.XDG_DATA_DIRS = clean(env.XDG_DATA_DIRS);
   }
   const waitForExit = [
     'pid=$1; shift',

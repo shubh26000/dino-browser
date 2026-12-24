@@ -42,6 +42,8 @@ async function verify(url, software) {
     await ui.waitForSelector('.tab');
     assert.equal(await ui.evaluate(async () => (await window.browser.getAbout()).version), '2.0.10');
     await ui.waitForFunction(async u => (await window.browser.getLibrary()).history.some(h => h.url === u), url);
+    const drm = await fs.readdir('/dev/dri').catch(e => { if (e.code === 'ENOENT') return []; throw e; });
+    const renderNode = drm.some(n => /^renderD\d+$/.test(n));
     const result = await app.evaluate(async ({ app, webContents }, fixture) => {
       const page = webContents.getAllWebContents().find(wc => wc.getURL() === fixture.url);
       const pixels = await page.executeJavaScript(fixture.code);
@@ -49,18 +51,18 @@ async function verify(url, software) {
       const status = app.getGPUFeatureStatus();
       // Detailed info itself requires a working GPU process. A virtual
       // display can still render pages entirely in software.
-      const info = await app.getGPUInfo(status.gpu_compositing === 'enabled' ? 'complete' : 'basic');
+      const info = fixture.queryHardware ? await app.getGPUInfo('complete') : {};
       return {
         sandbox: !app.commandLine.hasSwitch('no-sandbox'), disabled: app.commandLine.hasSwitch('disable-gpu'),
         ...pixels, captured: Array.from(screenshot.toBitmap().slice(0, 4)),
         driver: info.auxAttributes?.glRenderer, gpu: info.gpuDevice?.find(g => g.active)?.vendorId,
         compositing: status.gpu_compositing, webgl: status.webgl2, raster: status.rasterization,
       };
-    }, { url, code: '(' + paint.toString() + ')()' });
+    }, { url, queryHardware: renderNode && !software, code: '(' + paint.toString() + ')()' });
     console.log(software ? 'Forced software' : 'Default renderer', JSON.stringify(result));
     assert.ok(result.sandbox);
     assert.equal(result.disabled, software);
-    const near = (pixel, expected) => assert.ok(expected.every((v, i) => Math.abs(pixel[i] - v) <= 4), JSON.stringify(pixel));
+    const near = (pixel, expected) => assert.ok(expected.every((v, i) => Math.abs(pixel.at(i) - v) <= 4), JSON.stringify(pixel));
     near(result.pixel, [32, 192, 128, 255]);
     near(result.captured, [128, 192, 32, 255]); // Electron native bitmap on x86-64 Linux is BGRA.
     if (result.renderer) {
@@ -70,8 +72,6 @@ async function verify(url, software) {
     if (software) {
       assert.notEqual(result.compositing, 'enabled');
     } else {
-      const drm = await fs.readdir('/dev/dri').catch(e => { if (e.code === 'ENOENT') return []; throw e; });
-      const renderNode = drm.some(n => /^renderD\d+$/.test(n));
       console.log('DRM devices', drm);
       const hardware = renderNode && result.compositing === 'enabled' && result.webgl === 'enabled'
         && result.renderer && result.driver && [0x8086, 0x1002, 0x10de].includes(result.gpu)
@@ -79,6 +79,7 @@ async function verify(url, software) {
       if (hardware) console.log('PASS GPU compositing and hardware WebGL readback');
       else {
         console.log('::notice::Physical acceleration unverified. No matching hardware renderer and DRM device.');
+        console.log('SKIP physical GPU check', { renderNode, renderer: result.renderer, compositing: result.compositing });
         if (process.env.DINO_REQUIRE_HARDWARE === '1') assert.fail('Hardware acceleration required');
       }
     }
