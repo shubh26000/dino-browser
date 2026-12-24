@@ -76,6 +76,19 @@ function isAllowedNavigation(address) {
   }
 }
 
+// Linux desktop launchers can supply multiple %U links. Keep switches out
+// of tabs, and keep one-shot links out of the next app.relaunch invocation.
+function splitLaunchArguments(argv) {
+  const urls = [];
+  const args = [];
+  for (const arg of argv.slice(1)) {
+    if (typeof arg !== 'string') continue;
+    if (isAllowedNavigation(arg)) urls.push(arg);
+    else args.push(arg);
+  }
+  return { urls, args };
+}
+
 function isAllowedViewSource(address) {
   if (typeof address !== 'string' || !address.startsWith('view-source:')) {
     return false;
@@ -114,6 +127,7 @@ function describeNavigationError(errorCode, errorDescription, url) {
 }
 
 module.exports = {
+  splitLaunchArguments,
   describeNavigationError,
   getHomeUrl,
   isAllowedNavigation,

@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { latest, selectUpdate, verify, download, replaceImage, prune } = require('./linux-update');
+const { prepareUpdate, openDebianInstaller, latest, selectUpdate, verify, download, replaceImage, prune } = require('./linux-update');
 const { Response } = globalThis;
 const body = 'Dino package fixture';
 const sha = createHash('sha256').update(body).digest('hex');
@@ -98,4 +98,56 @@ test('AppImage replacement preserves the original on failure and rejects symlink
   await replaceImage(target, file, update);
   await verify(target, update);
   assert.equal((await fs.stat(target)).mode & 0o777, 0o700);
+});
+
+test('a failed refresh keeps a reverified Debian installer but a withdrawal removes the offer', async t => {
+  const directory = await tempDir(t);
+  const progress = [];
+  const config = {
+    directory, format: 'deb', current: '2.0.9',
+    onProgress: (version, percent) => progress.push([version, percent]),
+    request: url => url.startsWith('https://api.github.com/')
+      ? Response.json([null, { tag_name: 'invalid', assets: {} }, release('2.0.10')])
+      : new Response(body),
+  };
+  const previous = await prepareUpdate(config);
+  assert.deepEqual(progress.at(-1), ['2.0.10', 100]);
+  const outage = { ...config, previous, request: () => new Response('', { status: 503 }) };
+  assert.deepEqual(await prepareUpdate(outage), { ...previous, offline: true });
+  await assert.rejects(prepareUpdate({ ...outage, format: 'AppImage' }), /503/);
+  assert.equal(await prepareUpdate({ ...outage, request: () => Response.json([]) }), null);
+  await fs.writeFile(previous.file, body.toUpperCase());
+  await assert.rejects(prepareUpdate(outage), /checksum/);
+});
+
+test('download only reports completion after verification, including cached packages', async t => {
+  const dir = await tempDir(t);
+  const update = selectUpdate([release('2.0.10')], '2.0.9', 'deb');
+  const reports = [];
+  const progress = n => reports.push(n);
+  await assert.rejects(download(dir, update, progress, () => new Response(body.toUpperCase())), /checksum/);
+  assert.ok(!reports.includes(100));
+  await download(dir, update, progress, () => new Response(body));
+  assert.equal(reports.at(-1), 100);
+  reports.length = 0;
+  await download(dir, update, progress, () => assert.fail('cache miss'));
+  assert.deepEqual(reports, [100]);
+});
+
+test('Debian handoff rechecks the file and falls back to the file manager on either shell failure', async t => {
+  const dir = await tempDir(t);
+  const update = selectUpdate([release('2.0.10')], '2.0.9', 'deb');
+  const file = await download(dir, update, () => {}, () => new Response(body));
+  const shown = [];
+  const shell = { openPath: () => Promise.resolve(''), showItemInFolder: f => shown.push(f) };
+  assert.equal(await openDebianInstaller({ file, update }, shell), 'opened');
+  assert.deepEqual(shown, []);
+  shell.openPath = () => Promise.resolve('no handler');
+  assert.equal(await openDebianInstaller({ file, update }, shell), 'revealed');
+  shell.openPath = () => Promise.reject(new Error('no desktop'));
+  assert.equal(await openDebianInstaller({ file, update }, shell), 'revealed');
+  assert.deepEqual(shown, [file, file]);
+  await fs.writeFile(file, body.toUpperCase());
+  await assert.rejects(openDebianInstaller({ file, update }, shell), /checksum/);
+  assert.equal(shown.length, 2);
 });

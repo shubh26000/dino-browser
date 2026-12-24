@@ -22,7 +22,7 @@ async function verify(executablePath) {
     for (const first of [true, false]) {
       const app = await _electron.launch({
         executablePath,
-        args: ['--user-data-dir=' + profile, ...(wayland ? ['--ozone-platform=wayland'] : []), ...(first ? [url] : [])],
+        args: ['--user-data-dir=' + profile, ...(wayland ? ['--ozone-platform=wayland'] : []), ...(first ? [url + '/first', url] : [])],
         chromiumSandbox: true,
         timeout: 30000,
       });
@@ -42,9 +42,16 @@ async function verify(executablePath) {
         assert.equal(await ui.evaluate(async () => (await window.browser.getUpdateStatus()).format), format);
         if (first) {
           await ui.waitForFunction(async u => (await window.browser.getLibrary()).history.some(h => h.url === u), url);
+          await ui.waitForFunction(() => document.querySelectorAll('.tab').length === 2);
+          await ui.waitForFunction(expected => document.querySelector('#address').value === expected, url);
           await ui.evaluate(() => window.browser.toggleBookmark());
+          await app.evaluate(({ app }, link) => {
+            app.emit('second-instance', {}, ['dino-browser', '--foreground', link, link + '?extra']);
+          }, url + '/external');
+          await ui.waitForFunction(() => document.querySelectorAll('.tab').length === 4);
           await ui.evaluate(() => window.browser.openInternal('settings'));
           await ui.getByRole('button', { name: 'Check for updates' }).waitFor({ state: 'attached' });
+          await ui.getByText(format === 'deb' ? 'Debian preview.' : 'AppImage preview.', { exact: false }).waitFor({ state: 'attached' });
           await ui.getByText('Spatial and output', { exact: true }).first().waitFor({ state: 'attached' });
           assert.equal(await ui.getByText('Open Windows Sound settings').count(), 0);
         } else {

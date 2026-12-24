@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   describeNavigationError,
+  splitLaunchArguments,
   getHomeUrl,
   isAllowedNavigation,
   isAllowedViewSource,
@@ -76,4 +77,13 @@ test('search intent, numeric queries and pasted URLs', () => {
   assert.equal(normalizeAddress('https://example.org/a file.pdf'), 'https://example.org/a%20file.pdf');
   assert.equal(normalizeAddress('example.org/?next=https://example.net'), 'https://example.org/?next=https://example.net');
   assert.equal(searchUrl('example.org', 'bing'), 'https://www.bing.com/search?q=example.org');
+});
+
+test('desktop launches keep all web links in order and restart without reopening them', () => {
+  const args = ['--user-data-dir=/home/user/Dino profile', '--ozone-platform=wayland'];
+  const urls = ['https://example.org/one', 'http://localhost:3000/two?x=1&y=2'];
+  const split = splitLaunchArguments(['/opt/Dino Browser', ...args, ...urls]);
+  assert.deepEqual(split, { args, urls });
+  assert.deepEqual(splitLaunchArguments(['dino', ...split.args]).urls, []);
+  assert.deepEqual(splitLaunchArguments(['dino', 'file:///tmp/example', 'javascript:void(0)', '--url=https://example.org']).urls, []);
 });

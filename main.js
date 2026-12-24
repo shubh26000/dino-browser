@@ -56,6 +56,7 @@ const {
 } = require('./privacy/policy-store');
 const {
   describeNavigationError,
+  splitLaunchArguments,
   isAllowedNavigation,
   isAllowedViewSource,
   isCanceledNavigation,
@@ -112,6 +113,7 @@ const tabsByWebContentsId = new Map();
 const shieldsUpdateTimers = new Map();
 let shieldsStatsSaveTimer;
 let librarySaveTimer;
+let pendingNoteSave;
 let activeToolbarMenu = null;
 let lastClosedToolbarMenu = { kind: null, at: 0 };
 const ANCHORED_PANEL_BLUR_GUARD_MS = 100;
@@ -191,6 +193,7 @@ function setUpdateStatus(state, details = {}) {
     currentVersion: app.getVersion(),
   };
   if (browserWindow && !browserWindow.isDestroyed() && !browserWindow.webContents.isDestroyed()) {
+    if (linuxPreview) browserWindow.setProgressBar(state === 'downloading' ? updateStatus.percent / 100 : -1);
     browserWindow.webContents.send('browser:update-status', updateStatus);
   }
 }
@@ -247,31 +250,36 @@ function configureAutoUpdater() {
 }
 
 async function checkLinuxUpdates() {
-  const update = await linuxUpdater.latest(app.getVersion(), linuxFormat);
-  if (!update) {
-    setUpdateStatus('not-available', { availableVersion: null, percent: 0 });
+  const previous = linuxCandidate;
+  linuxCandidate = await linuxUpdater.prepareUpdate({
+    current: app.getVersion(),
+    format: linuxFormat,
+    directory: path.join(app.getPath('userData'), 'LinuxUpdates'),
+    previous,
+    onProgress: (availableVersion, percent) => setUpdateStatus('downloading', { availableVersion, percent }),
+  });
+  if (!linuxCandidate) {
+    setUpdateStatus('not-available', { availableVersion: null, percent: 0, opened: false, revealed: false });
     return;
   }
-  setUpdateStatus('downloading', { availableVersion: update.version, percent: 0 });
-  const file = await linuxUpdater.download(path.join(app.getPath('userData'), 'LinuxUpdates'), update,
-    percent => setUpdateStatus('downloading', { percent }));
-  linuxCandidate = { file, update };
-  setUpdateStatus(imagePath ? 'downloaded' : 'installer-ready', { percent: 100 });
+  const samePackage = previous?.update.digest === linuxCandidate.update.digest;
+  setUpdateStatus(imagePath ? 'downloaded' : 'installer-ready', {
+    availableVersion: linuxCandidate.update.version,
+    percent: 100,
+    opened: samePackage && updateStatus.opened,
+    revealed: samePackage && updateStatus.revealed,
+    offline: Boolean(linuxCandidate.offline),
+  });
 }
 
 async function openLinuxInstaller() {
-  const { file, update } = linuxCandidate;
-  setUpdateStatus('opening');
+  setUpdateStatus('opening', { opened: false, revealed: false });
   try {
-    await linuxUpdater.verify(file, update);
-    if (await shell.openPath(file)) {
-      shell.showItemInFolder(file);
-      setUpdateStatus('installer-ready', { revealed: true });
-    } else {
-      setUpdateStatus('installer-ready', { opened: true });
-    }
+    const result = await linuxUpdater.openDebianInstaller(linuxCandidate, shell);
+    setUpdateStatus('installer-ready', { opened: result === 'opened', revealed: result === 'revealed' });
     return true;
   } catch (error) {
+    linuxCandidate = undefined;
     setUpdateStatus('install-error');
     throw error;
   }
@@ -284,13 +292,14 @@ async function checkForBrowserUpdates() {
   }
   if (['checking', 'downloading', 'downloaded', 'opening', 'installing'].includes(updateStatus.state)) return updateStatus;
 
-  setUpdateStatus('checking', { error: null, opened: false, revealed: false });
+  setUpdateStatus('checking', { error: null, offline: false });
   try {
     if (linuxUpdater) await checkLinuxUpdates();
     else await autoUpdater.checkForUpdates();
   } catch (error) {
     console.error('Unable to check for Dino Browser updates:', error);
-    setUpdateStatus('error', { error: error.message || 'Update check failed.' });
+    linuxCandidate = undefined;
+    setUpdateStatus('error', { error: error.message || 'Update check failed.', opened: false, revealed: false });
   }
   return updateStatus;
 }
@@ -1047,7 +1056,7 @@ function sendState() {
   const activeTab = tabs.get(activeTabId);
   browserWindow.webContents.send('browser:state', {
     tabs: [...tabs.values()].map(getTabState),
-    recentlyClosedTabs: recentlyClosedTabs.map((tab) => ({ ...tab })),
+    recentlyClosedTabs: recentlyClosedTabs.map(({ restoreId, url, title }) => ({ restoreId, url, title })),
     activeTabId,
     canGoBack: navigationService.canGoBack(activeTab),
     canGoForward: navigationService.canGoForward(activeTab),
@@ -1982,7 +1991,9 @@ function closeTab(id) {
 
   const serialized = navigationService.serializeTabHistory(tab);
   if (serialized && shouldSaveTab(tab, serialized)) {
-    recentlyClosedTabs.unshift({ ...serialized, ...readTabOrganization(tab) });
+    recentlyClosedTabs.unshift({
+      ...serialized, ...readTabOrganization(tab), restoreId: randomUUID(), closedAt: Date.now(),
+    });
     recentlyClosedTabs.length = Math.min(recentlyClosedTabs.length, 10);
   }
 
@@ -2034,8 +2045,11 @@ function selectTabIndex(index) {
   activateTab(ids[index < 0 ? ids.length - 1 : Math.min(index, ids.length - 1)]);
 }
 
-function restoreClosedTab() {
-  const closed = recentlyClosedTabs.shift();
+function restoreClosedTab(restoreId) {
+  // Ctrl+Shift+T uses the latest tab. A stale row must never restore a different one.
+  const index = restoreId === undefined ? 0 : recentlyClosedTabs.findIndex((tab) => tab.restoreId === restoreId);
+  if (index < 0) return sendError('That tab is no longer available.');
+  const [closed] = recentlyClosedTabs.splice(index, 1);
   if (closed) {
     const group = closed.group && [...tabs.values()].find((tab) => tab.group?.id === closed.group.id)?.group;
     activateTab(restoreSerializedTab(group ? { ...closed, group } : closed));
@@ -3261,9 +3275,9 @@ ipcMain.handle('browser:close-tab', (event, id) => {
   if (priv) return priv.closeTab(id);
   return closeTab(id);
 });
-ipcMain.handle('browser:restore-closed-tab', (event) => {
-  assertTrustedUiSender(event);
-  restoreClosedTab();
+ipcMain.handle('browser:restore-closed-tab', (event, restoreId) => {
+  if (assertTrustedUiSender(event)) return;
+  restoreClosedTab(restoreId);
 });
 function findTrackedWebTabAndNav(contentsId) {
   const mainTab = tabsByWebContentsId.get(contentsId);
@@ -4002,6 +4016,23 @@ ipcMain.handle('browser:reset-settings', async (event) => {
   syncBackgroundColor();
   return store.snapshot().settings;
 });
+ipcMain.handle('browser:save-note', (event, notes) => {
+  assertTrustedUiSender(event);
+  // Stage each edit before the renderer can close. The normal quit flush now
+  // includes it even if the debounced disk write has not yet started.
+  store.updateStartPage({ notes });
+  if (pendingNoteSave) {
+    clearTimeout(pendingNoteSave.timer);
+    pendingNoteSave.resolve(false);
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pendingNoteSave = undefined;
+      persistAndSendLibrary({ errorMessage: 'Your note could not be saved.' }).then(resolve, reject);
+    }, 500);
+    pendingNoteSave = { timer, resolve };
+  });
+});
 ipcMain.handle('browser:update-start-page', async (event, patch) => {
   assertTrustedUiSender(event);
   store.updateStartPage(patch);
@@ -4160,7 +4191,11 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
         controller.sendState();
       }
     } else {
-      store.clearHistorySince(Date.now() - Object.getOwnPropertyDescriptor(durations, timeRange)?.value);
+      const cutoff = Date.now() - Object.getOwnPropertyDescriptor(durations, timeRange).value;
+      store.clearHistorySince(cutoff);
+      for (let i = recentlyClosedTabs.length - 1; i >= 0; i -= 1) {
+        if (recentlyClosedTabs.at(i).closedAt >= cutoff) recentlyClosedTabs.splice(i, 1);
+      }
     }
   }
   const saved = await persistAndSendLibrary();
@@ -4214,13 +4249,12 @@ ipcMain.handle('browser:close-window', (event) => {
   (priv ? priv.win : browserWindow).close();
 });
 
-function extractLaunchUrl(argv = []) {
-  for (const arg of argv.slice(1)) {
-    if (typeof arg === 'string' && !arg.startsWith('-') && isAllowedNavigation(arg)) {
-      return arg;
-    }
-  }
-  return null;
+// The keyring can take time to unlock. Queue launches until the regular
+// window has restored its session, including requests from another process.
+const { urls: pendingLaunchUrls, args: restartArgs } = splitLaunchArguments(process.argv);
+let launchReady = false;
+function openPendingLinks() {
+  for (const url of pendingLaunchUrls.splice(0)) createTab(url);
 }
 
 function shouldSaveTab(tab, serialized) {
@@ -4353,6 +4387,7 @@ function createWindow() {
     captureLastSession();
   });
   browserWindow.on('closed', () => {
+    launchReady = false;
     clearTimeout(toastTimer);
     gestureController.cancelActive('window-closed');
     gestureOverlayManager.destroy();
@@ -4371,7 +4406,6 @@ function createWindow() {
   browserWindow.webContents.once('did-finish-load', () => {
     if (SHOW_THEME_GALLERY) return;
     sendLibrary();
-    const launchUrl = extractLaunchUrl(process.argv);
     const savedSession = store.state.lastSession;
     const afterUpdate = savedSession.resumeAfterUpdateFrom && savedSession.resumeAfterUpdateFrom !== app.getVersion();
     if (afterUpdate) {
@@ -4381,12 +4415,12 @@ function createWindow() {
     if ((afterUpdate || store.state.settings.startupBehavior === 'continue') && savedSession.tabs.length) {
       const restored = savedSession.tabs.map((tab) => restoreSerializedTab(tab));
       activateTab(restored[Math.min(savedSession.activeIndex, restored.length - 1)]);
-      if (launchUrl) createTab(launchUrl);
     } else {
       for (const tab of savedSession.tabs.filter((item) => item.pinned || item.group)) restoreSerializedTab(tab);
-      if (launchUrl) createTab(launchUrl);
-      else createInternalTab('home');
+      if (!pendingLaunchUrls.length) createInternalTab('home');
     }
+    launchReady = true;
+    openPendingLinks();
   });
 }
 
@@ -4456,11 +4490,15 @@ if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', (_event, argv) => {
-    if (!browserWindow || browserWindow.isDestroyed()) return;
+    pendingLaunchUrls.push(...splitLaunchArguments(argv).urls);
+    if (!browserWindow || browserWindow.isDestroyed()) {
+      // A private window can keep the process alive after the last regular window closes.
+      if (privateWindowControllers.size && quitPhase === 'idle') createWindow();
+      return;
+    }
     if (browserWindow.isMinimized()) browserWindow.restore();
     browserWindow.focus();
-    const launchUrl = extractLaunchUrl(argv);
-    if (launchUrl) createTab(launchUrl);
+    if (launchReady) openPendingLinks();
   });
 
   const disableNetPredictionFlagPath = path.join(app.getPath('userData'), 'disable-net-prediction.flag');
@@ -4525,6 +4563,11 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (quitPhase === 'saving') return;
   quitPhase = 'saving';
+  if (pendingNoteSave) {
+    clearTimeout(pendingNoteSave.timer);
+    pendingNoteSave.resolve(false);
+    pendingNoteSave = undefined;
+  }
   snapshotStore.clearAll();
   clearTimeout(shieldsStatsSaveTimer);
   clearTimeout(librarySaveTimer);
@@ -4591,7 +4634,7 @@ app.on('before-quit', (event) => {
       autoUpdater.quitAndInstall(true, true);
       return;
     }
-    if (restart) app.relaunch(imagePath ? { execPath: imagePath } : {});
+    if (restart) app.relaunch(imagePath ? { execPath: imagePath, args: restartArgs } : { args: restartArgs });
     app.quit();
   });
 });

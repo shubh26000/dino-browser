@@ -12,7 +12,9 @@ const { _electron } = require('playwright');
 async function upgrade(executablePath, file) {
   const isDeb = file.endsWith('.deb');
   const profile = path.join(os.homedir(), 'upgrade-profile');
-  const target = '2.0.10';
+  const current = require('../../package.json').version;
+  const target = process.env.NEXT_VERSION;
+  assert.ok(target, 'Missing test upgrade version');
   const name = path.basename(file);
   const tag = 'linux-v' + target + '-preview';
   const asset = 'https://github.com/shubh26000/dino-browser/releases/download/' + tag + '/' + name;
@@ -35,7 +37,7 @@ async function upgrade(executablePath, file) {
   try {
     const ui = await app.firstWindow();
     await ui.waitForSelector('.tab');
-    assert.equal(await ui.evaluate(async () => (await window.browser.getAbout()).version), '2.0.9');
+    assert.equal(await ui.evaluate(async () => (await window.browser.getAbout()).version), current);
     await ui.evaluate(() => window.browser.updateSettings({ reduceMotion: true }));
     await app.evaluate(({ shell }, setup) => {
       const originalFetch = globalThis.fetch;
@@ -63,6 +65,13 @@ async function upgrade(executablePath, file) {
     assert.equal(status.availableVersion, target);
     assert.equal(status.percent, 100);
     if (isDeb) {
+      await app.evaluate(() => {
+        const fetch = globalThis.fetch;
+        globalThis.fetch = (url, options) => url.startsWith('https://api.github.com/repos/shubh26000/dino-browser/releases?')
+          ? Promise.reject(new Error('Simulated outage')) : fetch(url, options);
+      });
+      await ui.getByRole('button', { name: 'Check for updates' }).click();
+      await ui.getByText('GitHub is unavailable.', { exact: false }).waitFor();
       await ui.getByRole('button', { name: 'Open installer' }).click();
       await ui.getByText('Finish installation in your package manager', { exact: false }).waitFor();
       const actual = await app.evaluate(() => globalThis.dinoHandoff);

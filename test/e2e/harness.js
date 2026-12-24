@@ -31,6 +31,7 @@ async function launchBrowser({
   const logs = { mainStdout: [], mainStderr: [], rendererConsole: [], rendererErrors: [] };
   const electronApp = await _electron.launch({
     executablePath,
+    chromiumSandbox: process.platform === 'linux',
     cwd: REPO_ROOT,
     args,
     env: { ...process.env, ELECTRON_ENABLE_LOGGING: '1' },

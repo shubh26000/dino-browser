@@ -19,10 +19,11 @@ function selectUpdate(releases, current, format) {
   const suffix = format === 'deb' ? 'amd64-preview.deb' : 'x86_64-preview.AppImage';
   let best = null;
   for (const release of releases) {
+    if (!release || !Array.isArray(release.assets)) continue;
     const version = /^linux-v(\d{1,6}\.\d{1,6}\.\d{1,6})-preview$/.exec(release.tag_name)?.[1];
     if (!version || release.draft || compare(version, best?.version || current) <= 0) continue;
     const name = 'Dino-Browser-' + version + '-linux-' + suffix;
-    const asset = release.assets?.find(a => a.name === name && a.state === 'uploaded');
+    const asset = release.assets.find(a => a?.name === name && a.state === 'uploaded');
     const url = 'https://github.com/' + repo + '/releases/download/' + release.tag_name + '/' + name;
     if (!asset || asset.browser_download_url !== url || !/^sha256:[a-f0-9]{64}$/.test(asset.digest)
         || !Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > maxSize) continue;
@@ -94,6 +95,7 @@ async function download(directory, update, progress, request = globalThis.fetch)
   const file = path.join(directory, update.name);
   try {
     await verify(file, update);
+    progress(100);
     return file;
   } catch (error) {
     if (error.code !== 'ENOENT') await fs.promises.unlink(file);
@@ -107,17 +109,48 @@ async function download(directory, update, progress, request = globalThis.fetch)
       for await (const chunk of source) {
         bytes += chunk.length;
         if (bytes > update.size) throw new Error('Oversized download');
-        const percent = Math.floor(bytes * 100 / update.size);
+        const percent = Math.min(99, Math.floor(bytes * 100 / update.size));
         if (percent !== last) progress(last = percent);
         yield chunk;
       }
     }, fs.createWriteStream(part, { flags: 'wx', mode: 0o600 }));
     await verify(part, update);
     await fs.promises.rename(part, file);
+    progress(100);
     return file;
   } finally {
     await fs.promises.rm(temp, { recursive: true, force: true });
   }
+}
+
+// A transient GitHub outage must not strand a verified Debian installer.
+// A successful feed response is authoritative, including a withdrawn release.
+async function prepareUpdate({ current, format, directory, previous, onProgress, request }) {
+  let update;
+  try {
+    update = await latest(current, format, request);
+  } catch (error) {
+    if (format !== 'deb' || !previous || compare(previous.update.version, current) <= 0) throw error;
+    await verify(previous.file, previous.update);
+    return { ...previous, offline: true };
+  }
+  if (!update) return null;
+  onProgress(update.version, 0);
+  const file = await download(directory, update, percent => onProgress(update.version, percent), request);
+  return { file, update };
+}
+
+async function openDebianInstaller(candidate, shell) {
+  await verify(candidate.file, candidate.update);
+  // Desktops without a registered package manager can return an error
+  // string or reject the open request. Offer the same file in either case.
+  try {
+    if (!await shell.openPath(candidate.file)) return 'opened';
+  } catch {
+    // Continue to the file manager below.
+  }
+  shell.showItemInFolder(candidate.file);
+  return 'revealed';
 }
 
 // Copy to the destination filesystem before the atomic rename. Never remove
@@ -138,4 +171,4 @@ async function replaceImage(destination, file, update) {
   }
 }
 
-module.exports = { selectUpdate, latest, verify, download, replaceImage, prune };
+module.exports = { prepareUpdate, openDebianInstaller, selectUpdate, latest, verify, download, replaceImage, prune };
