@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { prepareUpdate, openDebianInstaller, latest, selectUpdate, verify, download, replaceImage, prune } = require('./linux-update');
+const { restartImage, prepareUpdate, openDebianInstaller, latest, selectUpdate, verify, download, replaceImage, prune } = require('./linux-update');
 const { Response } = globalThis;
 const body = 'Dino package fixture';
 const sha = createHash('sha256').update(body).digest('hex');
@@ -150,4 +150,34 @@ test('Debian handoff rechecks the file and falls back to the file manager on eit
   await fs.writeFile(file, body.toUpperCase());
   await assert.rejects(openDebianInstaller({ file, update }, shell), /checksum/);
   assert.equal(shown.length, 2);
+});
+
+test('AppImage restart requires an absolute path', async () => {
+  await assert.rejects(restartImage('local.AppImage', []), /absolute AppImage/);
+});
+
+test('restart helper outlives the mount and preserves arguments literally', { skip: process.platform !== 'linux' }, async t => {
+  const dir = await tempDir(t);
+  const output = path.join(dir, 'restarted.json');
+  const marker = 'profile with spaces $HOME & quotes " *';
+  const script = "require('node:fs').writeFileSync(process.argv[1],JSON.stringify([process.argv[2],process.env.APPDIR,process.env.APPIMAGE,process.env.LD_LIBRARY_PATH]))";
+  const { execFileSync } = require('node:child_process');
+  execFileSync(process.execPath, ['-e',
+    "require('./linux-update').restartImage(process.execPath, ['-e', ...process.argv.slice(1)])",
+    script, output, marker], {
+    cwd: __dirname,
+    env: { ...process.env, APPDIR: '/tmp/old-mount', APPIMAGE: '/tmp/old.AppImage',
+      LD_LIBRARY_PATH: '/tmp/old-mount/usr/lib:/tmp/old-mount-extra' },
+  });
+  for (let i = 0; i < 100; i++) {
+    const data = await fs.readFile(output, 'utf8').catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (data) {
+      assert.deepEqual(JSON.parse(data), [marker, null, null, '/tmp/old-mount-extra']);
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.fail('AppImage helper never restarted the fixture');
 });

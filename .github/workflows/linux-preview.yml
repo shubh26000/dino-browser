@@ -52,6 +52,11 @@ jobs:
           - package: AppImage
             os: ubuntu-22.04
             desktop: X11
+            mode: extract
+          - package: AppImage
+            os: ubuntu-22.04
+            desktop: X11
+            mode: fuse
           - package: deb
             os: ubuntu-24.04
             desktop: KDE
@@ -94,7 +99,13 @@ jobs:
         if: matrix.package == 'AppImage'
         run: |
           chmod +x dist/*.AppImage
-          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          if [[ "${{ matrix.mode }}" == fuse ]]; then
+            sudo apt-get install -y --no-remove libfuse2
+            if ! command -v fusermount; then sudo apt-get install -y --no-remove fuse; fi
+            test -c /dev/fuse
+          else
+            echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          fi
           echo "DINO_EXE=$(realpath dist/*.AppImage)" >> "$GITHUB_ENV"
       - name: Test native Wayland and desktop keyring
         if: matrix.desktop != 'X11'
@@ -120,6 +131,7 @@ jobs:
           xvfb-run -a dbus-run-session -- bash -eo pipefail -c '
             eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
             node test/e2e/linux-preview.js "$DINO_EXE"
+            node test/e2e/linux-graphics.js "$DINO_EXE"
             node test/e2e/profile-regressions.js --packaged
             node test/e2e/linux-upgrade.js "$DINO_EXE" "$NEXT_PACKAGE"
           '

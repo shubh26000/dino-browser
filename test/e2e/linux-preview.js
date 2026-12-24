@@ -38,7 +38,14 @@ async function verify(executablePath) {
         assert.deepEqual(info, { packaged: true, backend: kde ? 'kwallet5' : 'gnome_libsecret', sandbox: true });
         console.log('Desktop', process.env.XDG_CURRENT_DESKTOP, wayland ? 'Wayland' : 'X11', info);
         assert.equal(await ui.evaluate(() => window.browser.linuxPreview), true);
-        const format = process.env.APPIMAGE_EXTRACT_AND_RUN ? 'AppImage' : 'deb';
+        const format = executablePath.endsWith('.AppImage') ? 'AppImage' : 'deb';
+        if (format === 'AppImage' && !process.env.APPIMAGE_EXTRACT_AND_RUN) {
+          const exe = await app.evaluate(() => process.execPath);
+          const mounts = await fs.readFile('/proc/self/mountinfo', 'utf8');
+          assert.ok(mounts.split('\n').some(line => exe.startsWith(line.split(' ')[4] + '/') &&
+            (line.includes(' - fuse.') || line.includes(' - fuse '))), 'Expected a mounted AppImage');
+          console.log('PASS mounted AppImage', exe);
+        }
         assert.equal(await ui.evaluate(async () => (await window.browser.getUpdateStatus()).format), format);
         if (first) {
           await ui.waitForFunction(async u => (await window.browser.getLibrary()).history.some(h => h.url === u), url);
