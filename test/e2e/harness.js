@@ -38,6 +38,10 @@ async function launchBrowser({
   });
 
   const proc = electronApp.process();
+  if (process.platform === 'darwin') {
+    console.log('Launched', logName, proc.pid);
+    proc.once('exit', (code, signal) => console.log('Exited', logName, code, signal));
+  }
   proc?.stdout?.on('data', (d) => logs.mainStdout.push(d.toString()));
   proc?.stderr?.on('data', (d) => logs.mainStderr.push(d.toString()));
 
@@ -96,7 +100,26 @@ async function launchBrowser({
       }, { needle: urlSubstring, code: fnStr });
     },
     async close({ keepProfile = false } = {}) {
-      await electronApp.close().catch(() => {});
+      if (process.platform === 'darwin' && proc.exitCode === null && !proc.signalCode) {
+        const stopped = new Promise(resolve => proc.once('exit', resolve));
+        const timer = setTimeout(() => {
+          console.error('Mac quit timed out', logName, logs.mainStderr.slice(-12));
+          process.exit(1);
+        }, 20000);
+        try {
+          await electronApp.evaluate(({ app }) => {
+            for (const event of ['before-quit', 'will-quit', 'quit']) {
+              app.on(event, () => console.error('Mac lifecycle', event));
+            }
+          });
+          await electronApp.close();
+          if (await stopped !== 0) throw new Error('Mac application did not quit cleanly');
+        } finally {
+          clearTimeout(timer);
+        }
+      } else if (process.platform !== 'darwin') {
+        await electronApp.close().catch(() => {});
+      }
       await new Promise((r) => setTimeout(r, 300));
       const logText = [
         '=== MAIN STDOUT ===',

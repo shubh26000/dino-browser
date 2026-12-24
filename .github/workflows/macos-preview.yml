@@ -40,10 +40,25 @@ jobs:
         run: |
           test "$(uname -m)" = arm64
           export DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser"
-          node test/e2e/device-tools.js
-          node test/e2e/desktop-new-tab.js
-          node test/e2e/mac-features.js
-          node test/e2e/profile-regressions.js
+          status=0
+          for suite in desktop-new-tab profile-regressions mac-features device-tools; do
+            echo "Testing $suite"
+            node "test/e2e/$suite.js" &
+            test_pid=$!
+            (
+              sleep 32
+              if kill -0 "$test_pid" 2>/dev/null; then
+                for pid in $(pgrep -P "$test_pid" || true); do
+                  sample "$pid" 1 -file "$RUNNER_TEMP/$pid.sample" || true
+                  head -n 52 "$RUNNER_TEMP/$pid.sample" || true
+                done
+              fi
+            ) &
+            monitor=$!
+            wait "$test_pid" || status=1
+            kill "$monitor" 2>/dev/null || true
+          done
+          exit "$status"
 
       - name: Preserve tested Apple Silicon packages
         uses: actions/upload-artifact@v6

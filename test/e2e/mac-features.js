@@ -18,9 +18,11 @@ async function run() {
     const first = fixture.httpUrl + '/normal';
     const second = fixture.httpUrl + '/page2';
     for (const url of [first, second]) {
+      console.log('Navigating to', url);
       await ui.evaluate(address => window.browser.navigate(address), url);
       await waitForDocument(electronApp, url);
     }
+    console.log('Sending horizontal scroll input');
     await swipeBack(electronApp, second);
     await ui.waitForFunction(url => document.querySelector('#address').value === url, first);
     console.log('PASS precise horizontal wheel back gesture');
@@ -41,6 +43,9 @@ async function run() {
     assert.equal(await sound.getByRole('button', { name: 'Open Mac Sound settings' }).count(), 1);
     console.log('PASS EQ controls, Rock preset and system sound link');
     assert.deepEqual(browser.logs.rendererErrors, []);
+  } catch (error) {
+    console.error('Mac feature test failed', error, browser?.logs.mainStderr.slice(-6));
+    throw error;
   } finally {
     await browser?.close();
     await fixture.close();
