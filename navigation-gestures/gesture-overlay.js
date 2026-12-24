@@ -59,7 +59,8 @@ function createGestureOverlayManager(deps = {}) {
       movable: false,
       minimizable: false,
       maximizable: false,
-      closable: false,
+      // A hidden non-closable child can veto native application quit on macOS.
+      closable: process.platform === 'darwin',
       focusable: false,
       hasShadow: false,
       skipTaskbar: true,
@@ -76,13 +77,16 @@ function createGestureOverlayManager(deps = {}) {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event) => event.preventDefault());
     win.on('closed', () => {
-      if (overlayWin === win) overlayWin = null;
+      if (overlayWin !== win) return;
+      overlayWin = null;
       overlayReady = false;
       loading = false;
     });
     overlayWin = win;
     position();
     void win.loadFile(path.join(__dirname, '..', 'gesture-overlay.html')).catch((error) => {
+      // Quit or Dock reopen may have retired this window during loadFile.
+      if (overlayWin !== win || win.isDestroyed()) return;
       console.error('Could not load gesture overlay:', error);
       loading = false;
       win.destroy();

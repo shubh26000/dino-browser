@@ -1006,7 +1006,7 @@ const navigationService = new NavigationService({
 });
 
 const gestureOverlayManager = createGestureOverlayManager({
-  getParentWin: () => browserWindow,
+  getParentWin: () => quitPhase === 'ready' ? null : browserWindow,
   getToolbarHeight,
   getAppearance: toastAppearance,
 });
@@ -1104,7 +1104,7 @@ function createToastWindow() {
     movable: false,
     minimizable: false,
     maximizable: false,
-    closable: false,
+    closable: IS_MAC,
     focusable: false,
     skipTaskbar: true,
     show: false,
@@ -1119,15 +1119,18 @@ function createToastWindow() {
   toastWindow.setIgnoreMouseEvents(true);
   toastWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   toastWindow.webContents.on('will-navigate', (event) => event.preventDefault());
-  toastWindow.on('closed', () => {
+  const toast = toastWindow;
+  toast.on('closed', () => {
+    if (toast !== toastWindow) return;
     toastWindow = undefined;
     toastOverlayReady = false;
     toastOverlaySentSequence = 0;
   });
   positionToastWindow();
-  void toastWindow.loadFile(path.join(__dirname, 'toast.html')).catch((error) => {
+  void toast.loadFile(path.join(__dirname, 'toast.html')).catch((error) => {
+    if (toast !== toastWindow || toast.isDestroyed()) return;
     console.error('Could not load the toast overlay:', error);
-    toastWindow?.close();
+    toast.destroy();
   });
 }
 
@@ -1366,7 +1369,7 @@ function showToastOverlay(message) {
 }
 
 function syncToastOverlay() {
-  if (!toastMessage || Date.now() >= toastExpiresAt || !browserWindow || browserWindow.isDestroyed()) {
+  if (quitPhase !== 'idle' || !toastMessage || Date.now() >= toastExpiresAt || !browserWindow || browserWindow.isDestroyed()) {
     toastWindow?.hide();
     return;
   }
@@ -4393,9 +4396,9 @@ function openPrimaryWindow(launchUrl) {
   browserWindow.on('closed', () => {
     if (browserWindow !== owner) return;
     clearTimeout(toastTimer);
-    gestureController.cancelActive('window-closed');
+    gestureController.clearPreviews();
     gestureOverlayManager.destroy();
-    toastWindow?.close();
+    if (toastWindow && !toastWindow.isDestroyed()) toastWindow.destroy();
     toastWindow = undefined;
     const openTabs = [...tabs.values()];
     browserWindow = undefined;
@@ -4633,6 +4636,13 @@ app.on('before-quit', (event) => {
       autoUpdater.autoInstallOnAppQuit = false;
     }
     quitPhase = 'ready';
+    if (IS_MAC) {
+      // Dispose non-interactive child windows before Cocoa starts closing owners.
+      gestureController.clearPreviews();
+      gestureOverlayManager.destroy();
+      for (const priv of privateWindowControllers.values()) priv.gestureOverlayManager?.destroy();
+      if (toastWindow && !toastWindow.isDestroyed()) toastWindow.destroy();
+    }
     if (installUpdate) {
       setUpdateStatus('installing');
       if (MAC_SIGNED) autoUpdater.quitAndInstall();

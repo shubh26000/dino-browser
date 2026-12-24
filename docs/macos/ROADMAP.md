@@ -10,7 +10,7 @@ The hosted upgrade test uses a fresh test credential authorized for the two veri
 
 ## GitHub updates
 
-Install 2.0.6 manually from 2.0.5. Starting with 2.0.6, Dino checks for newer Apple Silicon previews at startup and hourly. Turn off automatic checks in Settings → Privacy and security. Settings → About lets you check manually and open the verified installer. Quit Dino and drag the new app to Applications. Ad hoc builds cannot silently replace themselves.
+On 2.0.5, install the latest preview manually. Starting with 2.0.6, Dino checks for newer Apple Silicon previews at startup and hourly. Turn off automatic checks in Settings → Privacy and security. Settings → About lets you check manually and open the verified installer. Quit Dino and drag the new app to Applications. Ad hoc builds cannot silently replace themselves.
 
 Release maintainers should tag previews as `macos-vX.Y.Z-preview`, upload the matching DMG, ZIP and SHA256SUMS, then update `updates/macos-arm64.json` on main with the verified DMG version, byte count and SHA-256. Dino uses that fallback when the GitHub Releases API is unavailable.
 
@@ -18,8 +18,8 @@ Only a future Developer ID build should set `dinoSignedMac` in packaged metadata
 
 ## Try a verified build
 
-1. Open the [macOS preview workflow](https://github.com/shubh26000/dino-browser/actions/workflows/macos-preview.yml?query=branch%3Afeature%2Fmacos-preview) and choose a successful run on the preview branch.
-2. Download the Dino-Browser-macOS-arm64-preview artifact and extract the outer archive. Actions retains the files for 14 days. From the extracted directory, run `shasum -a 256 -c SHA256SUMS` to verify the DMG and ZIP.
+1. Open the [macOS preview workflow](https://github.com/shubh26000/dino-browser/actions/workflows/macos-preview.yml?query=branch%3Afeature%2Fmacos-dino-motion) and choose a successful run on the preview branch.
+2. Download the `mac-arm64-<commit>` artifact and extract the outer archive. Actions retains the files for 7 days. From the extracted directory, run `shasum -a 256 -c SHA256SUMS` to verify the DMG and ZIP.
 3. The DMG contains the application and an Applications shortcut. The ZIP contains the same application. Choose one format.
 
 These test builds use an ad hoc signature. macOS may block downloaded copies because they lack a Developer ID signature and notarization. Keep Gatekeeper enabled. You can build from a reviewed checkout on an Apple Silicon Mac using the commands below.
@@ -37,8 +37,8 @@ npm run package:mac:preview
 
 The build checks the executable architecture and code signature, then runs the packaged browser with a temporary profile. It exercises navigation, Command+[ history, Dock reopening, encrypted session and bookmark recovery, file downloads and private browsing history isolation. It creates and verifies a disk image and ZIP in `dist/mac-preview` and writes SHA256SUMS.
 
-## Before public distribution
+## Checks for a stable release
 
 - Check full screen, Retina scaling, trackpad direction and cancelled swipes on physical Apple Silicon hardware.
 - Test microphone and camera consent, equalizer output and device switching with real equipment.
-- Configure Developer ID signing, hardened runtime and Apple notarization. Verify a clean install, update and Keychain continuity before enabling automatic updates.
+- Configure Developer ID signing, hardened runtime and Apple notarization. Verify a clean install, update and Keychain continuity before enabling automatic installation.
