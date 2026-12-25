@@ -13,6 +13,7 @@ const findQuery = document.querySelector('#find-query');
 const findCount = document.querySelector('#find-count');
 const findMatchCase = document.querySelector('#find-match-case');
 const menuButton = document.querySelector('#browser-menu-button');
+menuButton.classList.add('dino-menu');
 const internalPage = document.querySelector('#internal-page');
 let internalPageMotion;
 const bookmarksBar = document.querySelector('#bookmarks-bar');
@@ -644,6 +645,27 @@ function makeEmptyState(message) {
   return empty;
 }
 
+// Session-only assignments. Repainting the library must not advance the photos.
+const tabPhotos = new Map();
+let remainingPhotos = [];
+let lastPhoto;
+
+function startWallpaper(settings) {
+  if (!settings.rotateWallpapers) return settings.wallpaper;
+  const id = browserState.activeTabId;
+  if (!tabPhotos.has(id)) {
+    if (!remainingPhotos.length) remainingPhotos = wallpaperCatalog.photos.map((photo) => photo.id);
+    const choices = remainingPhotos.filter((photo) => photo !== lastPhoto);
+    const next = !lastPhoto ? settings.wallpaper
+      : choices.at(Math.floor(Math.random() * choices.length))
+        || wallpaperCatalog.photos.find((photo) => photo.id !== lastPhoto)?.id || settings.wallpaper;
+    remainingPhotos = remainingPhotos.filter((photo) => photo !== next);
+    tabPhotos.set(id, next);
+  }
+  lastPhoto = tabPhotos.get(id);
+  return lastPhoto;
+}
+
 function renderHomePage() {
   const root = document.createElement('div');
   root.id = 'start-page';
@@ -1172,8 +1194,15 @@ function syncHomeSearchProvider(provider) {
 function renderStartPageContent(focusSearch = false) {
   const root = document.querySelector('#start-page');
   if (!root) return;
+  const changedTab = root.dataset.activeTab !== String(browserState.activeTabId);
+  if (changedTab) {
+    root.dataset.activeTab = String(browserState.activeTabId);
+    delete root.dataset.entrancePlayed;
+    if (root.querySelector('#customize-drawer:not([hidden])')) closeCustomizeDrawer();
+    root.querySelector('#shortcut-dialog[open]')?.close();
+  }
   const previousSearch = root.querySelector('.home-search-input');
-  const previousSearchValue = previousSearch?.value || '';
+  const previousSearchValue = changedTab ? '' : previousSearch?.value || '';
   const shouldRefocusSearch = document.activeElement === previousSearch;
   const focusedShortcutId = document.activeElement?.closest('.start-shortcut')?.dataset.shortcutId;
   const focusedWidgetId = document.activeElement?.closest('.start-widget')?.dataset.widgetId;
@@ -1182,9 +1211,13 @@ function renderStartPageContent(focusSearch = false) {
     && !document.body.classList.contains('reduce-effects');
   root.dataset.entrancePlayed = 'true';
   const settings = startPageValues();
-  const photo = wallpaperCatalog.photos.find(({ id }) => id === settings.wallpaper);
+  const wallpaper = startWallpaper(settings);
+  const photo = wallpaperCatalog.photos.find(({ id }) => id === wallpaper);
+  if (changedTab && settings.rotateWallpapers && library.settings.accentMode === 'wallpaper') {
+    void updateWallpaperAccent(wallpaper);
+  }
   const wallpaperSource = photo?.image || (settings.wallpaper === 'custom' ? settings.wallpaperUrl : null);
-  root.dataset.wallpaper = settings.wallpaper;
+  root.dataset.wallpaper = wallpaper;
   root.dataset.layout = settings.layout;
   window.clearInterval(wallpaperTimer);
   if (settings.wallpaper === 'time') {
@@ -1198,8 +1231,8 @@ function renderStartPageContent(focusSearch = false) {
     contentHost.className = 'start-content-layer';
     root.prepend(contentHost);
   }
-  const previousScrollTop = contentHost.querySelector('.start-content')?.scrollTop || 0;
-  const previousPageScrollTop = contentHost.scrollTop;
+  const previousScrollTop = changedTab ? 0 : contentHost.querySelector('.start-content')?.scrollTop || 0;
+  const previousPageScrollTop = changedTab ? 0 : contentHost.scrollTop;
   contentHost.replaceChildren();
   let backdrop = root.querySelector('.start-backdrop');
   if (!backdrop) {
@@ -1336,6 +1369,14 @@ function renderStartPageContent(focusSearch = false) {
   content.scrollTop = previousScrollTop;
   contentHost.scrollTop = previousPageScrollTop;
   if (playEntrance) {
+    if (changedTab) {
+      const glint = document.createElement('div');
+      glint.className = 'tab-glint';
+      glint.setAttribute('aria-hidden', 'true');
+      root.querySelector('.tab-glint')?.remove();
+      root.append(glint);
+      glint.addEventListener('animationend', () => glint.remove(), { once: true });
+    }
     const centerChildren = [...center.children];
     const entranceItems = [
       ...centerChildren,
@@ -1431,7 +1472,10 @@ function updateStartWallpaper(root, source) {
     }
     // Keep the current wallpaper underneath until the new layer is opaque.
     const style = window.getComputedStyle(layer);
-    const motion = layer.animate([{ opacity: 0 }, { opacity: 1 }], {
+    const frames = source
+      ? [{ opacity: 0, transform: 'scale(1.025)' }, { opacity: 1, transform: 'scale(1)' }]
+      : [{ opacity: 0 }, { opacity: 1 }];
+    const motion = layer.animate(frames, {
       duration: Number.parseFloat(style.getPropertyValue('--motion-wallpaper')),
       easing: style.getPropertyValue('--ease-out').trim(),
     });
@@ -1495,6 +1539,17 @@ function renderCustomizeDrawer() {
   const heading = document.createElement('h2');
   heading.textContent = 'Customize';
   drawer.append(close, heading);
+  const shuffleLabel = 'Shuffle photos on new tabs';
+  const shuffle = makeToggle(startPageValues().rotateWallpapers, shuffleLabel, (enabled) => {
+    const current = wallpaperCatalog.photos.find(({ id }) => id === root.dataset.wallpaper);
+    run(window.browser.updateStartPage({
+      rotateWallpapers: enabled,
+      wallpaper: current?.id || wallpaperCatalog.defaultId,
+      wallpaperPath: null,
+    }));
+  });
+  shuffle.dataset.startKey = 'rotateWallpapers';
+  addDrawerSetting(drawer, shuffleLabel, 'Choose a wallpaper below to keep it on every tab.', shuffle);
   for (const [name, wallpapers] of [['Photo wallpapers', wallpaperCatalog.photos], ['Gradients', wallpaperCatalog.colors]]) {
     const title = document.createElement('h3');
     title.textContent = name;
@@ -1671,7 +1726,7 @@ function syncStartPageControls() {
       : library.settings.theme === 'light' ? 'daylight' : library.settings.theme;
   });
   drawer.querySelectorAll('[data-start-wallpaper]').forEach((control) => {
-    control.setAttribute('aria-pressed', String(settings.wallpaper === control.dataset.startWallpaper));
+    control.setAttribute('aria-pressed', String(drawer.closest('#start-page').dataset.wallpaper === control.dataset.startWallpaper));
   });
 }
 
@@ -3711,6 +3766,12 @@ function renderWindowControls() {
 
 function renderState(state) {
   const previousInternalPage = browserState.internalPage;
+  const switchedHome = previousInternalPage === 'home'
+    && state.internalPage === 'home' && browserState.activeTabId !== state.activeTabId;
+  if (tabPhotos.size && state.tabs.length < browserState.tabs.length) {
+    const openTabs = new Set(state.tabs.map((tab) => tab.id));
+    for (const id of tabPhotos.keys()) if (!openTabs.has(id)) tabPhotos.delete(id);
+  }
   const previousError = browserState.error;
   browserState = state;
   toast.setAttribute('aria-live', isWebPageActive(state) ? 'off' : 'polite');
@@ -3775,6 +3836,7 @@ function renderState(state) {
     settingsPageEvents.abort();
     settingsPageEvents = undefined;
   }
+  if (switchedHome) renderStartPageContent(true);
   const tabSearchChanged = state.internalPage === 'tab-search'
     && getTabSearchSignature() !== tabSearchSignature;
   if (state.internalPage && (
@@ -3953,9 +4015,9 @@ function applySiteReactiveTheme(activeTab) {
 }
 
 
-async function updateWallpaperAccent() {
+async function updateWallpaperAccent(photoId) {
   const wallpaper = library.startPage;
-  let accent = [...wallpaperCatalog.photos, ...wallpaperCatalog.colors].find(({ id }) => id === wallpaper.wallpaper)?.accent || '#7b6cff';
+  let accent = [...wallpaperCatalog.photos, ...wallpaperCatalog.colors].find(({ id }) => id === (photoId || wallpaper.wallpaper))?.accent || '#7b6cff';
   if (wallpaper.wallpaper === 'custom' && wallpaper.wallpaperUrl?.startsWith('file:')) {
     try {
       const image = new Image();
@@ -4013,8 +4075,14 @@ function setLibrary(data) {
   )) void updateWallpaperAccent();
   const changedExtensions = JSON.stringify(previousLibrary.extensions) !== JSON.stringify(library.extensions)
     || previousLibrary.extensionSupportRestartRequired !== library.extensionSupportRestartRequired;
+  if (previousLibrary.startPage?.rotateWallpapers !== library.startPage.rotateWallpapers) {
+    tabPhotos.clear();
+    remainingPhotos = [];
+    lastPhoto = undefined;
+  }
   const startPageDisplay = (startPage) => startPage && JSON.stringify({
     wallpaper: startPage.wallpaper,
+    rotateWallpapers: startPage.rotateWallpapers,
     wallpaperUrl: startPage.wallpaperUrl,
     layout: startPage.layout,
     greetingName: startPage.greetingName,

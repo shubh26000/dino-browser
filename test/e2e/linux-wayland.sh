@@ -33,5 +33,6 @@ else
   eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
 fi
 node test/e2e/linux-preview.js "$DINO_EXE"
+node test/e2e/desktop-new-tab.js
 kill -0 "$compositor"
 if [[ "$XDG_CURRENT_DESKTOP" == KDE ]]; then kill -0 "$plasma"; fi

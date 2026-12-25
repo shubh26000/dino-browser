@@ -131,6 +131,7 @@ jobs:
           xvfb-run -a dbus-run-session -- bash -eo pipefail -c '
             eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
             node test/e2e/linux-preview.js "$DINO_EXE"
+            node test/e2e/desktop-new-tab.js
             node test/e2e/linux-graphics.js "$DINO_EXE"
             node test/e2e/profile-regressions.js --packaged
             node test/e2e/linux-upgrade.js "$DINO_EXE" "$NEXT_PACKAGE"

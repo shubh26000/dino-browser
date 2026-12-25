@@ -317,7 +317,10 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     const contents = windowState(win).target?.contents;
     if (contents && !contents.isDestroyed()) contents.reload();
   });
-  ipc('browser:sound-system', () => process.platform === 'win32' && shell.openExternal('ms-settings:sound'));
+  ipc('browser:sound-system', () => {
+    if (process.platform === 'linux') return require('./linux-sound').openLinuxSound();
+    return process.platform === 'win32' && shell.openExternal('ms-settings:sound');
+  });
   ipc('browser:sound-menu', ({ win }) => {
     const record = windowState(win).target;
     Menu.buildFromTemplate([

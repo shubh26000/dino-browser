@@ -320,7 +320,10 @@
     const capability = el('p', 'sound-description');
     output.append(el('p', 'sound-description', 'Check your system sound settings for spatial audio. Use one spatial effect at a time.'),
       labeled('Software spatial audio', mode), labeled('Stereo width', width), crossfeed.node, layoutRow, capability,
-      ...(api.linuxPreview ? [] : [button('Open Windows Sound settings', () => run(api.soundSystem()))]),
+      button(api.linuxPreview ? 'Open system sound settings' : 'Open Windows Sound settings', () => {
+        const unavailable = () => notice('Open Sound in your desktop settings to change output devices.');
+        void api.soundSystem().then(opened => { if (opened === false) unavailable(); }, unavailable);
+      }),
       button('Copy diagnostics', () => run(api.soundCopy().then(() => notice('Sound diagnostics copied.')))));
 
     wrapper.append(title, status, controls, canvas, bandRow, macros, warning, level, output);
