@@ -1,0 +1,34 @@
+name: Stage Linux 2.0.12 packages
+on:
+  push:
+    branches: [qa/linux-stage-212]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    if: github.repository == 'shubh26000/dino-browser' && github.run_attempt == 1
+    steps:
+      - name: Verify the tested artifact and upload only to the 2.0.12 draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: shubh26000/dino-browser
+        run: |
+          set -euo pipefail
+          tag=linux-v2.0.12-preview
+          run=51755867522
+          commit=aa63e6326daa4cef178bb9db9e64dfce2e693643
+          test "$(gh api repos/$GH_REPO/actions/runs/$run --jq '.conclusion')" = success
+          test "$(gh api repos/$GH_REPO/actions/runs/$run --jq '.head_sha')" = "$commit"
+          test "$(gh api repos/$GH_REPO/git/ref/tags/$tag --jq .object.sha)" = "$commit"
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh api repos/$GH_REPO/actions/artifacts/17837080788/zip > artifact.zip
+          echo '98295e21c3901388fa5eefe152b786e1f682e5e9f881310975e888fdae7815d8  artifact.zip' | sha256sum -c -
+          files=(Dino-Browser-2.0.12-linux-amd64-preview.deb Dino-Browser-2.0.12-linux-x86_64-preview.AppImage SHA256SUMS)
+          unzip -j artifact.zip "${files[@]}"
+          sha256sum "${files[@]:0:2}" | diff -u SHA256SUMS -
+          sha256sum "${files[@]}"
+          gh release upload "$tag" "${files[@]}"
+          gh release view "$tag" --json isDraft,assets --jq '{isDraft,assets:[.assets[]|{name,size,digest}]}'
