@@ -61,6 +61,7 @@ async function verify(executablePath) {
           await ui.getByText(format === 'deb' ? 'Debian preview.' : 'AppImage preview.', { exact: false }).waitFor({ state: 'attached' });
           await ui.getByText('Spatial and output', { exact: true }).first().waitFor({ state: 'attached' });
           assert.equal(await ui.getByText('Open Windows Sound settings').count(), 0);
+          await ui.locator('#settings-section-sound').getByText('Open system sound settings').waitFor({ state: 'attached' });
         } else {
           const library = await ui.evaluate(() => window.browser.getLibrary());
           assert.ok(library.bookmarks.some(b => b.url === url), 'Bookmark missing after restart');

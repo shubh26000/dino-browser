@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
 | 🖥️ **Windows · GitHub** | [**2.0.8 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.8/Dino-Browser-Setup-2.0.8.exe) | The standalone installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.8) |
 | 🍎 **macOS** | [**2.0.9 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.9-preview/Dino-Browser-2.0.9-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.9-preview/Dino-Browser-2.0.9-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.9-preview/SHA256SUMS) |
 | 📱 **Android** | [**0.6.17 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.17/Dino-Browser-Android-0.6.17-build24-preview.apk) | Android 8.0+. [Build 24 · Play Protect scan requested](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.17) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.17/Dino-Browser-Android-0.6.17-build24-preview.apk.sha256) |
-| 🐧 **Linux** | [**2.0.11 · DEB**](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.11-preview/Dino-Browser-2.0.11-linux-amd64-preview.deb) · [AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.11-preview/Dino-Browser-2.0.11-linux-x86_64-preview.AppImage) | x86-64 preview, unsigned. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.11-preview/SHA256SUMS) · [Installation and updates](#linux) |
+| 🐧 **Linux** | [**2.0.12 · DEB**](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.12-preview/Dino-Browser-2.0.12-linux-amd64-preview.deb) · [AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.12-preview/Dino-Browser-2.0.12-linux-x86_64-preview.AppImage) | x86-64 preview, unsigned. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.12-preview/SHA256SUMS) · [Installation and updates](#linux) |
 
 > [!WARNING]
 > **Android 0.6.17 · Installation unconfirmed.** On the emulator, Dino 0.6.15 downloaded and verified build 24. Play Protect requested a scan. We declined the scan and 0.6.15 stayed installed. Keep Play Protect enabled. If Android warns you, stop and keep your current version.
@@ -245,18 +245,20 @@ Protected media and streams that WebView cannot capture keep their original audi
 
 ## Linux
 
-[**2.0.11 preview**](https://github.com/shubh26000/dino-browser/releases/tag/linux-v2.0.11-preview) · [Installation guide](https://github.com/shubh26000/dino-browser/blob/feature/linux-preview/docs/Linux.md) · [Source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.11-preview)
+[**2.0.12 preview**](https://github.com/shubh26000/dino-browser/releases/tag/linux-v2.0.12-preview) · [Installation guide](https://github.com/shubh26000/dino-browser/blob/feature/linux-preview/docs/Linux.md) · [Source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.12-preview)
 
 Dino brings per-site Shields, private windows, tab search and the ten-band equalizer to x86-64 desktops. Unlock GNOME Keyring or KDE Wallet so Dino can open its encrypted profile.
 
 | Choose a package | Install | Update |
 | --- | --- | --- |
-| [Debian / Ubuntu](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.11-preview/Dino-Browser-2.0.11-linux-amd64-preview.deb) | Open the DEB with your package manager for desktop integration. | Select **Open installer**, approve the system prompt and reopen Dino. |
-| [Portable AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.11-preview/Dino-Browser-2.0.11-linux-x86_64-preview.AppImage) | Save it in a folder you own, mark it executable and run it as a regular user. | Choose **Restart to update** or quit normally. Dino replaces the file in place. |
+| [Debian / Ubuntu](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.12-preview/Dino-Browser-2.0.12-linux-amd64-preview.deb) | Open the DEB with your package manager for desktop integration. | Select **Open installer**, approve the system prompt and reopen Dino. |
+| [Portable AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.12-preview/Dino-Browser-2.0.12-linux-x86_64-preview.AppImage) | Save it in a folder you own, mark it executable and run it as a regular user. | Choose **Restart to update** or quit normally. Dino replaces the file in place. |
 
-**Install 2.0.11 manually once** if you tried the 2.0.8 test build. Dino then checks GitHub at startup and hourly, downloads matching Linux previews and verifies their SHA-256 digests. To check now, open **Settings → About → Check for updates**.
+**Install 2.0.12 manually once** if you tried the 2.0.8 test build. Dino then checks GitHub at startup and hourly, downloads matching Linux previews and verifies their SHA-256 digests. To check now, open **Settings → About → Check for updates**.
 
-Version 2.0.11 fixes AppImage restarts on FUSE. When upgrading from 2.0.10 or earlier, quit normally after the download and reopen the same file. The old version handles the first restart. Confirm the installed version in **Settings → About**.
+Version 2.0.12 adds per-tab photo rotation, a short new-tab transition, the black Dino menu animation and a shortcut to system sound controls.
+
+Version 2.0.11 fixed AppImage restarts on FUSE. When upgrading from 2.0.10 or earlier, quit normally after the download and reopen the same file. The old version handles the first restart. Confirm the installed version in **Settings → About**.
 
 [Linux tests](.github/workflows/linux-preview.yml) cover X11, native Wayland on KDE Plasma and Weston, FUSE and extraction mode. Hosted checks use software rendering. Physical GPU acceleration remains unverified.
 
@@ -298,7 +300,7 @@ The DMG, ZIP and checksums appear in `dist/mac-preview/`. See the [Mac build and
 <details>
 <summary><strong>Linux · x86-64</strong></summary>
 
-Use the [Linux preview source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.11-preview) with Node.js 22 on Linux. The DEB and AppImage are written to `dist/`.
+Use the [Linux preview source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.12-preview) with Node.js 22 on Linux. The DEB and AppImage are written to `dist/`.
 
 ```sh
 npm ci
@@ -335,7 +337,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Windows Store preview | [Microsoft Store](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store manages updates independently of GitHub releases. |
 | Windows standalone | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
 | macOS preview | `macos-v2.0.9-preview` | Apple Silicon DMG and ZIP with SHA-256 checksums. Automatic checks and verified downloads, with manual installation. |
-| Linux preview | `linux-v2.0.11-preview` | GitHub delivers verified downloads for AppImage and Debian installations. |
+| Linux preview | `linux-v2.0.12-preview` | GitHub delivers verified downloads for AppImage and Debian installations. |
 | Android preview | `android-v0.6.17` | Build 24 disables debugging and keeps the preview signing certificate. The updater verifies the APK before handing it to Android for confirmation. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
@@ -349,7 +351,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | :--- | :--- | :--- |
 | Windows | [Compatibility](MANUAL_QA.md) · [Gestures](docs/gestures/MANUAL_QA.md) · [Sound](docs/audio/ARCHITECTURE.md) | [Windows privacy](PRIVACY.md) |
 | macOS | [Build and testing](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.9-preview/docs/macos/ROADMAP.md) · [Source](https://github.com/shubh26000/dino-browser/tree/macos-v2.0.9-preview) | [Mac privacy](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.9-preview/PRIVACY.md) |
-| Linux | [Install, update and build](https://github.com/shubh26000/dino-browser/blob/feature/linux-preview/docs/Linux.md) · [Source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.11-preview) | [Linux privacy](https://github.com/shubh26000/dino-browser/blob/linux-v2.0.11-preview/PRIVACY.md) |
+| Linux | [Install, update and build](https://github.com/shubh26000/dino-browser/blob/feature/linux-preview/docs/Linux.md) · [Source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.12-preview) | [Linux privacy](https://github.com/shubh26000/dino-browser/blob/linux-v2.0.12-preview/PRIVACY.md) |
 | Android | [Settings](android/SETTINGS.md) · [Known limitations](android/README.md#known-gaps) · [Testing](android/MANUAL_QA.md) | [Android privacy](android/PRIVACY.md) |
 
 [Report a bug](https://github.com/shubh26000/dino-browser/issues) with your platform, Dino version and steps to reproduce it.

@@ -45,7 +45,18 @@ async function verify(url, software) {
     const drm = await fs.readdir('/dev/dri').catch(e => { if (e.code === 'ENOENT') return []; throw e; });
     const renderNode = drm.some(n => /^renderD\d+$/.test(n));
     const result = await app.evaluate(async ({ app, webContents }, fixture) => {
-      const page = webContents.getAllWebContents().find(wc => wc.getURL() === fixture.url);
+      // History can be recorded before the renderer commits the navigation.
+      // Wait for the actual document in the web view before reading pixels.
+      const deadline = Date.now() + 15000;
+      let page;
+      do {
+        page = webContents.getAllWebContents().find(wc =>
+          !wc.isDestroyed() && wc.getURL() === fixture.url && !wc.isLoadingMainFrame());
+        if (page) break;
+        await new Promise(resolve => setTimeout(resolve, 40));
+      } while (Date.now() < deadline);
+      if (!page) throw new Error('Graphics fixture did not finish navigating');
+
       const pixels = await page.executeJavaScript(fixture.code);
       const screenshot = await page.capturePage({ x: 64, y: 32, width: 1, height: 1 });
       const status = app.getGPUFeatureStatus();
