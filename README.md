@@ -33,11 +33,11 @@ https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
 | 🖥️ **Windows · Store** | [**Get the free preview**](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store handles installation and updates. |
 | 🖥️ **Windows · GitHub** | [**2.0.11 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.11/Dino-Browser-Setup-2.0.11.exe) | The standalone installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.11) |
 | 🍎 **macOS** | [**2.0.11 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.11-preview/Dino-Browser-2.0.11-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.11-preview/Dino-Browser-2.0.11-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.11-preview/SHA256SUMS) |
-| 📱 **Android** | [**0.6.18 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.18/Dino-Browser-Android-0.6.18-build25-preview.apk) | Android 8.0+. [Build 25 · Play Protect scan requested](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.18) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.18/Dino-Browser-Android-0.6.18-build25-preview.apk.sha256) |
+| 📱 **Android** | [**0.6.19 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.19/Dino-Browser-Android-0.6.19-build26-preview.apk) | Android 8.0+. [Build 26 · Play Protect notice](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.19) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.19/Dino-Browser-Android-0.6.19-build26-preview.apk.sha256) |
 | 🐧 **Linux** | [**2.0.12 · DEB**](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.12-preview/Dino-Browser-2.0.12-linux-amd64-preview.deb) · [AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.12-preview/Dino-Browser-2.0.12-linux-x86_64-preview.AppImage) | x86-64 preview, unsigned. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.12-preview/SHA256SUMS) · [Installation and updates](#linux) |
 
 > [!WARNING]
-> **Android 0.6.18 preview** · On our emulator, 0.6.17 downloaded and verified build 25. After we confirmed the update, Play Protect requested a scan. We declined, so 0.6.17 stayed installed. Keep Play Protect enabled. Stop if Android warns you or blocks installation.
+> **Android 0.6.19 preview** · A user reported that Play Protect said the app looked safe after scanning the previous preview on their phone. That result applies to the APK they scanned. On our emulator, 0.6.18 downloaded and verified 0.6.19, but Play Protect requested a new scan after we tapped Update. We declined, so 0.6.18 stayed installed. Keep Play Protect enabled and stop if Android warns you or blocks installation. [Upgrade test and release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.19)
 >
 > **macOS** · Gatekeeper may block this ad hoc preview. Keep Gatekeeper enabled.
 
@@ -237,7 +237,7 @@ The floating dock sits over the website, so the page keeps its size when the con
 
 | Feature | Try it |
 | :--- | :--- |
-| 🌲 Start page | Open **Customize** to change Redwood Mist, the clock, shortcuts and widgets. Hold the search engine icon to switch providers. |
+| 🌲 Start page | Open **Customize** to shuffle photos on new tabs or pin a favorite. Upgrading keeps your current wallpaper. Hold the search engine icon to switch providers. |
 | 🔖 Bookmarks | Hold the bookmark icon to open saved pages. Search by title, URL or folder, sort alphabetically or by date, and open a result in a new tab. |
 | 🗂️ Tabs | Switch between a preview grid and a compact list. Search, pin, group, reorder or reopen tabs. Calibrate swipes in **Settings → Gestures**. |
 | 🎧 Sound | Open **Menu → Sound** to compare presets, adjust ten bands, watch the output meter and save profiles per site. Export custom presets as JSON. |
@@ -246,15 +246,16 @@ The floating dock sits over the website, so the page keeps its size when the con
 
 **Updates** · Open **Settings → Updates** to check for the latest public preview. Android asks you to confirm installation. See the [Android installation guide](android/README.md#download-the-public-android-preview).
 
-**New in 0.6.18** · Interrupted updates no longer replace newer tabs with an old session. Home cards show the start page, opening links clears unfinished searches, and long page titles no longer create duplicate history entries. Bookmark imports now handle longer URLs and larger HTML exports.
+**New in 0.6.19** · Hold **Menu** to jump to four Settings shortcuts. Open **Notes** on a regular start page for a local notebook and checklist. Use **Tab actions → Recently closed** to restore a specific page. In **Settings → Sound**, adjust stereo width or turn on headphone crossfeed.
 
 Protected media and streams that WebView cannot capture keep their original audio. Supported videos can use picture-in-picture.
 
 <details>
-<summary><strong>Android patch history · 0.2.0 to 0.6.18</strong></summary>
+<summary><strong>Android patch history · 0.2.0 to 0.6.19</strong></summary>
 
 | Build | Highlights |
 | --- | --- |
+| [0.6.19 · build 26](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.19) | Adds per-tab wallpapers, new-tab and menu animation, local notes and tasks, tab recovery, keyboard shortcuts, stereo controls and faster Settings access. |
 | [0.6.18 · build 25](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.18) | Fixes tab recovery, Home card labels, incoming links, history duplicates, and encrypted and HTML bookmark imports. |
 | [0.6.17 · build 24](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.17) | Adds back gesture feedback, search shortcuts and encrypted bookmark transfer. The updater skips the unreleased 0.6.16. Play Protect may prevent installation. |
 | [0.6.15 · build 22](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.15) | Swipe to close tabs, named Undo, bookmark search fixes and safer library recovery. |
@@ -374,7 +375,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Windows standalone | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
 | macOS preview | `macos-v2.0.11-preview` | Apple Silicon DMG and ZIP with SHA-256 checksums. Automatic checks and verified downloads, with manual installation. |
 | Linux preview | `linux-v2.0.12-preview` | GitHub delivers verified downloads for AppImage and Debian installations. |
-| Android preview | `android-v0.6.18` | Build 25 disables debugging and keeps the preview signing certificate. The updater verifies the APK before handing it to Android for confirmation. |
+| Android preview | `android-v0.6.19` | Build 26 disables debugging and keeps the preview signing certificate. The updater verifies the APK before handing it to Android for confirmation. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
 
 </details>

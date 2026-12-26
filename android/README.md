@@ -2,10 +2,18 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. Looking for the desktop browser? See [Windows](../README.md#windows) or the [macOS preview for Apple Silicon](../README.md#macos).
 
-## Dino Glass 0.6.18 · build 25
+## Dino Glass 0.6.19 · build 26
 
 > [!WARNING]
-> **Android 0.6.18 is a preview.** It uses the original development certificate. Android may request a Play Protect scan. Keep Play Protect enabled. If Android warns you or blocks installation, stop and keep your current version.
+> **Android 0.6.19 is a preview.** It uses the original development certificate. A user reported that Play Protect said the app looked safe after scanning the previous preview on their phone. That result applies to the APK they scanned. On our emulator, 0.6.18 downloaded and verified 0.6.19, but Play Protect requested a new scan after we tapped Update. We declined, so 0.6.18 stayed installed. Keep Play Protect enabled and stop if Android warns you or blocks installation.
+
+- **Settings** now puts Updates, Search engine, Customize start page and Modified at the top. Hold the menu button to get there directly.
+- **New tabs** open with a brief light sweep. New profiles start with Redwood Mist and rotate photos. Existing wallpapers stay pinned until you enable **Shuffle photos on new tabs**. The menu button animates into a black Dino mark. Reduced motion skips these effects.
+- **Notes & tasks** lives on the regular start page. Use Save to store a note and up to 50 checklist items in the encrypted local library.
+- **Tab actions → Recently closed** restores an individual page from up to ten entries in the current session. Clearing browsing history removes closed tabs in the selected time range. On a keyboard, try Ctrl+Shift+A, Ctrl+Shift+T and Ctrl+Tab.
+- **Settings → Sound** adds headphone crossfeed and a stereo width slider for supported EQ playback. Set width to 0 for mono or 100 for original stereo.
+
+### Highlights from 0.6.18
 
 - **Tab recovery** discards an abandoned update snapshot when browsing continues. A successful installation can still restore regular tabs once.
 - **Navigation** shows the start page label and icon on Home tabs and closes unfinished address edits when an incoming link opens. Repeated visits with long titles no longer duplicate consecutive history entries.
@@ -78,11 +86,11 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 
 ## Download the public Android preview
 
-[**Download 0.6.18 · build 25**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.18/Dino-Browser-Android-0.6.18-build25-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.18) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.18/Dino-Browser-Android-0.6.18-build25-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.17)
+[**Download 0.6.19 · build 26**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.19/Dino-Browser-Android-0.6.19-build26-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.19) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.19/Dino-Browser-Android-0.6.19-build26-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.18)
 
-On 0.6.17, open **Settings → Updates → Check for updates**. Build 25 uses the same package and preview certificate as 0.6.17 with debugging disabled. Android 8.0 or newer is required.
+On 0.6.18, open **Settings → Updates → Check for updates**. Build 26 uses the same package and preview certificate as 0.6.18 with debugging disabled. Android 8.0 or newer is required.
 
-Android may ask for confirmation or a Play Protect scan. If you see a warning or block, stop. Keep Play Protect enabled. See [manual QA](MANUAL_QA.md) for physical-device checks.
+**Upgrade check from 0.6.18** · After we declined the scan, Android reported a verification failure. The two test tabs and bookmark remained available. With several browser activities open, the old Updates panel continued to show “Waiting for Android” until we reopened Dino. Check the installed version in Android’s app information if the status is unclear. See [manual QA](MANUAL_QA.md) for physical-device checks.
 
 ## Build and run
 
@@ -150,7 +158,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 Public Android previews starting with 0.6.3 use the installed updater’s Android tag format. Each release includes an APK, its checksum and `latest.json`. The 0.6.3 release on the original Android-only repository brings older installs onto the unified GitHub feed.
 
-For 0.6.18 build 25, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
+For 0.6.19 build 26, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
 
 Public previews are published separately from the production workflow. Attach the original-key preview APK, its SHA-256 file and matching `latest.json` to a public `android-v<version>` release. The Android updater skips drafts and GitHub prereleases. Keep the desktop release selected as Latest.
 
