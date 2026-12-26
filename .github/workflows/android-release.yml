@@ -17,6 +17,7 @@ on:
       - '!android-v0.6.16'
       - '!android-v0.6.17'
       - '!android-v0.6.18'
+      - '!android-v0.6.19'
 
 permissions:
   contents: write
