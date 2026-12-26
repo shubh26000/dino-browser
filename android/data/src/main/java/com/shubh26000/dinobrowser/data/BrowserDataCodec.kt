@@ -11,6 +11,8 @@ internal object BrowserDataCodec {
 
     fun encode(data: BrowserData): ByteArray = JSONObject().apply {
         put("schema", 3)
+        put("notes", data.notes.take(8000))
+        put("tasks", JSONArray(data.tasks.take(50).map { JSONObject().put("text", it.text.take(200)).put("done", it.done) }))
         put(
             "preferences",
             JSONObject().apply {
@@ -31,6 +33,7 @@ internal object BrowserDataCodec {
                 put("showSearchBox", data.preferences.showSearchBox)
                 put("showShortcuts", data.preferences.showShortcuts)
                 put("wallpaper", data.preferences.wallpaper.name)
+                put("shufflePhotos", data.preferences.shufflePhotos)
                 put("startWidgets", data.preferences.startWidgets)
                 put("pageGestures", data.preferences.pageGestures)
                 put("invertGestures", data.preferences.invertGestures)
@@ -61,6 +64,8 @@ internal object BrowserDataCodec {
                 put("privateNotification", data.preferences.privateNotification)
                 put("soundEnabled", data.preferences.soundEnabled)
                 put("soundLimiter", data.preferences.soundLimiter)
+                put("soundCrossfeed", data.preferences.soundCrossfeed)
+                put("stereoWidth", data.preferences.stereoWidth)
                 put("soundPreamp", data.preferences.soundPreamp)
                 put("rememberEqualizer", data.preferences.rememberEqualizer)
                 put("soundCompareToggle", data.preferences.soundCompareToggle)
@@ -197,7 +202,14 @@ internal object BrowserDataCodec {
         } else {
             savedWallpaper
         }
+        val tasks = state.optJSONArray("tasks")
         return BrowserData(
+            notes = state.text("notes", 8000),
+            tasks = (0 until minOf(50, tasks?.length() ?: 0)).mapNotNull { index ->
+                val item = tasks?.optJSONObject(index) ?: return@mapNotNull null
+                val text = item.text("text", 200).trim()
+                if (text.isEmpty()) null else StartTask(text, item.flag("done"))
+            },
             preferences = Preferences(
                 engine = choice(prefs.text("engine", 32), SearchEngine.Google),
                 theme = choice(prefs.text("theme", 32), BrowserTheme.Dino),
@@ -216,6 +228,8 @@ internal object BrowserDataCodec {
                 showSearchBox = !previousStartDefaults && prefs.flag("showSearchBox", false),
                 showShortcuts = !previousStartDefaults && prefs.flag("showShortcuts", state.has("shortcuts")),
                 wallpaper = wallpaper,
+                // Old versions offered only pinned photos. Keep existing choices on upgrade.
+                shufflePhotos = prefs.flag("shufflePhotos", !prefs.has("wallpaper")) && wallpaper != StartWallpaper.Theme,
                 startWidgets = !previousStartDefaults && prefs.flag("startWidgets", false),
                 pageGestures = prefs.flag("pageGestures", true),
                 invertGestures = prefs.flag("invertGestures"),
@@ -246,6 +260,8 @@ internal object BrowserDataCodec {
                 privateNotification = prefs.flag("privateNotification", true),
                 soundEnabled = prefs.flag("soundEnabled", true),
                 soundLimiter = prefs.flag("soundLimiter", true),
+                soundCrossfeed = prefs.flag("soundCrossfeed", false),
+                stereoWidth = prefs.optInt("stereoWidth", 100).coerceIn(0, 150),
                 soundPreamp = prefs.optInt("soundPreamp").coerceIn(-12, 6),
                 rememberEqualizer = prefs.flag("rememberEqualizer", true),
                 soundCompareToggle = prefs.flag("soundCompareToggle", false),

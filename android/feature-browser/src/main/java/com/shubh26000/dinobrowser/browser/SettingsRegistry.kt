@@ -9,6 +9,7 @@ import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.ShieldsLevel
 import com.shubh26000.dinobrowser.data.ToolbarSlot
+import com.shubh26000.dinobrowser.data.withShuffle
 
 internal enum class SettingCommand { Toolbar, Tiles, Menu, GlassCatalog, DefaultBrowser, Downloads, History, Reset, About, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
 
@@ -183,6 +184,8 @@ internal object SettingsRegistry {
             Preferences::soundLimiter,
             { p, v -> p.copy(soundLimiter = v) }
         ),
+        toggle("sound", "crossfeed", R.string.pref_crossfeed_title, R.string.pref_crossfeed_summary, R.string.pref_crossfeed_keywords, "soundCrossfeed", Preferences::soundCrossfeed, { p, v -> p.copy(soundCrossfeed = v) }),
+        range("sound", "width", R.string.pref_width_title, R.string.pref_width_summary, R.string.pref_width_keywords, "stereoWidth", 0..150, Preferences::stereoWidth, { p, v -> p.copy(stereoWidth = v) }),
         range(
             "sound", "preamp", R.string.extra_sound_preamp_title, R.string.extra_sound_preamp_summary, R.string.extra_sound_preamp_keywords,
             "soundPreamp", -12..6, Preferences::soundPreamp, { p, v -> p.copy(soundPreamp = v) }
@@ -294,6 +297,7 @@ internal object SettingsRegistry {
         toggle("general", "address-display", R.string.pref_general_address_display_title, R.string.pref_general_address_display_summary, R.string.pref_general_address_display_words, "fullAddress", Preferences::fullAddress, { p, v -> p.copy(fullAddress = v) }),
         toggle("general", "startup", R.string.pref_general_startup_title, R.string.pref_general_startup_summary, R.string.pref_general_startup_words, "restoreTabs", Preferences::restoreTabs, { p, v -> p.copy(restoreTabs = v) }),
         toggle("general", "external-links", R.string.pref_general_external_links_title, R.string.pref_general_external_links_summary, R.string.pref_general_external_links_words, "externalNewTab", Preferences::externalNewTab, { p, v -> p.copy(externalNewTab = v) }),
+        toggle("start-page", "shuffle", R.string.pref_shuffle_title, R.string.pref_shuffle_summary, R.string.pref_shuffle_keywords, "shufflePhotos", Preferences::shufflePhotos, { p, v -> p.withShuffle(v) }),
         toggle("start-page", "clock", R.string.pref_start_page_clock_title, R.string.pref_start_page_clock_summary, R.string.pref_start_page_clock_words, "showClock", Preferences::showClock, { p, v -> p.copy(showClock = v) }),
         toggle("start-page", "clock-format", R.string.pref_start_page_clock_format_title, R.string.pref_start_page_clock_format_summary, R.string.pref_start_page_clock_format_words, "clock24", Preferences::clock24, { p, v -> p.copy(clock24 = v) }, Preferences::showClock),
         toggle("start-page", "date", R.string.pref_start_page_date_title, R.string.pref_start_page_date_summary, R.string.pref_start_page_date_words, "showDate", Preferences::showDate, { p, v -> p.copy(showDate = v) }, Preferences::showClock),

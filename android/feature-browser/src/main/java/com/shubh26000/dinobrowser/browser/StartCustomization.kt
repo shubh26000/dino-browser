@@ -58,6 +58,7 @@ import com.shubh26000.dinobrowser.data.Shortcut
 import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.data.defaultShortcuts
 import com.shubh26000.dinobrowser.data.isWebAddress
+import com.shubh26000.dinobrowser.data.withShuffle
 import com.shubh26000.dinobrowser.glass.GlassBackdrop
 import com.shubh26000.dinobrowser.glass.GlassSegmented
 import com.shubh26000.dinobrowser.ui.DinoIconButton
@@ -153,6 +154,11 @@ internal fun StartCustomization(
     OverlaySurface("Customize start page", prefs, detent, { detent = it }, close, anchored = false, backdrop = backdrop) {
         GlassSegmented(listOf("Wallpapers", "Start page"), section, { section = it }, Modifier.padding(horizontal = DinoMetrics.gutter))
         if (section == 0) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter)) {
+                CustomizeToggle("Shuffle photos on new tabs", prefs.shufflePhotos) { enabled ->
+                    preferences { it.withShuffle(enabled) }
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(136.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth().revealDinoContent(section, distance = 8.dp, initialAlpha = .72f),
@@ -161,7 +167,7 @@ internal fun StartCustomization(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(wallpaperGallery, key = StartWallpaper::name) { wallpaper ->
-                    WallpaperTile(wallpaper, prefs.wallpaper == wallpaper) { preferences { it.copy(wallpaper = wallpaper) } }
+                    WallpaperTile(wallpaper, !prefs.shufflePhotos && prefs.wallpaper == wallpaper) { preferences { it.copy(wallpaper = wallpaper, shufflePhotos = false) } }
                 }
             }
             val credit = wallpaperCredit(prefs.wallpaper) ?: "Dino artwork".takeUnless { prefs.wallpaper == StartWallpaper.Theme }

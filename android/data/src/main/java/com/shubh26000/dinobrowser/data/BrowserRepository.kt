@@ -48,6 +48,10 @@ class BrowserRepository(private val context: Context) {
         }
     }
 
+    suspend fun saveNotebook(notes: String, tasks: List<StartTask>) = update(retainPrevious = false) {
+        it.copy(notes = notes.take(8000), tasks = tasks.take(50))
+    }
+
     suspend fun changePreferences(change: (Preferences) -> Preferences) = update { it.copy(preferences = change(it.preferences)) }
 
     suspend fun changeShortcuts(change: (List<Shortcut>) -> List<Shortcut>) = update { before ->

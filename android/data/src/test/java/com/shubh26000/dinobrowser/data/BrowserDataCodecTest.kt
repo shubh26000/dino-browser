@@ -13,6 +13,20 @@ import org.junit.rules.TemporaryFolder
 
 class BrowserDataCodecTest {
     @Test
+    fun notebookAndWallpaperUpgradeRoundTrip() {
+        val sample = BrowserData(notes = "Two\nlines", tasks = listOf(StartTask("Buy tea", true), StartTask("Read")))
+        val loaded = BrowserDataCodec.decode(BrowserDataCodec.encode(sample))
+        assertEquals(sample.notes, loaded.notes)
+        assertEquals(sample.tasks, loaded.tasks)
+        assertTrue(loaded.preferences.shufflePhotos)
+        val legacy = """{"schema":3,"preferences":{"wallpaper":"Aurora","startPageLayoutRevision":3}}"""
+        val existing = BrowserDataCodec.decode(legacy.toByteArray()).preferences
+        assertEquals(StartWallpaper.Aurora, existing.wallpaper)
+        assertFalse(existing.shufflePhotos)
+        assertEquals(StartWallpaper.RedwoodMist, existing.copy(wallpaper = StartWallpaper.Theme).withShuffle(true).wallpaper)
+    }
+
+    @Test
     fun allDomainExceptionsSurviveRestart() {
         val domains = (1..125).map { "host$it.example.org" }.toSet()
         val data = BrowserData(preferences = Preferences(sites = mapOf("example.org" to SitePreferences(allowedDomains = domains))))
@@ -23,6 +37,8 @@ class BrowserDataCodecTest {
     fun revisionPreferencesAndTabOrderRoundTrip() {
         val preferences = Preferences(
             wallpaper = StartWallpaper.Waterfall,
+            stereoWidth = 125,
+            soundCrossfeed = true,
             soundOutput = SoundOutput.Headphones,
             soundUseRoute = true,
             gestureDistance = 94,

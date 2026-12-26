@@ -24,6 +24,7 @@ internal object EqualizerEngine {
     fun configure(web: WebView, rules: SitePreferences, p: Preferences, compare: Boolean) {
         if (!supported) return
         val configuration = JSONObject().put("enabled", p.soundEnabled && rules.equalizer && !rules.muted)
+            .put("crossfeed", p.soundCrossfeed).put("width", p.stereoWidth)
             .put("gain", p.soundPreamp).put("limiter", p.soundLimiter).put("compare", compare)
             .put("bands", JSONArray(rules.bands.map { it.coerceIn(-12, 12) }))
         web.evaluateJavascript("window.__dinoAudio?.configure(" + configuration + ")", null)

@@ -111,6 +111,7 @@ data class Preferences(
     val showSearchBox: Boolean = false,
     val showShortcuts: Boolean = true,
     val wallpaper: StartWallpaper = defaultStartWallpaper,
+    val shufflePhotos: Boolean = true,
     val startWidgets: Boolean = false,
     val haptic: Boolean = true,
     val swipePanel: Boolean = true,
@@ -129,6 +130,8 @@ data class Preferences(
     val privateNotification: Boolean = true,
     val soundEnabled: Boolean = true,
     val soundLimiter: Boolean = true,
+    val soundCrossfeed: Boolean = false,
+    val stereoWidth: Int = 100,
     val soundPreamp: Int = 0,
     val rememberEqualizer: Boolean = true,
     val soundCompareToggle: Boolean = false,
@@ -213,13 +216,22 @@ data class SavedTab(val id: String, val url: String?, val title: String, val pin
 data class SavedSession(val active: String?, val tabs: List<SavedTab>)
 data class PendingUpdateSession(val versionCode: Long, val session: SavedSession)
 
+fun Preferences.withShuffle(enabled: Boolean): Preferences = copy(
+    shufflePhotos = enabled,
+    wallpaper = if (enabled && wallpaper == StartWallpaper.Theme) defaultStartWallpaper else wallpaper
+)
+
+data class StartTask(val text: String, val done: Boolean = false)
+
 data class BrowserData(
     val preferences: Preferences = Preferences(),
     val bookmarks: List<Bookmark> = emptyList(),
     val history: List<Visit> = emptyList(),
     val shortcuts: List<Shortcut>? = null,
     val session: SavedSession? = null,
-    val pendingUpdate: PendingUpdateSession? = null
+    val pendingUpdate: PendingUpdateSession? = null,
+    val notes: String = "",
+    val tasks: List<StartTask> = emptyList()
 )
 
 internal const val MAX_URL_LENGTH = 8192

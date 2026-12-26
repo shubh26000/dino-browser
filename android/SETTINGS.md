@@ -1,5 +1,7 @@
 # Dino Android Settings
 
+Hold **Menu** to open Settings. The top tiles open Updates (GitHub edition), Search engine, Customize start page and Modified. Use Modified to see which settings differ from their defaults.
+
 Each row below corresponds to the standalone Android app’s `SettingsRegistry`. Settings, command search, and `dino://settings/<section>/<id>` use the same entries. Device preferences and host overrides are stored in the encrypted browser library. The schema preserves values from the 0.2.0 preview.
 
 | ID | Default | Applied in |
@@ -9,6 +11,7 @@ Each row below corresponds to the standalone Android app’s `SettingsRegistry`.
 | `general/address-display` | Off | BrowserScreen.AddressBar |
 | `general/startup` | On | BrowserRepository.saveSession |
 | `general/external-links` | On | BrowserScreen external intent effect |
+| `start-page/shuffle` | On for new profiles | Rotate photos per tab. Choosing a wallpaper pins it. |
 | `start-page/clock` | On | BrowserStart |
 | `start-page/clock-format` | Off | BrowserStart clock format |
 | `start-page/date` | On | BrowserStart date |
@@ -51,6 +54,8 @@ Each row below corresponds to the standalone Android app’s `SettingsRegistry`.
 | `private/notification` | On | PrivateActivity, subject to Android permission |
 | `private/notification-permission` | Action | Android notification settings |
 | `sound/enabled` | On | EqualizerEngine master control, per-site processing starts off |
+| `sound/crossfeed` | Off | Blend low frequencies between channels during EQ playback |
+| `sound/width` | 100% | Set the stereo width from 0% (mono) to 150% |
 | `sound/limiter` | On | Sound graph limiter |
 | `sound/preamp` | 0 dB | Sound graph input gain |
 | `sound/remember` | On | BrowserScreen per-site curve persistence |

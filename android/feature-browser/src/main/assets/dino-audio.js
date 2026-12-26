@@ -35,6 +35,12 @@
     const g = graph;
     ramp(g.pre.gain, Math.pow(10, (config.gain || 0) / 20));
     for (let i = 0; i < bands.length; i++) ramp(g.filters[i].gain, config.bands[i] || 0);
+    // Preserve the centre signal. At 100% width the matrix is the identity.
+    const width = Math.max(0, Math.min(150, Number.isFinite(config.width) ? config.width : 100)) / 100;
+    const bleed = config.crossfeed ? 0.15 : 0;
+    ramp(g.same.gain, (1 + width) * .5 * (1 - bleed));
+    ramp(g.other.gain, (1 - width) * .5 * (1 - bleed));
+    ramp(g.feed.gain, bleed);
     ramp(g.comp.wet.gain, config.limiter ? 1 : 0);
     ramp(g.comp.dry.gain, config.limiter ? 0 : 1);
     ramp(g.eq.gain, config.compare ? 0 : 1);
@@ -70,12 +76,23 @@
       source.connect(meterIn); meterIn.connect(pre); meterIn.connect(direct);
       let tail = pre;
       for (const filter of filters) { tail.connect(filter); tail = filter; }
-      tail.connect(limiter); tail.connect(compDry); limiter.connect(compWet);
+      // Upmix mono before splitting so speech stays centred in both ears.
+      pre.channelCount = 2; pre.channelCountMode = "explicit";
+      const same = audio.createGain(), other = audio.createGain(), feed = audio.createGain();
+      const split = audio.createChannelSplitter(2), swap = audio.createChannelMerger(2);
+      const low = audio.createBiquadFilter(), mix = audio.createGain();
+      low.type = "lowpass"; low.frequency.value = 850; low.Q.value = -3;
+      other.gain.value = feed.gain.value = 0;
+      tail.connect(same); same.connect(mix); tail.connect(split);
+      split.connect(swap, 0, 1); split.connect(swap, 1, 0);
+      swap.connect(other); other.connect(mix);
+      swap.connect(low); low.connect(feed); feed.connect(mix);
+      mix.connect(limiter); mix.connect(compDry); limiter.connect(compWet);
       compWet.connect(eq); compDry.connect(eq); eq.connect(meterOut); direct.connect(meterOut);
       meterOut.connect(volume); volume.connect(audio.destination);
-      graph = { el, stream, src: el.currentSrc, pre, eq, direct, volume, filters, comp: { wet: compWet, dry: compDry },
+      graph = { el, stream, same, other, feed, src: el.currentSrc, pre, eq, direct, volume, filters, comp: { wet: compWet, dry: compDry },
         meterIn, meterOut, bufIn: new Float32Array(256), bufOut: new Float32Array(256),
-        nodes: [source, meterIn, meterOut, pre, eq, direct, volume, limiter, compWet, compDry, ...filters],
+        nodes: [same, other, feed, split, swap, low, mix, source, meterIn, meterOut, pre, eq, direct, volume, limiter, compWet, compDry, ...filters],
         ownsMute: false, signal: 0, started: performance.now() };
       state.mode = "checking"; settings();
     } catch (_) {

@@ -159,6 +159,8 @@ class PrivateAndAudioTest {
                             rememberEqualizer = true,
                             soundPreamp = 0,
                             soundLimiter = true,
+                            soundCrossfeed = true,
+                            stereoWidth = 125,
                             soundCompareToggle = true,
                             toolbar = listOf(ToolbarSlot.Home, ToolbarSlot.Sound, ToolbarSlot.Tabs, ToolbarSlot.Menu)
                         )

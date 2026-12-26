@@ -8,15 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,7 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.shubh26000.dinobrowser.data.BrowserLayout
@@ -43,46 +41,63 @@ internal fun SettingsShortcuts(
     updateAvailable: Boolean,
     onEngine: () -> Unit,
     onStart: () -> Unit,
-    onUpdates: () -> Unit
+    onUpdates: () -> Unit,
+    modifiedCount: Int,
+    onModified: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val rowColors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    SettingsGlassPanel(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 6.dp)) {
-        Column {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showUpdates) {
-                ListItem(
-                    modifier = Modifier.clickable(onClick = onUpdates),
-                    colors = rowColors,
-                    leadingContent = { SettingsGroupIcon("updates") },
-                    trailingContent = { Text("›") },
-                    supportingContent = {
-                        Text(stringResource(if (updateAvailable) R.string.browser_update_ready else R.string.extra_updates_check_title))
-                    }
-                ) { Text(stringResource(R.string.extra_section_updates)) }
-                HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp), color = colors.outlineVariant.copy(alpha = .55f))
+                ShortcutTile(Modifier.weight(1f), stringResource(R.string.extra_section_updates), onUpdates) {
+                    DinoGlyph(Glyph.Reload, colors.primary)
+                    if (updateAvailable) Text("Ready", color = colors.primary, style = MaterialTheme.typography.labelMedium)
+                }
             }
-            ListItem(
-                modifier = Modifier.clickable(onClick = onEngine),
-                colors = rowColors,
-                leadingContent = { SearchEngineMark(preferences.engine) },
-                trailingContent = { Text(preferences.engine.label) }
-            ) { Text(stringResource(R.string.pref_general_engine_title)) }
-            HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp), color = colors.outlineVariant.copy(alpha = .55f))
-            ListItem(
-                modifier = Modifier.clickable(onClick = onStart),
-                colors = rowColors,
-                leadingContent = { SettingsGroupIcon("start-page") },
-                trailingContent = { Text("›") }
-            ) { Text(stringResource(R.string.rev_start_customize)) }
+            ShortcutTile(Modifier.weight(1f), stringResource(R.string.pref_general_engine_title), onEngine) {
+                SearchEngineMark(preferences.engine)
+                Text(preferences.engine.label, style = MaterialTheme.typography.labelMedium, color = colors.primary)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShortcutTile(Modifier.weight(1f), stringResource(R.string.rev_start_customize), onStart) {
+                WallpaperThumbnail(preferences.wallpaper, Modifier.size(38.dp, 26.dp).clip(RoundedCornerShape(8.dp)))
+                if (preferences.shufflePhotos) Text("Shuffle", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+            }
+            ShortcutTile(Modifier.weight(1f), stringResource(R.string.panel_modified), onModified) {
+                DinoGlyph(Glyph.Menu, colors.primary)
+                Text(modifiedCount.toString(), style = MaterialTheme.typography.titleMedium, color = colors.primary)
+            }
         }
     }
 }
+
+@Composable
+private fun ShortcutTile(modifier: Modifier, title: String, action: () -> Unit, icon: @Composable () -> Unit) {
+    SettingsGlassPanel(modifier, RoundedCornerShape(20.dp)) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 94.dp).clickable(onClick = action).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 28.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) { icon() }
+            Text(title, style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
 internal fun settingsSummary(id: String, preferences: Preferences, entries: List<Setting>, resolve: (Int) -> String): String = when (id) {
     "general" -> "Search with ${preferences.engine.label} · " + if (preferences.suggestions) "Suggestions on" else "Suggestions off"
     "appearance" -> "${preferences.theme.title} · ${preferences.layout.name} · ${preferences.glassIntensity}% glass"
     "tabs" -> if (preferences.restoreTabs) "Restore open tabs on launch" else "Start with a new tab"
     "shields" -> "${preferences.shieldsLevel.name} protection"
-    "start-page" -> wallpaperLabels[preferences.wallpaper.ordinal]
+    "start-page" -> if (preferences.shufflePhotos) "Shuffle photos" else wallpaperLabels[preferences.wallpaper.ordinal]
     "sound" -> if (preferences.soundEnabled) "Equalizer on · ${preferences.soundOutput.name}" else "Equalizer off"
     else -> entries.take(2).joinToString(" · ") { resolve(it.title) }
 }

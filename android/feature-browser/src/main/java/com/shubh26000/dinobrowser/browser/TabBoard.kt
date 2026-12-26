@@ -115,7 +115,7 @@ internal fun TabBoard(
     list: Boolean,
     highContrast: Boolean,
     changeView: () -> Unit,
-    wallpaper: StartWallpaper,
+    wallpaper: (WebTab) -> StartWallpaper,
     confirmCloseMany: Boolean,
     privateMode: Boolean,
     matchSiteColors: Boolean,
@@ -143,6 +143,17 @@ internal fun TabBoard(
     val palette = LocalDinoPalette.current
     val wide = LocalConfiguration.current.screenWidthDp >= 620
     var actionsOpen by remember { mutableStateOf(false) }
+    var showClosed by remember { mutableStateOf(false) }
+    if (showClosed) {
+        ClosedTabsDialog(tabs.recentlyClosed, tabs.tabs.size < 40, { showClosed = false }) { id ->
+            val spare = tabs.active.takeIf { emptyBoard }
+            if (tabs.restoreClosed(id)) {
+                if (spare != null) tabs.close(spare)
+                showClosed = false
+                select(tabs.active, null)
+            }
+        }
+    }
     var addBounds by remember { mutableStateOf<Rect?>(null) }
     val selected = tabs.tabs.filter { it.id in selectedIds }
     fun closeTabs(entries: List<WebTab>) {
@@ -360,7 +371,7 @@ internal fun TabBoard(
                                     val preview = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
                                     when {
                                         privateMode -> PreviewMark(Glyph.Shield)
-                                        tab.atHome -> WallpaperThumbnail(wallpaper, Modifier.matchParentSize())
+                                        tab.atHome -> WallpaperThumbnail(wallpaper(tab), Modifier.matchParentSize())
                                         preview != null -> Image(preview, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                                         else -> PreviewMark(Glyph.Globe)
                                     }
@@ -392,11 +403,17 @@ internal fun TabBoard(
                     ) {
                         DinoGlyph(Glyph.Add, colors.onPrimary)
                     }
-                    if (!emptyBoard) {
+                    if (!emptyBoard || tabs.canReopen) {
                         Box(Modifier.align(Alignment.CenterEnd)) {
                             CollectionOptions("Tab actions") { actionsOpen = true }
                             DropdownMenu(actionsOpen, { actionsOpen = false }) {
-                                DropdownMenuItem(text = { Text("Close all") }, onClick = {
+                                if (tabs.canReopen) {
+                                    DropdownMenuItem(text = { Text("Recently closed") }, onClick = {
+                                        actionsOpen = false
+                                        showClosed = true
+                                    })
+                                }
+                                DropdownMenuItem(text = { Text("Close all") }, enabled = !emptyBoard, onClick = {
                                     actionsOpen = false
                                     closeTabs(tabs.tabs.toList())
                                 })

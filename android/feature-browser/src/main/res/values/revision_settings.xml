@@ -35,4 +35,13 @@
     <string name="rev_sound_pip_summary">Keep supported fullscreen video visible after leaving Dino.</string>
     <string name="rev_diagnostics">Diagnostics</string>
     <string name="rev_diagnostics_summary">Inspect local runtime information and save a report.</string>
+    <string name="pref_shuffle_title">Shuffle photos on new tabs</string>
+    <string name="pref_shuffle_summary">Give each new tab its own photo. Choose a wallpaper in Customize to pin it.</string>
+    <string name="pref_shuffle_keywords">wallpaper rotate background random photo</string>
+    <string name="pref_crossfeed_title">Headphone crossfeed</string>
+    <string name="pref_crossfeed_summary">Blend a little of each channel into the other when EQ is on.</string>
+    <string name="pref_crossfeed_keywords">sound spatial audio stereo headphones</string>
+    <string name="pref_width_title">Stereo width (%)</string>
+    <string name="pref_width_summary">For EQ playback. Choose 0 for mono, 100 for original stereo or up to 150 for wider sound.</string>
+    <string name="pref_width_keywords">sound spatial audio mono channels</string>
 </resources>

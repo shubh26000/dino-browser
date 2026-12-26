@@ -122,7 +122,16 @@ internal class WebTabs(
 ) {
     val tabs = mutableStateListOf<WebTab>()
     val blockedRequests = MutableStateFlow(0)
-    private val closed = ArrayDeque<SavedTab>()
+    private val closed = mutableStateListOf<SavedTab>()
+    private val closedAt = mutableMapOf<String, Long>()
+    val recentlyClosed: List<SavedTab> get() = closed
+
+    fun clearClosed(from: Long, until: Long) {
+        closed.removeAll { (closedAt[it.id] ?: 0L) in from..until }
+        closedAt.keys.retainAll(closed.map { it.id }.toSet())
+        canReopen = closed.isNotEmpty()
+    }
+
     var canReopen by mutableStateOf(false)
         private set
     val canMute = WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)
@@ -198,9 +207,10 @@ internal class WebTabs(
         val index = tabs.indexOf(tab)
         if (index < 0) return
         if (!tab.atHome && tab.url != null) {
-            closed.addFirst(toSaved(tab))
+            closed.add(0, toSaved(tab))
+            closedAt[tab.id] = System.currentTimeMillis()
             canReopen = true
-            if (closed.size > 10) closed.removeLast()
+            if (closed.size > 10) closedAt.remove(closed.removeAt(closed.lastIndex).id)
         }
         tabs.removeAt(index)
         if (active == tab) select(tabs.getOrNull(index) ?: tabs.lastOrNull() ?: WebTab().also { tabs.add(it) })
@@ -210,7 +220,16 @@ internal class WebTabs(
     fun undoClose(expectedId: String? = null): Boolean {
         if (tabs.size >= 40) return false
         if (expectedId != null && closed.firstOrNull()?.id != expectedId) return false
-        val previous = closed.removeFirstOrNull() ?: return false
+        val first = closed.firstOrNull() ?: return false
+        return restoreClosed(first.id)
+    }
+
+    fun restoreClosed(id: String): Boolean {
+        if (tabs.size >= 40) return false
+        val index = closed.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        val previous = closed.removeAt(index)
+        closedAt.remove(id)
         canReopen = closed.isNotEmpty()
         fromSaved(previous).let {
             tabs.add(it)
@@ -255,6 +274,7 @@ internal class WebTabs(
         // Don't wake a suspended page that is about to be forgotten.
         tabs.filter { matches(it.url) }.sortedBy { it == active }.forEach(::close)
         closed.removeAll { matches(it.url) }
+        closedAt.keys.retainAll(closed.map { it.id }.toSet())
         canReopen = closed.isNotEmpty()
         suspendCancellableCoroutine { pending ->
             WebStorageCompat.deleteBrowsingDataForSite(WebStorage.getInstance(), domain) {

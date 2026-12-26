@@ -296,6 +296,8 @@ internal fun ControlToolbar(
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
+                        } else if (slot == ToolbarSlot.Menu) {
+                            AnimatedDinoMenu(menuOpen)
                         } else {
                             DinoGlyph(action.icon, MaterialTheme.colorScheme.onSurface.copy(alpha = if (action.available) 1f else .4f))
                         }

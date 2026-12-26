@@ -252,6 +252,9 @@ internal fun SettingsScreen(
                             singleLine = true,
                             label = { Text(stringResource(R.string.panel_search_settings)) },
                             leadingIcon = { DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.primary) },
+                            trailingIcon = {
+                                if (query.isNotEmpty()) DinoIconButton(Glyph.Close, "Clear search") { query = "" }
+                            },
                             shape = GlassTokens.capsule,
                             modifier = inputInset.focusRequester(searchFocus)
                         )
@@ -311,7 +314,9 @@ internal fun SettingsScreen(
                                     updateAvailable,
                                     onEngine = { choice = SettingsRegistry.find("general/engine") },
                                     onStart = { command(SettingCommand.Start) },
-                                    onUpdates = { command(SettingCommand.Updates) }
+                                    onUpdates = { command(SettingCommand.Updates) },
+                                    modifiedCount = all.count { it.modified(preferences) },
+                                    onModified = { modified = true }
                                 )
                             }
                             SettingsRegistry.clusters.forEach { (cluster, ids) ->
@@ -333,7 +338,7 @@ internal fun SettingsScreen(
                                                             reset = { change { p -> entries.fold(p) { previous, entry -> entry.reset(previous) } } }
                                                         }),
                                                         leadingContent = { SettingsGroupIcon(id) },
-                                                        supportingContent = if (id in setOf("shields", "general", "appearance", "start-page", "tabs", "sound")) {
+                                                        supportingContent = if (id in setOf("shields", "appearance", "tabs", "sound")) {
                                                             { Text(settingsSummary(id, preferences, entries, lookup), maxLines = 1) }
                                                         } else {
                                                             null
@@ -351,7 +356,6 @@ internal fun SettingsScreen(
                                     Text(if (showSettingsTools) "Hide settings tools" else "Settings tools")
                                 }
                                 if (showSettingsTools) {
-                                    TextButton(onClick = { modified = true }) { Text(stringResource(R.string.panel_modified)) }
                                     SettingsQuickControls(preferences, change, ::select)
                                     if (!privateMode) SettingsCheckup(defaultBrowser, updateAvailable, webViewVersion, preferences, command)
                                 }
@@ -381,7 +385,7 @@ internal fun SettingsScreen(
                                     }
                                 }
                             }
-                            if (rows.isEmpty() && (!searching || query.isNotBlank())) item { SettingsHeading(stringResource(R.string.panel_no_results)) }
+                            if (rows.isEmpty() && (!searching || query.isNotBlank())) item { SettingsHeading(if (modified && !searching) "All settings are at their defaults" else stringResource(R.string.panel_no_results)) }
                             items(rows, key = Setting::path) { entry ->
                                 val index = rows.indexOf(entry)
                                 if (!searching && entry.page.isNotEmpty() && (index == 0 || rows[index - 1].page != entry.page)) {

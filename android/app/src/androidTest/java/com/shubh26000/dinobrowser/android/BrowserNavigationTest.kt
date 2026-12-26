@@ -349,6 +349,8 @@ class BrowserNavigationTest {
             compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
             compose.onNodeWithText("Search settings").assertIsDisplayed()
             compose.onNodeWithText("Customize start page").assertIsDisplayed()
+            compose.onNodeWithText("Modified").performClick()
+            compose.onNodeWithContentDescription("Back to settings").performClick()
             if (BuildConfig.FLAVOR == "github") {
                 compose.onNodeWithText("Updates").assertIsDisplayed().performClick()
                 compose.onNodeWithText("Choose a signed APK").assertIsDisplayed()
@@ -689,6 +691,32 @@ class BrowserNavigationTest {
     }
 
     @Test
+    fun notebookSavesBothFieldsAndReopens() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        val library = compose.activity.library
+        val original = (library.state.value as LibraryState.Ready).data
+        try {
+            runBlocking { library.saveNotebook("", emptyList()) }
+            compose.onNodeWithContentDescription("Start page").performClick()
+            compose.onNodeWithText("Notes").performClick()
+            compose.onNodeWithText("Notes on this device").performTextReplacement("A test note")
+            compose.onNodeWithText("New task").performTextReplacement("A test task")
+            compose.onNodeWithText("Save").performClick()
+            compose.waitUntil(8_000) {
+                val data = (library.state.value as LibraryState.Ready).data
+                data.notes == "A test note" && data.tasks.singleOrNull()?.text == "A test task"
+            }
+            compose.onNodeWithText("Notes").performClick()
+            compose.onNodeWithText("A test task").assertExists()
+            compose.onNodeWithText("Cancel").performClick()
+        } finally {
+            runBlocking { library.saveNotebook(original.notes, original.tasks) }
+        }
+    }
+
+    @Test
     fun startWallpaperAndTabGroupCanBeChangedInTheBrowser() {
         compose.waitUntil(15_000) {
             compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
@@ -705,6 +733,7 @@ class BrowserNavigationTest {
             compose.waitUntil(8_000) {
                 (library.state.value as LibraryState.Ready).data.preferences.wallpaper == StartWallpaper.Aurora
             }
+            org.junit.Assert.assertFalse((library.state.value as LibraryState.Ready).data.preferences.shufflePhotos)
             compose.onNodeWithText("Start page").performClick()
             compose.onNodeWithText("Show privacy activity").assertIsDisplayed()
             compose.onNodeWithText("Done").performClick()
@@ -717,7 +746,7 @@ class BrowserNavigationTest {
                 (library.state.value as LibraryState.Ready).data.session?.tabs?.any { it.group == "Dino QA Research" } == true
             }
         } finally {
-            runBlocking { library.changePreferences { it.copy(wallpaper = original.wallpaper, restoreTabs = original.restoreTabs) } }
+            runBlocking { library.changePreferences { it.copy(wallpaper = original.wallpaper, shufflePhotos = original.shufflePhotos, restoreTabs = original.restoreTabs) } }
         }
     }
 
@@ -831,20 +860,45 @@ class BrowserNavigationTest {
     @Test
     fun homeTitleAfterRecreation() = withNavigationPage { _, title ->
         val repo = compose.activity.library
-        compose.onNodeWithContentDescription("Start page").performClick()
-        compose.waitUntil(10_000) {
-            val session = (repo.state.value as LibraryState.Ready).data.session
-            session?.tabs?.any { it.id == session.active && it.url == null && it.title.isEmpty() } == true
+        val restore = (repo.state.value as LibraryState.Ready).data.preferences.restoreTabs
+        try {
+            runBlocking { repo.changePreferences { it.copy(restoreTabs = true) } }
+            compose.onNodeWithContentDescription("Start page").performClick()
+            compose.waitUntil(10_000) {
+                val session = (repo.state.value as LibraryState.Ready).data.session
+                session?.tabs?.any { it.id == session.active && it.url == null && it.title.isEmpty() } == true
+            }
+            compose.activityRule.scenario.recreate()
+            val count = SemanticsMatcher("tab count") { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.matches(Regex("[0-9]+ tabs?")) } == true
+            }
+            compose.waitUntil(20_000) { compose.onAllNodes(count).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(count).performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("tab-card").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(title).assertDoesNotExist()
+            compose.onNodeWithText("Start page").assertExists()
+        } finally {
+            runBlocking { compose.activity.library.changePreferences { it.copy(restoreTabs = restore) } }
         }
-        compose.activityRule.scenario.recreate()
+    }
+
+    @Test
+    fun recentlyClosedReopensAChosenPageFromAnEmptyBoard() = withNavigationPage { _, title ->
         val count = SemanticsMatcher("tab count") { node ->
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.matches(Regex("[0-9]+ tabs?")) } == true
         }
-        compose.waitUntil(20_000) { compose.onAllNodes(count).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(count).performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("tab-card").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(title).assertDoesNotExist()
-        compose.onNodeWithText("Start page").assertExists()
+        compose.onNodeWithContentDescription("Tab actions").performClick()
+        compose.onNodeWithText("Close all").performClick()
+        if (compose.onAllNodesWithText("Close tabs").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Close tabs").performClick()
+        }
+        compose.onNodeWithText("You’ll find your tabs here").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Tab actions").performClick()
+        compose.onNodeWithText("Recently closed").performClick()
+        compose.onNodeWithText(title).performClick()
+        awaitPage(title)
+        compose.onNodeWithContentDescription("1 tab").assertIsDisplayed()
     }
 
     @Test

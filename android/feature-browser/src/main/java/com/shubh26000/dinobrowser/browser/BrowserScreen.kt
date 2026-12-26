@@ -96,6 +96,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -370,6 +371,11 @@ private fun BrowserWindow(
         )
     }
     val tab = tabs.active
+    val photos = remember(tabs, preferences.shufflePhotos, preferences.wallpaper) {
+        HomePhotos(preferences.wallpaper, preferences.shufflePhotos && !privateMode)
+    }
+    val tabPhotos = remember(photos, tabs.tabs.map { it.id }) { photos.sync(tabs.tabs.map { it.id }) }
+    val homePhoto = tabPhotos[tab.id] ?: preferences.wallpaper
     val detectedOutput = currentSoundOutput()
     MediaLifecycle(tabs, activity, data.preferences.soundBackground && !privateMode)
     if (!privateMode) AndroidMediaControls(activity, tab, data.preferences.mediaNotification)
@@ -695,7 +701,7 @@ private fun BrowserWindow(
         canSampleWeb && (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Shields || overlay == BrowserOverlay.Sound)
     )
     val matchColors = !privateMode && preferences.matchSiteColors && preferences.theme != BrowserTheme.HighContrast
-    val wallpaper = wallpaperImage(preferences.wallpaper).takeIf { page == BrowserPage.Browser && tab.atHome && !privateMode }
+    val wallpaper = wallpaperImage(homePhoto).takeIf { page == BrowserPage.Browser && tab.atHome && !privateMode }
     val wallpaperBackdrop = rememberWallpaperGlass(
         wallpaper.takeIf {
             matchColors || (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Start) && glassQuality.tier != GlassTier.Solid
@@ -847,6 +853,8 @@ private fun BrowserWindow(
         sound,
         preferences.soundEnabled,
         preferences.soundLimiter,
+        preferences.soundCrossfeed,
+        preferences.stereoWidth,
         preferences.soundPreamp
     ) {
         if (pageUrl != null && readyForSound) {
@@ -1234,6 +1242,26 @@ private fun BrowserWindow(
                             edit()
                             true
                         }
+                        event.isCtrlPressed && event.isShiftPressed && event.key == Key.A -> {
+                            navigatePage(BrowserPage.Tabs)
+                            true
+                        }
+                        event.isCtrlPressed && event.isShiftPressed && event.key == Key.T -> {
+                            val spare = tab.takeIf { it.id == spareHomeId && it.atHome && tabs.tabs.size == 1 }
+                            if (tabs.undoClose()) {
+                                if (spare != null) tabs.close(spare)
+                                showBrowser()
+                            } else {
+                                notice(if (tabs.canReopen) "Close a tab to make room" else strings.getString(R.string.panel_no_reopen))
+                            }
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.Tab -> {
+                            val step = if (event.isShiftPressed) -1 else 1
+                            tabs.select(tabs.tabs[(tabs.tabs.indexOf(tab) + step + tabs.tabs.size) % tabs.tabs.size])
+                            showBrowser()
+                            true
+                        }
                         event.isCtrlPressed && event.key == Key.T -> {
                             newTab()
                             true
@@ -1353,6 +1381,14 @@ private fun BrowserWindow(
                                     library?.let { repo ->
                                         { change -> launchAction { repo.changeShortcuts(change) } }
                                     },
+                                    photo = homePhoto,
+                                    tabId = tab.id,
+                                    saveNotebook = { notes, tasks, saved ->
+                                        launchAction {
+                                            library?.saveNotebook(notes, tasks)
+                                            saved()
+                                        }
+                                    },
                                     dock = dockContent.takeIf { wallpaperDock && !editing }
                                 )
                             }
@@ -1422,7 +1458,7 @@ private fun BrowserWindow(
                     list = preferences.tabList,
                     highContrast = preferences.theme == BrowserTheme.HighContrast,
                     changeView = { updatePreferences { it.copy(tabList = !it.tabList) } },
-                    wallpaper = preferences.wallpaper,
+                    wallpaper = { tabPhotos[it.id] ?: preferences.wallpaper },
                     confirmCloseMany = preferences.confirmCloseMany,
                     privateMode = privateMode,
                     matchSiteColors = matchColors,
@@ -1487,7 +1523,10 @@ private fun BrowserWindow(
                         downloads,
                         ::open,
                         { launchAction { library?.deleteVisit(it) } },
-                        { from, until -> launchAction { library?.deleteVisits(from, until) } },
+                        { from, until ->
+                            tabs.clearClosed(from, until)
+                            launchAction { library?.deleteVisits(from, until) }
+                        },
                         { action, id ->
                             launchAction {
                                 when (action) {
@@ -1621,6 +1660,7 @@ private fun BrowserWindow(
                 clear = { selection, period ->
                     if (ClearCategory.History in selection) {
                         val from = if (period == ClearRange.All) 0L else System.currentTimeMillis() - period.duration
+                        tabs.clearClosed(from, Long.MAX_VALUE)
                         library.deleteVisits(from, Long.MAX_VALUE)
                     }
                     if (ClearCategory.Cookies in selection) WebStartup.clearSiteData()

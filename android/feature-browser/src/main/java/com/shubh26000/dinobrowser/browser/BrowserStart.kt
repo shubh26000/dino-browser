@@ -53,6 +53,8 @@ import com.shubh26000.dinobrowser.data.MAX_SHORTCUTS
 import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.Shortcut
+import com.shubh26000.dinobrowser.data.StartTask
+import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.data.defaultShortcuts
 import com.shubh26000.dinobrowser.glass.GlassButton
 import com.shubh26000.dinobrowser.glass.GlassEngine
@@ -84,15 +86,18 @@ internal fun BrowserStart(
     customize: () -> Unit,
     blocked: Int,
     editShortcuts: (((List<Shortcut>) -> List<Shortcut>) -> Unit)? = null,
+    photo: StartWallpaper = data.preferences.wallpaper,
+    tabId: String = "",
+    saveNotebook: ((String, List<StartTask>, () -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier,
     dock: (@Composable (GlassEngine?, GlassVariant) -> Unit)? = null
 ) {
     val prefs = data.preferences
     val palette = LocalDinoPalette.current
-    val wallpaper = wallpaperImage(prefs.wallpaper)
+    val wallpaper = wallpaperImage(photo)
     val wallpaperBitmap = rememberWallpaperBitmap(wallpaper, 1)
     val hasPhoto = wallpaper != null
-    val credit = wallpaperCredit(prefs.wallpaper)
+    val credit = wallpaperCredit(photo)
     val foreground = if (hasPhoto) Color(0xfff4fbf8) else Color(palette.text)
     val engine = rememberGlassEngine()
     val variant = if (hasPhoto) GlassVariant.Clear else GlassVariant.Regular
@@ -138,6 +143,7 @@ internal fun BrowserStart(
                 )
             }
         }
+        HomeSweep(tabId, Modifier.matchParentSize())
         Column(
             Modifier.widthIn(max = 520.dp).fillMaxWidth()
                 .padding(bottom = footerClearance)
@@ -146,14 +152,16 @@ internal fun BrowserStart(
                 .revealDinoContent("start page", distance = 8.dp, initialAlpha = .82f),
             verticalArrangement = Arrangement.spacedBy(if (shortScreen) 12.dp else 18.dp)
         ) {
-            GlassSurface(
-                Modifier.align(Alignment.End),
-                engine = engine,
-                variant = variant,
-                rimStrength = .56f
-            ) {
-                GlassButton(customize) {
-                    Text("Customize", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                if (saveNotebook != null) {
+                    GlassSurface(engine = engine, variant = variant, rimStrength = .56f) {
+                        NotebookButton(data, saveNotebook)
+                    }
+                }
+                GlassSurface(engine = engine, variant = variant, rimStrength = .56f) {
+                    GlassButton(customize) {
+                        Text("Customize", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
             if (prefs.showClock) {
