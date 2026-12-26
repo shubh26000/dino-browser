@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun rememberDistributionActions(activity: MainActivity, preferences: Preferences): BrowserAdvancedActions {
-    val updater = remember(activity) { DinoUpdater(activity.applicationContext) }
+    val updater = remember(activity) { appUpdater(activity) }
     val state by updater.state.collectAsStateWithLifecycle()
     val options by rememberUpdatedState(preferences)
     val scope = rememberCoroutineScope()
@@ -64,19 +64,10 @@ internal fun rememberDistributionActions(activity: MainActivity, preferences: Pr
     LaunchedEffect(updater) {
         activity.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             UpdateEvents.confirmation.collect { confirmation ->
-                if (confirmation != null) {
-                    UpdateEvents.confirmation.value = null
+                if (confirmation != null && UpdateEvents.confirmation.compareAndSet(confirmation, null)) {
                     runCatching { confirmer.launch(confirmation) }
                         .onFailure { updater.failedInstall("Android could not open the update confirmation.") }
                 }
-            }
-        }
-    }
-    LaunchedEffect(updater) {
-        UpdateEvents.failure.collect { error ->
-            if (error != null) {
-                UpdateEvents.failure.value = null
-                updater.installResult(error)
             }
         }
     }

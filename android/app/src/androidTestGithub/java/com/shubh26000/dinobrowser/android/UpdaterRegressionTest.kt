@@ -1,5 +1,10 @@
 package com.shubh26000.dinobrowser.android
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import androidx.core.content.edit
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -8,6 +13,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdaterRegressionTest {
+    @Test
+    fun installerResultReachesEveryBrowserWindow() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+        val first = appUpdater(ContextWrapper(app))
+        val second = appUpdater(ContextWrapper(app))
+        val before = first.state.value
+        val prefs = app.getSharedPreferences("android-updater", Context.MODE_PRIVATE)
+        check(!prefs.contains("session"))
+        try {
+            first.installResult(UpdateState.Installing)
+            assertEquals(UpdateState.Installing, second.state.value)
+            prefs.edit { putInt("session", 1234) }
+            val result = Intent(DinoUpdater.UPDATE_RESULT)
+                .putExtra(PackageInstaller.EXTRA_SESSION_ID, 1234)
+                .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED)
+                .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, "Cancelled")
+            UpdateReceiver().onReceive(app, result)
+            assertEquals(UpdateState.Failed("Cancelled"), second.state.value)
+            assertEquals(second.state.value, first.state.value)
+        } finally {
+            prefs.edit { remove("session") }
+            first.installResult(before)
+        }
+    }
+
     @Test
     fun newerReleaseSupersedesStagedApkWithoutDowngrading() {
         val ready = UpdateState.Ready("0.6.14", 20)

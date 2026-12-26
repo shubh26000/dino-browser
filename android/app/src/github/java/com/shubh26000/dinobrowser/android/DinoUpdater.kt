@@ -11,10 +11,17 @@ import android.net.Uri
 import android.os.Build
 import android.os.Parcelable
 import androidx.core.content.edit
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.io.InputStream
 import java.net.URL
 import java.security.MessageDigest
+import javax.inject.Inject
+import javax.inject.Singleton
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +71,21 @@ internal fun retainedUpdate(ready: UpdateState.Ready?, installed: Long, remote: 
     else -> null
 }
 
-internal class DinoUpdater(private val context: Context, private val lookup: (() -> JSONObject?)? = null) {
+// External links can start several activities. They must share the install
+// session, the file lock and the terminal result from PackageInstaller.
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface UpdaterEntryPoint {
+    fun updater(): DinoUpdater
+}
+
+internal fun appUpdater(context: Context): DinoUpdater = EntryPointAccessors.fromApplication(context.applicationContext, UpdaterEntryPoint::class.java).updater()
+
+@Singleton
+internal class DinoUpdater(private val context: Context, private val lookup: (() -> JSONObject?)?) {
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(context, null)
+
     private val store = context.getSharedPreferences("android-updater", 0)
     private val directory = File(context.noBackupFilesDir, "android-updates").apply { mkdirs() }
     private val downloaded = File(directory, "candidate.apk")
@@ -354,7 +375,6 @@ internal class DinoUpdater(private val context: Context, private val lookup: (()
 
 internal object UpdateEvents {
     val confirmation = MutableStateFlow<Intent?>(null)
-    val failure = MutableStateFlow<UpdateState?>(null)
 }
 
 class UpdateReceiver : BroadcastReceiver() {
@@ -381,11 +401,12 @@ class UpdateReceiver : BroadcastReceiver() {
         }
         if (blocked) File(context.noBackupFilesDir, "android-updates/candidate.apk").delete()
         if (status != PackageInstaller.STATUS_SUCCESS) {
-            UpdateEvents.failure.value = if (blocked) {
+            val result = if (blocked) {
                 UpdateState.Blocked
             } else {
                 UpdateState.Failed(message ?: "Android did not install the update.")
             }
+            appUpdater(context).installResult(result)
         }
     }
 
