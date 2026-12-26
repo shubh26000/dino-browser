@@ -1,0 +1,109 @@
+name: Live Linux upgrade from 2.0.11 to 2.0.12
+on:
+  push:
+    branches: [qa/linux-live-212]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: deb
+            os: ubuntu-24.04
+            action: installer
+          - package: AppImage
+            os: ubuntu-22.04
+            action: quit
+          - package: AppImage
+            os: ubuntu-22.04
+            action: restart
+          - package: AppImage
+            os: ubuntu-22.04
+            action: quit
+            mount: fuse
+          - package: AppImage
+            os: ubuntu-22.04
+            action: restart
+            mount: fuse
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Download and verify the public Linux 2.0.11 package
+        run: |
+          mkdir -p dist
+          cd dist
+          if [[ "${{ matrix.package }}" == deb ]]; then
+            file=Dino-Browser-2.0.11-linux-amd64-preview.deb
+            hash=0a12dcd507ec45c1d36536fc708fc6232898ec79666b21e781996a1f2de1976e
+          else
+            file=Dino-Browser-2.0.11-linux-x86_64-preview.AppImage
+            hash=9a4f5c9b20405e2c68caa69b89843ffe49ef554576997a1b87de27cd6792a41f
+          fi
+          curl -fsSL --retry 3 -o "$file" "https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.11-preview/$file"
+          echo "$hash  $file" | sha256sum -c -
+      - name: Install desktop test dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
+          sudo apt-get install -y xvfb xauth xdotool x11-utils dbus-x11 gnome-keyring libsecret-1-0 desktop-file-utils
+      - name: Install and validate Debian package
+        if: matrix.package == 'deb'
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          entry=/usr/share/applications/dino-browser.desktop
+          desktop-file-validate "$entry"
+          grep -F 'x-scheme-handler/https' "$entry"
+          echo "DINO_EXE=$(command -v dino-browser)" >> "$GITHUB_ENV"
+      - name: Check FUSE and the graphics devices available to the runner
+        if: matrix.mount == 'fuse'
+        run: |
+          sudo apt-get install -y --no-remove libfuse2
+          if ! command -v fusermount; then sudo apt-get install -y --no-remove fuse; fi
+          ls -l /dev/fuse
+          if [[ -d /dev/dri ]]; then ls -l /dev/dri; else echo 'No DRM graphics device'; fi
+          if [[ -c /dev/dxg ]]; then ls -l /dev/dxg; fi
+      - name: Prepare portable AppImage
+        if: matrix.package == 'AppImage'
+        run: |
+          chmod +x dist/*.AppImage
+          if [[ "${{ matrix.mount }}" == fuse ]]; then
+            echo "DINO_REQUIRE_FUSE=1" >> "$GITHUB_ENV"
+          else
+            echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          fi
+          echo "DINO_EXE=$(realpath dist/*.AppImage)" >> "$GITHUB_ENV"
+      - name: Identify the Linux display adapter
+        run: |
+          for card in /sys/class/drm/card[0-9]; do
+            if [[ -e "$card/device/driver" ]]; then readlink -f "$card/device/driver"; fi
+          done
+          ls -l /dev/dri || true
+      - name: Download from the live GitHub feed and verify the installed update
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: |
+          export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"
+          xvfb-run -a dbus-run-session -- bash -eo pipefail -c '
+            eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
+            timeout 320s node test/e2e/linux-live.js "$DINO_EXE" "${{ matrix.action }}"
+          '
+      - name: Check graphics and software fallback on the upgraded package
+        if: matrix.package == 'deb' || (matrix.mount == 'fuse' && matrix.action == 'quit')
+        env:
+          XDG_CURRENT_DESKTOP: GNOME
+        run: |
+          export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"
+          xvfb-run -a dbus-run-session -- bash -eo pipefail -c '
+            eval "$(printf %s "$(openssl rand -hex 20)" | gnome-keyring-daemon --unlock --components=secrets)"
+            timeout 120s node test/e2e/linux-features.js
+            timeout 120s node test/e2e/linux-graphics.js "$DINO_EXE"
+          '
