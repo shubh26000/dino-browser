@@ -157,6 +157,7 @@ function createPrivateWindowController(deps) {
     if (!win || win.isDestroyed()) return;
     const activeTab = tabs.get(activeTabId);
     win.webContents.send('browser:state', {
+      protectedSession,
       tabs: [...tabs.values()].map(getTabState),
       recentlyClosedTabs: [],
       activeTabId,

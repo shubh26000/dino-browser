@@ -24,7 +24,7 @@ async function run() {
     await vault.fill('#notes', 'private fixture');
     await vault.click('#save');
     await vault.getByText('Saved on this device.').waitFor();
-    const data = await vault.evaluate(() => localStorage.getItem('dino.vault.v1'));
+    const data = await vault.evaluate(() => window.localStorage.getItem('dino.vault.v1'));
     assert.ok(data.startsWith('DINO1.') && !data.includes('private fixture'));
     await vault.click('#lock');
     assert.equal(await vault.inputValue('#notes'), '');
