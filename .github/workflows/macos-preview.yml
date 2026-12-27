@@ -15,8 +15,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: npm
@@ -40,13 +40,15 @@ jobs:
         run: |
           test "$(uname -m)" = arm64
           export DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser"
+          DINO_EXE="$DINO_TEST_EXE" node test/e2e/security-suite.js
+          DINO_EXE="$DINO_TEST_EXE" node test/e2e/malware-list-status.js
           node test/e2e/desktop-new-tab.js
           node test/e2e/profile-regressions.js
           node test/e2e/mac-features.js
           node test/e2e/device-tools.js
 
       - name: Preserve tested Apple Silicon packages
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: mac-arm64-${{ github.sha }}
           path: |
@@ -61,8 +63,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: npm
