@@ -3820,3 +3820,12 @@ body.high-contrast.density-compact .tab.active {
 .gesture-test-dialog .dialog-actions {
   flex-wrap: wrap;
 }
+
+.security-checkup { margin:12px 0; padding:16px 18px; border-radius:18px; border:1px solid color-mix(in srgb,currentColor 18%,transparent); background:color-mix(in srgb,var(--accent) 6%,transparent) }
+.security-checkup summary { cursor:pointer; font-weight:650; }
+.security-checkup[open] summary { margin-bottom:16px }
+.security-checkup p { line-height:1.5; overflow-wrap:anywhere }
+@media (prefers-reduced-motion:no-preference) {
+  .security-checkup[open] > div,.privacy-stats-card { animation:dino-security-appear 220ms ease-out both }
+  @keyframes dino-security-appear { from { opacity:.45; transform:translateY(4px) } to { opacity:1; transform:none } }
+}

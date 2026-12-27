@@ -44,6 +44,7 @@ function createPrivateWindowController(deps) {
     getWindowBackgroundColor,
     onPipelineError,
     privateWindowControllers,
+    protectedSession = false,
   } = deps;
 
   const partition = `private-window-${randomUUID()}`;
@@ -68,6 +69,13 @@ function createPrivateWindowController(deps) {
 
   function getShieldsSettings() {
     const shared = store.state.settings;
+    if (protectedSession) return {
+      ...shared, shieldsEnabled: true, shieldsMode: 'aggressive', fingerprintProtection: 'strict',
+      siteOverrides: {}, shieldExceptions: [], cookiePolicy: 'block_third_party',
+      malwareProtection: true, httpsFirst: true, httpsMode: 'strict', allowGoogleLogin: false,
+      allowFacebookEmbeds: false, allowTwitterEmbeds: false, allowLinkedinEmbeds: false,
+      webrtcPolicy: 'disable_non_proxied_udp',
+    };
     if (!privateOverrides) return shared;
     if (sourceSettings !== shared) {
       const siteOverrides = Object.assign(Object.create(null), shared.siteOverrides);
@@ -102,6 +110,19 @@ function createPrivateWindowController(deps) {
   if (process.platform !== 'darwin') {
     win.setMenuBarVisibility(false);
     win.maximize();
+  }
+  if (protectedSession) {
+    win.setContentProtection(true);
+    privSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    privSession.setPermissionCheckHandler(() => false);
+    privSession.on('will-download', event => event.preventDefault());
+    let expiry;
+    win.on('blur', () => {
+      clearTimeout(expiry);
+      expiry = setTimeout(() => { if (!win.isDestroyed() && !win.isFocused()) win.destroy(); }, 60000);
+    });
+    win.on('focus', () => clearTimeout(expiry));
+    win.once('closed', () => clearTimeout(expiry));
   }
 
   function getTabState(tab) {
@@ -555,7 +576,8 @@ function createPrivateWindowController(deps) {
         seenRedirectUrls: tab?.seenRedirectUrls,
         attemptedSubresourceUpgrades: tab?.attemptedSubresourceUpgrades,
         malwareGuard,
-        bypassedMalwareHosts,
+        protectedSession,
+        bypassedMalwareHosts: protectedSession ? null : bypassedMalwareHosts,
         settings: getShieldsSettings(),
         filterEngine,
         sanitizedUserAgent: cleanUa,
@@ -576,7 +598,7 @@ function createPrivateWindowController(deps) {
         code: 'ERR_DINO_LOCAL_MALWARE_BLOCK',
         url: details.url,
         domain: outcome.domain,
-        canBypassMalware: true,
+        canBypassMalware: !protectedSession,
       };
       tab.title = tab.error.title;
       if (activeTabId === tab.id && !win.isDestroyed()) {

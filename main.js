@@ -22,6 +22,20 @@ const {
 const { autoUpdater: windowsUpdater } = require('electron-updater');
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
+const { reviewExtension } = require('./privacy/navigation-safety');
+const { openVault, lockVault } = require('./privacy/vault-window');
+const permissionEvents = [];
+
+async function approveExtension(extension) {
+  const reviewed = await reviewExtension(extension, inspectUnpackedExtension, options => dialog.showMessageBox(options));
+  if (!reviewed) {
+    store.updateExtension(extension.key, { enabled: false, electronId: null });
+    return false;
+  }
+  Object.assign(extension, reviewed);
+  return true;
+}
+
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
 const { cleanGroupName, orderTabs, readTabOrganization, updateTabGroup } = require('./tab-organization');
 const { cleanTrackingParameters, downloadWarning, sanitizeUserAgentString } = require('./shields');
@@ -406,6 +420,11 @@ const { configure: configurePermissionPolicy } = createMediaPermissionPolicy({
     return null;
   },
   showPrompt: (win, options) => dialog.showMessageBox(win, options),
+  reportDecision(contents, permission, allowed) {
+    if (!tabsByWebContentsId.has(contents.id)) return;
+    permissionEvents.unshift({ host: getHostname(contents.getURL()), permission, allowed });
+    permissionEvents.length = Math.min(20, permissionEvents.length);
+  },
   reportDenied: recordDeniedPermission,
 });
 
@@ -586,6 +605,11 @@ function registerPrivacyPreload(targetSession) {
   registeredPreloadSessions.add(targetSession);
   if (typeof targetSession.registerPreloadScript === 'function') {
     try {
+      targetSession.registerPreloadScript({
+        id: 'dino-page-safety',
+        type: 'frame',
+        filePath: path.join(__dirname, 'privacy', 'shared', 'page-safety.js'),
+      });
       targetSession.registerPreloadScript({
         id: 'dino-privacy-cosmetic-preload',
         type: 'frame',
@@ -2387,6 +2411,7 @@ async function toggleExtensionByKey(key, enabled) {
   if (extension.enabled === enabled) return true;
   if (enabled) {
     try {
+      if (!await approveExtension(extension)) return false;
       const loaded = await session.fromPartition(BROWSER_SESSION_PARTITION).extensions.loadExtension(extension.path, { allowFileAccess: false });
       store.updateExtension(key, { enabled: true, electronId: loaded.id });
       extensionRuntimeErrors.delete(key);
@@ -2851,9 +2876,10 @@ async function updateTabFaviconFromPage(tab, favicons) {
   }
 }
 
-function openPrivateWindow() {
+function openPrivateWindow(protectedSession = false) {
   if (!storeReady) return null;
   return createPrivateWindowController({
+    protectedSession: protectedSession === true,
     app,
     store,
     UI_URL,
@@ -2887,6 +2913,14 @@ function openPrivateWindow() {
 }
 
 function handleShortcut(event, input, sourceContents, controller = null) {
+  if (input.type === 'keyDown' && input.shift && (input.control || input.meta) && input.code === 'KeyQ') {
+    event.preventDefault();
+    lockVault();
+    for (const { win } of [...privateWindowControllers.values()]) {
+      if (!win.isDestroyed()) win.destroy();
+    }
+    return;
+  }
   if (input.type === 'keyDown' && !input.isAutoRepeat && input.alt && input.shift && !input.control && !input.meta
     && input.code === (store?.state.sound?.shortcut ?? 'KeyS')) {
     const win = controller?.win || browserWindow;
@@ -3903,6 +3937,16 @@ ipcMain.handle('privacy:remove-imported-malware-list', async (event) => {
   sendLibrary();
   return getPrivacyListsStatus();
 });
+ipcMain.handle('privacy:security', (event, action) => {
+  if (assertTrustedUiSender(event)) throw new Error('Open security tools in your regular window.');
+  if (action === 'vault') return openVault();
+  if (action === 'protected') {
+    openPrivateWindow(true);
+    return true;
+  }
+  if (action === 'clear') permissionEvents.length = 0;
+  return { engine: process.versions.chrome, permissionEvents, hosts: privacyMalwareGuard?.hostCount || 0 };
+});
 ipcMain.handle('privacy:get-lists-status', (event) => {
   assertTrustedUiSender(event);
   return getPrivacyListsStatus();
@@ -4152,6 +4196,7 @@ ipcMain.handle('browser:pick-wallpaper', async (event) => {
 });
 ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
   assertTrustedUiSender(event);
+  permissionEvents.length = 0;
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     throw new TypeError('Clear data options must be an object.');
   }
@@ -4468,6 +4513,7 @@ async function loadBrowserStore() {
     for (const extension of store.state.extensions) {
       if (!extension.enabled) continue;
       try {
+        if (!await approveExtension(extension)) continue;
         const loaded = await extensionSession.extensions.loadExtension(extension.path, { allowFileAccess: false });
         store.updateExtension(extension.key, { electronId: loaded.id });
         extensionRuntimeErrors.delete(extension.key);
