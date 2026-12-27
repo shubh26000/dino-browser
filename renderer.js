@@ -2923,7 +2923,7 @@ function securityTools() {
     if (!settings.shieldsEnabled || settings.shieldsMode === 'off') line('Turn on Shields to filter trackers.');
     if (settings.httpsFirst === false) line('Enable HTTPS first to prefer encrypted connections.');
     if (settings.fingerprintProtection === 'off') line('Fingerprint protection is off.');
-    if (settings.cookiePolicy === 'allow_all') line('Third-party cookies are allowed.');
+    if (settings.cookiePolicy === 'allow') line('Third-party cookies are allowed.');
     line('Recent site permissions · this session only');
     for (const item of status.permissionEvents) {
       line(item.host + ' · ' + item.permission + (item.allowed ? ' · Allowed once' : ' · Blocked'));
@@ -3819,6 +3819,8 @@ function renderState(state) {
   }
   const previousError = browserState.error;
   browserState = state;
+  const protectedBadge = document.querySelector('#private-badge');
+  if (protectedBadge && state.protectedSession) protectedBadge.textContent = 'Protected';
   toast.setAttribute('aria-live', isWebPageActive(state) ? 'off' : 'polite');
   if (state.internalPage !== 'home') {
     window.clearInterval(clockTimer);
@@ -4209,7 +4211,7 @@ window.browser.isPrivateWindow().then((priv) => {
     const badge = document.createElement('span');
     badge.id = 'private-badge';
     badge.className = 'private-badge';
-    badge.textContent = 'Private';
+    badge.textContent = browserState.protectedSession ? 'Protected' : 'Private';
     document.querySelector('.toolbar')?.insertBefore(badge, document.querySelector('#bookmark'));
   }
 }).catch(() => {});
