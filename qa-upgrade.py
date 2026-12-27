@@ -39,6 +39,12 @@ def wait(*labels, seconds=55):
         if text != last:
             print(text)
             last = text
+        if any(t.startswith("Quickstep") and "responding" in t for t,a in nodes):
+            # Give the emulator launcher time to finish booting.
+            wait_button = next(((t,a) for t,a in nodes if t.lower() == "wait"), None)
+            if wait_button:
+                click(wait_button)
+                continue
         for label in labels:
             for t, a in nodes:
                 if label.lower() == t.lower():
@@ -62,13 +68,18 @@ def launch():
     time.sleep(3)
 
 def check():
+    time.sleep(12)
     print(adb("install", "/tmp/dino-old.apk"))
     print("Baseline", version())
     assert "versionName=0.6.19" in version()
     print(adb("push", "/tmp/dino-new.apk", "/sdcard/Download/Dino620.apk"))
     shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file:///sdcard/Download/Dino620.apk")
     launch()
-    wait("Browser menu")
+    try:
+        wait("Browser menu", seconds=20)
+    except RuntimeError:
+        launch()
+        wait("Browser menu")
     shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "https://example.org/", "-p", package)
     time.sleep(4)
     click(wait("Bookmark page", "Bookmarks", "Bookmark"))
