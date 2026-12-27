@@ -129,9 +129,15 @@ function runBeforeRequestSteps(details, context) {
   } = context;
   const policy = getEffectiveSitePolicy(topLevelUrl, settings);
 
+  if (context.protectedSession && ['http:', 'ws:'].includes(protocol)) {
+    if (protocol === 'http:' && details.method === 'GET' && details.resourceType === 'mainFrame') {
+      return { action: 'redirect', redirectUrl: details.url.replace(/^http:/, 'https:'), reason: 'https-first', policy };
+    }
+    return { action: 'block', reason: 'insecure', category: 'custom', domain: getHostname(details.url), policy };
+  }
   // 1. Offline local malware / phishing host protection (URLhaus bundled + opt-in local cache)
   if (malwareGuard && policy.malwareProtection !== false) {
-    const malware = malwareGuard.matchUrl(details.url, bypassedMalwareHosts);
+    const malware = malwareGuard.matchUrl(details.url, bypassedMalwareHosts, details.resourceType === 'mainFrame');
     if (malware.blocked) {
       return {
         action: 'block',
@@ -310,6 +316,7 @@ function attachSessionPipeline(targetSession, deps) {
     deps,
     errorCount: 0,
     requestPolicyCache: new Map(),
+    navigationHops: new Map(),
   };
   attachedSessions.set(targetSession, state);
 
@@ -334,6 +341,17 @@ function attachSessionPipeline(targetSession, deps) {
     };
     try {
       const ctx = state.deps.getRequestContext(details);
+      if (details.resourceType === 'mainFrame' && details.id !== undefined && ctx.settings?.malwareProtection !== false) {
+        const hops = (state.navigationHops.get(details.id) || 0) + 1;
+        if (state.navigationHops.size >= 512) state.navigationHops.clear();
+        state.navigationHops.set(details.id, hops);
+        if (hops > 12) {
+          const blocked = { action: 'block', domain: getHostname(details.url), reason: 'redirect-loop', category: 'custom' };
+          state.deps.onBlocked?.(details, blocked, ctx);
+          finish({ cancel: true });
+          return;
+        }
+      }
       const outcome = runBeforeRequestSteps(details, ctx);
       if (details.id !== undefined && outcome.policy) {
         if (state.requestPolicyCache.size >= 1024) state.requestPolicyCache.clear();
@@ -418,6 +436,7 @@ function attachSessionPipeline(targetSession, deps) {
   });
 
   targetSession.webRequest.onCompleted({ urls: ['<all_urls>'] }, (details) => {
+    state.navigationHops.delete(details.id);
     if (details.id !== undefined) state.requestPolicyCache.delete(details.id);
     try {
       state.deps.onCompleted?.(details);
@@ -426,6 +445,7 @@ function attachSessionPipeline(targetSession, deps) {
     }
   });
   targetSession.webRequest.onErrorOccurred?.({ urls: ['<all_urls>'] }, (details) => {
+    state.navigationHops.delete(details.id);
     if (details.id !== undefined) state.requestPolicyCache.delete(details.id);
   });
 

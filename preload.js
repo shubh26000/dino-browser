@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('browser', {
   onSoundSettings: (callback) => ipcRenderer.on('browser:sound-settings', () => callback()),
   updateSettings: (settings) => ipcRenderer.invoke('browser:update-settings', settings),
   resetSettings: () => ipcRenderer.invoke('browser:reset-settings'),
+  security: (action) => ipcRenderer.invoke('privacy:security', action),
   getListsStatus: () => ipcRenderer.invoke('privacy:get-lists-status'),
   importMalwareList: () => ipcRenderer.invoke('privacy:import-malware-list'),
   removeImportedMalwareList: () => ipcRenderer.invoke('privacy:remove-imported-malware-list'),

@@ -10,7 +10,7 @@ function secureOrigin(input) {
   }
 }
 
-function createMediaPermissionPolicy({ getOwner, showPrompt, reportDenied }) {
+function createMediaPermissionPolicy({ getOwner, showPrompt, reportDenied, reportDecision }) {
   const documents = new WeakMap();
   const windowPrompts = new WeakMap();
 
@@ -105,12 +105,14 @@ function createMediaPermissionPolicy({ getOwner, showPrompt, reportDenied }) {
       if (permission !== 'media') {
         const allowed = permission === 'fullscreen' && Boolean(getOwner(contents));
         if (!allowed) reportDenied(contents, permission);
+        if (contents && !contents.isDestroyed()) reportDecision?.(contents, permission, allowed);
         callback(allowed);
         return;
       }
       void request(contents, details).catch(() => false).then((allowed) => {
         if (!contents || contents.isDestroyed()) return;
         if (!allowed) reportDenied(contents, permission);
+        reportDecision?.(contents, permission, allowed);
         callback(allowed);
       });
     });
