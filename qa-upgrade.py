@@ -69,7 +69,7 @@ def check():
     wait("Browser menu")
     shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "https://example.org/", "-p", package)
     time.sleep(4)
-    click(wait("Bookmarks", "Bookmark"))
+    click(wait("Bookmark page", "Bookmarks", "Bookmark"))
     wait("Remove bookmark")
     screenshot("01-before")
     click(wait("Browser menu"), hold=True)
@@ -89,8 +89,10 @@ def check():
         click(step)
         step = wait("Allow from this source")
     if step[0].lower() == "allow from this source":
-        assert "Dino Preview" in [t for t,a in elements()]
-        switches = [(t,a) for t,a in elements() if a.get("checkable") == "true"]
+        assert any("Dino Preview" in t for t,a in elements())
+        switches = [(t,a) for t,a in elements() if a.get("checkable") == "true" and a.get("class","").endswith("Switch")]
+        if not switches:
+            switches = [(t,a) for t,a in elements() if a.get("checkable") == "true"]
         assert len(switches) == 1
         if switches[0][1].get("checked") == "false":
             click(switches[0])
