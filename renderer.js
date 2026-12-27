@@ -2869,8 +2869,53 @@ function describeMalwareList(status) {
   return `Checking sites locally against ${status.hostCount.toLocaleString()} malware ${status.hostCount === 1 ? 'hostname' : 'hostnames'}.`;
 }
 
+function securityTools() {
+  const section = document.createElement('details');
+  section.className = 'security-checkup';
+  const title = document.createElement('summary');
+  title.textContent = 'Security checkup';
+  section.append(title);
+  const info = document.createElement('div');
+  const load = async (action = 'status') => {
+    const status = await window.browser.security(action);
+    const settings = library.settings;
+    const report = [];
+    const line = text => {
+      const row = document.createElement('p');
+      row.textContent = text;
+      report.push(row);
+    };
+    line('Chromium ' + status.engine + ' · ' + (settings.malwareProtection === false ? 'Malware checks off' : status.hosts.toLocaleString() + ' offline threat domains'));
+    if (!settings.shieldsEnabled || settings.shieldsMode === 'off') line('Turn on Shields to filter trackers.');
+    if (settings.httpsFirst === false) line('Enable HTTPS first to prefer encrypted connections.');
+    if (settings.fingerprintProtection === 'off') line('Fingerprint protection is off.');
+    if (settings.cookiePolicy === 'allow_all') line('Third-party cookies are allowed.');
+    line('Recent site permissions · this session only');
+    for (const item of status.permissionEvents) {
+      line(item.host + ' · ' + item.permission + (item.allowed ? ' · Allowed once' : ' · Blocked'));
+    }
+    if (!status.permissionEvents.length) line('No permission requests recorded.');
+    info.replaceChildren(...report);
+  };
+  section.ontoggle = () => { if (section.open) run(load()); };
+  const actions = document.createElement('div');
+  actions.className = 'download-folder-controls';
+  for (const [action, label] of [['vault', 'Open Vault'], ['protected', 'Protected window'], ['clear', 'Clear permission log']]) {
+    const button = document.createElement('button');
+    button.className = 'secondary-button';
+    button.textContent = label;
+    button.onclick = () => run(action === 'clear' ? load('clear') : window.browser.security(action));
+    actions.append(button);
+  }
+  const tip = document.createElement('p');
+  tip.textContent = 'Protected windows use a separate session, require HTTPS, deny device access and downloads, and close after a minute in the background. Press Ctrl or ⌘ + Shift + Q to close private windows and lock Vault.';
+  section.append(actions, tip, info);
+  internalPage.append(section);
+}
+
 function renderShieldsSettingsPage() {
   internalPage.append(makePageHeading('Shields', 'Manage local ad and tracker blocking for this browser.'));
+  if (!isPrivateWindow) securityTools();
   const mode = makeSelect(
     [['standard', 'Standard'], ['aggressive', 'Aggressive'], ['off', 'Off']],
     library.settings.shieldsEnabled ? (library.settings.shieldsMode || 'standard') : 'off',

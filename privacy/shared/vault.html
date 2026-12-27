@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; frame-src 'none'">
+<title>Dino Vault</title>
+<link rel="stylesheet" href="/vault.css">
+<script src="/vault.js" defer></script>
+</head>
+<body>
+<main>
+<header><span>◆</span> DINO &nbsp; / &nbsp; LOCAL ONLY</header>
+<h1>Vault</h1>
+<p id="message" role="status"></p>
+<form id="gate" autocomplete="off">
+<label for="secret">Passphrase</label>
+<input type="password" id="secret" autocomplete="off" required maxlength="256" minlength="12">
+<div id="confirmBox"><label for="confirm">Confirm passphrase</label>
+<input type="password" id="confirm" autocomplete="off" maxlength="256"></div>
+<button id="unlock">Unlock</button>
+<p>Use at least 12 characters. There is no password recovery. Save an encrypted backup before clearing app data.</p>
+<details><summary>Restore an encrypted backup</summary>
+<p>Restoring replaces this vault only after the backup unlocks with the passphrase above.</p>
+<textarea id="backup" aria-label="Encrypted backup" rows="4" maxlength="200000" spellcheck="false"></textarea>
+<button id="restore" type="button">Restore backup</button></details>
+</form>
+<section id="desk" hidden>
+<label for="notes">Notes, bookmarks and saved history links</label>
+<textarea id="notes" rows="9" maxlength="24000" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+<button id="save">Save</button>
+<button id="lock" class="secondary">Lock</button>
+<p>Save edits before leaving. Unlocked text clears when hidden or after 2 minutes of inactivity.</p>
+<details id="export"><summary>Export encrypted backup</summary>
+<p>Copy the entire encrypted text to a safe place.</p>
+<textarea aria-label="Saved encrypted backup" id="copy" readonly rows="3"></textarea>
+</details>
+</section>
+</main>
+</body>
+</html>
