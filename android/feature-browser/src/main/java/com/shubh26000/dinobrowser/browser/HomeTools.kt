@@ -54,7 +54,7 @@ import com.shubh26000.dinobrowser.ui.LocalDinoMotion
 
 internal class HomePhotos(private val pinned: StartWallpaper, private val shuffle: Boolean) {
     private val photos = mutableMapOf<String, StartWallpaper>()
-    private val choices = StartWallpaper.entries.filterNot { it == StartWallpaper.Theme }
+    private val choices = StartWallpaper.entries.filterNot { it == StartWallpaper.Theme || it == StartWallpaper.Custom }
     private val deck = ArrayDeque(listOf(pinned) + (choices - pinned).shuffled())
     private var last = pinned
 

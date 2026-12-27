@@ -10,7 +10,7 @@ class HomePhotosTest {
     @Test
     fun eachCycleUsesEachPhotoOnceAndTabsRetainTheirAssignment() {
         val photos = HomePhotos(StartWallpaper.RedwoodMist, true)
-        val count = StartWallpaper.entries.size - 1
+        val count = StartWallpaper.entries.size - 2
         val ids = (1..count * 3).map { it.toString() }
         val deck = photos.sync(ids)
         assertEquals(StartWallpaper.RedwoodMist, deck.values.first())

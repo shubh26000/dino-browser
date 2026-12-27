@@ -225,7 +225,7 @@ private fun RunningBrowser(
         }
     }
 
-    CompositionLocalProvider(LocalGlassQuality provides glassQuality, LocalDinoMotion provides DinoMotion.effective(preferences.motion)) {
+    CompositionLocalProvider(LocalPhotoRevision provides preferences.photoRevision, LocalGlassQuality provides glassQuality, LocalDinoMotion provides DinoMotion.effective(preferences.motion)) {
         BrowserWindow(data, library, externalUrl, consumeExternal, quit, openPrivate, privateProfile, advanced) { change ->
             temporaryPrefs = change(temporaryPrefs)
         }
@@ -330,6 +330,11 @@ private fun BrowserWindow(
             val type = transfer.mime?.substringBefore(';')?.takeIf { it.contains('/') && it != "application/octet-stream" }
                 ?: inferredMime ?: "application/octet-stream"
             downloadPicker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name))
+        } else if (latestData.preferences.managedDownloads && library != null && !privateMode) {
+            launchAction {
+                ManagedDownloads.enqueue(context, library, transfer.url, transfer.name)
+                notice("Download started. Manage it in Downloads.")
+            }
         } else {
             launchAction {
                 actions.startDownload(transfer.url, transfer.disposition, transfer.mime, latestData.preferences.showDownloadNotifications)
@@ -972,6 +977,7 @@ private fun BrowserWindow(
                 )
             }
             SettingCommand.Start -> if (library != null) overlay = BrowserOverlay.Start else Unit
+            SettingCommand.Extensions -> if (!privateMode) overlay = BrowserOverlay.Extensions else Unit
             SettingCommand.Filters -> if (!privateMode) overlay = BrowserOverlay.Filters else Unit
             SettingCommand.Diagnostics -> if (!privateMode) overlay = BrowserOverlay.Diagnostics else Unit
             SettingCommand.Presets -> if (!privateMode) overlay = BrowserOverlay.Presets else Unit
@@ -1536,7 +1542,8 @@ private fun BrowserWindow(
                                 }
                             }
                         },
-                        internalPage
+                        internalPage,
+                        library
                     )
                 }
             }
@@ -1576,6 +1583,7 @@ private fun BrowserWindow(
             updatePreferences { it.copy(gestureDistance = distance, pageGestures = true) }
             closePanel()
         }, ::closePanel)
+        BrowserOverlay.Extensions -> if (!privateMode) ExtensionsPanel(preferences, ::updatePreferences, ::closePanel)
         BrowserOverlay.Filters -> if (!privateMode) FilterPanel(preferences, ::updatePreferences, ::closePanel)
         BrowserOverlay.Diagnostics -> if (!privateMode) {
             val stats by tab.visit.collectAsState()
@@ -1678,7 +1686,10 @@ private fun BrowserWindow(
                     tabs.dispose()
                     WebStartup.clearSiteData()
                     tabs.clearCache()
+                    val transferIds = latestData.transfers.map { it.id }.toSet()
                     library.resetLibrary()
+                    ManagedDownloads.discard(context, transferIds)
+                    removeStartPhoto(context)
                 },
                 restart = {
                     tabs.dispose()

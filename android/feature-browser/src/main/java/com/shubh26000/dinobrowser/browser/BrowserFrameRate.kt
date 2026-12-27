@@ -9,14 +9,16 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.awaitCancellation
 
+internal fun preferredBrowserRate(rates: Sequence<Float>): Float? = rates.filter { it in 89.5f..120.5f }.maxOrNull()
+
 private fun View.highBrowserRate(): Float? {
     val screen = display ?: return null
     val current = screen.mode
-    return screen.supportedModes.asSequence()
-        .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-        .map { it.refreshRate }
-        .filter { it in 89.5f..120.5f }
-        .maxOrNull()
+    return preferredBrowserRate(
+        screen.supportedModes.asSequence()
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .map { it.refreshRate }
+    )
 }
 
 internal fun View.requestBrowserFrameRate() {

@@ -109,6 +109,8 @@ internal class WebTab(val id: String = UUID.randomUUID().toString()) {
     var preparedAddress: String? = null
     var youtubeAdHost: String? = null
     var youtubeAdScript: ScriptHandler? = null
+    var siteExtensions = emptyList<com.shubh26000.dinobrowser.data.SiteExtension>()
+    var handlers = emptyList<ScriptHandler>()
 }
 
 internal class WebTabs(
@@ -459,6 +461,12 @@ internal class WebTabs(
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun applySite(tab: WebTab, web: WebView, p: Preferences, url: String?) {
+        val extensions = if (privateProfile != null || tab.policy.blockScripts) emptyList() else p.extensions
+        if (extensions != tab.siteExtensions) {
+            tab.handlers.forEach { it.remove() }
+            tab.handlers = extensions.mapNotNull { installExtension(web, it) }
+            tab.siteExtensions = extensions
+        }
         val adHost = ShieldRules.youtubeAdHost(siteHost(url), tab.policy).takeUnless { tab.policy.blockScripts }
         val filterChanged = adHost != tab.youtubeAdHost
         if (filterChanged) {
@@ -807,6 +815,9 @@ internal class WebTabs(
         val web = tab.web ?: return
         tab.youtubeAdScript?.remove()
         tab.youtubeAdScript = null
+        tab.handlers.forEach { it.remove() }
+        tab.handlers = emptyList()
+        tab.siteExtensions = emptyList()
         tab.youtubeAdHost = null
         tab.web = null
         (web.parent as? ViewGroup)?.removeView(web)

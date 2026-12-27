@@ -54,8 +54,8 @@ jobs:
       matrix:
         include:
           - suite: platform
-            assemble: ':data:assembleDebugAndroidTest :core-glass:assembleDebugAndroidTest'
-            test: '--continue :data:connectedDebugAndroidTest :core-glass:connectedDebugAndroidTest'
+            assemble: ':data:assembleDebugAndroidTest :core-glass:assembleDebugAndroidTest :feature-browser:assembleDebugAndroidTest'
+            test: '--continue :data:connectedDebugAndroidTest :core-glass:connectedDebugAndroidTest :feature-browser:connectedDebugAndroidTest'
           - suite: browser-1
             assemble: ':app:assembleGithubDebug :app:assembleGithubDebugAndroidTest'
             test: ':app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=0'
@@ -124,6 +124,7 @@ jobs:
             android/app/build/outputs/androidTest-results/connected/**/TEST-*.xml
             android/data/build/outputs/androidTest-results/connected/**/TEST-*.xml
             android/core-glass/build/outputs/androidTest-results/connected/**/TEST-*.xml
+            android/feature-browser/build/outputs/androidTest-results/connected/**/TEST-*.xml
             android/macrobenchmark/build/outputs/androidTest-results/connected/**/TEST-*.xml
             android/macrobenchmark/build/outputs/connected_android_test_additional_output/**
           if-no-files-found: warn

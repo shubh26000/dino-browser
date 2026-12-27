@@ -84,14 +84,14 @@ internal fun FilterPanel(
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    fun load(reader: () -> Set<String>) {
+    fun load(reader: () -> ImportedRules) {
         busy = true
         scope.launch {
             try {
-                val hosts = withContext(Dispatchers.IO) { reader() }
-                require(hosts.isNotEmpty()) { "The file contained no supported domains." }
-                update { it.copy(customHosts = hosts) }
-                message = "Loaded ${hosts.size} domains"
+                val list = withContext(Dispatchers.IO) { reader() }
+                require(list.hosts.isNotEmpty() || list.rules.isNotEmpty()) { "No supported rules found." }
+                update { it.copy(customHosts = list.hosts, networkFilters = list.rules) }
+                message = "Imported supported rules. Reload pages to apply."
             } catch (canceled: CancellationException) {
                 throw canceled
             } catch (error: Exception) {
@@ -102,13 +102,13 @@ internal fun FilterPanel(
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) load { context.contentResolver.openInputStream(uri)?.use(::parseHosts) ?: error("Could not open this file.") }
+        if (uri != null) load { context.contentResolver.openInputStream(uri)?.use(::readFilterList) ?: error("Could not open this file.") }
     }
     OverlaySurface("Filter lists", prefs, Detent.Full, {}, close) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(DinoMetrics.gutter)) {
-            Text("Dino’s bundled tracker list is available offline. A custom list adds domains when Shields blocks trackers.")
-            Text(if (prefs.customHosts.isEmpty()) "No custom list" else "${prefs.customHosts.size} custom domains")
-            Button(enabled = !busy, onClick = { picker.launch(arrayOf("text/plain", "application/octet-stream")) }) { Text("Import hosts file") }
+            Text("Add hostnames, hosts files or Adblock rules such as ||ads.example.org^ and @@||ads.example.org/allowed/. Exceptions affect your custom list only. Unsupported rules are skipped.")
+            Text(prefs.customHosts.size.toString() + " domains · " + prefs.networkFilters.size + " network rules")
+            Button(enabled = !busy, onClick = { picker.launch(arrayOf("text/plain", "application/octet-stream")) }) { Text("Import filter list") }
             OutlinedTextField(address, { address = it.take(2048) }, modifier = Modifier.fillMaxWidth(), label = { Text("HTTPS list URL") }, singleLine = true)
             Text("Fetching sends a request to the list provider. Dino replaces the active custom list only after a successful import.")
             Button(enabled = !busy && isWebAddress(address.trim()) && address.trim().toHttpUrlOrNull()?.isHttps == true, onClick = {
@@ -116,13 +116,13 @@ internal fun FilterPanel(
                 load {
                     filterClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
                         require(response.isSuccessful) { "List request returned HTTP ${response.code}." }
-                        requireNotNull(response.body) { "The list response was empty." }.byteStream().use(::parseHosts)
+                        requireNotNull(response.body) { "The list response was empty." }.byteStream().use(::readFilterList)
                     }
                 }
             }) { Text("Fetch and replace list") }
-            TextButton(enabled = prefs.customHosts.isNotEmpty() && !busy, onClick = { confirm = true }) { Text("Remove custom list") }
+            TextButton(enabled = (prefs.customHosts.isNotEmpty() || prefs.networkFilters.isNotEmpty()) && !busy, onClick = { confirm = true }) { Text("Remove custom list") }
             if (busy) {
-                Text("Reading hosts…")
+                Text("Reading filters…")
             } else if (message.isNotBlank()) {
                 Text(message)
             }
@@ -134,7 +134,7 @@ internal fun FilterPanel(
             title = { Text("Remove the custom filter list?") },
             confirmButton = {
                 Button(onClick = {
-                    update { it.copy(customHosts = emptySet()) }
+                    update { it.copy(customHosts = emptySet(), networkFilters = emptyList()) }
                     confirm = false
                 }) { Text("Remove") }
             },

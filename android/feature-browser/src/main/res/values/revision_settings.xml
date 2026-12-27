@@ -44,4 +44,10 @@
     <string name="pref_width_title">Stereo width (%)</string>
     <string name="pref_width_summary">For EQ playback. Choose 0 for mono, 100 for original stereo or up to 150 for wider sound.</string>
     <string name="pref_width_keywords">sound spatial audio mono channels</string>
+    <string name="site_extensions">Site extensions</string>
+    <string name="site_extensions_summary">Import a local site extension or manage access.</string>
+    <string name="site_extensions_keywords">add-ons manifest CSS JavaScript ZIP</string>
+    <string name="managed_downloads">Pause and resume in Dino</string>
+    <string name="managed_downloads_summary">Keep new public downloads in Dino until you save them. Resume interrupted files in Downloads. Turn off to use Android’s background downloader.</string>
+    <string name="managed_downloads_keywords">retry restart progress transfer manager</string>
 </resources>

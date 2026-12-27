@@ -19,7 +19,8 @@ internal data class ShieldPolicy(
     val custom: Set<String>,
     val aggressive: Boolean = false,
     val blockScripts: Boolean = false,
-    val topSite: String? = null
+    val topSite: String? = null,
+    val filters: NetworkFilters = NetworkFilters.compile(emptyList())
 ) {
     val level: ShieldsLevel
         get() = when {
@@ -38,7 +39,8 @@ internal data class ShieldPolicy(
             site.allowedDomains,
             p.customHosts.takeIf { p.customHostsEnabled }.orEmpty(),
             site.aggressive ?: p.aggressiveShields,
-            site.blockScripts
+            site.blockScripts,
+            filters = NetworkFilters.compile(p.networkFilters.takeIf { p.customHostsEnabled }.orEmpty())
         )
     }
 }
@@ -65,7 +67,8 @@ internal object ShieldRules {
 
     fun blockResource(host: String, path: String, destination: String?, policy: ShieldPolicy): Boolean {
         if (!policy.enabled || host in policy.allowed) return false
-        if (block(host, policy)) return true
+        if (policy.trackers && generateSequence(host) { it.substringAfter('.', "").ifBlank { null } }.any { it in denied }) return true
+        if (policy.trackers && policy.filters.blocks(host, path, destination, policy)) return true
         if (youtubeAdHost(host, policy) != null &&
             (host == "ads.youtube.com" || path.startsWith("/pagead/") || path == "/api/stats/ads" || path == "/get_midroll_info")
         ) {

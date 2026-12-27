@@ -52,6 +52,12 @@ class BrowserRepository(private val context: Context) {
         it.copy(notes = notes.take(8000), tasks = tasks.take(50))
     }
 
+    suspend fun changeTransfers(change: (List<FileTransfer>) -> List<FileTransfer>) = update(retainPrevious = false) {
+        val next = change(it.transfers)
+        require(next.size <= 100) { "Remove a download before starting another." }
+        it.copy(transfers = next)
+    }
+
     suspend fun changePreferences(change: (Preferences) -> Preferences) = update { it.copy(preferences = change(it.preferences)) }
 
     suspend fun changeShortcuts(change: (List<Shortcut>) -> List<Shortcut>) = update { before ->
@@ -74,7 +80,15 @@ class BrowserRepository(private val context: Context) {
 
     suspend fun exportBackup(target: Uri, password: CharArray) = withContext(Dispatchers.IO) {
         val snapshot = (library.value as? LibraryState.Ready)?.data ?: error("The library is unavailable.")
-        val portable = snapshot.copy(preferences = snapshot.preferences.copy(menuActionCounts = emptyMap()))
+        val portable = snapshot.copy(
+            transfers = emptyList(),
+            preferences = snapshot.preferences.copy(
+                extensions = emptyList(),
+                photoRevision = "",
+                wallpaper = snapshot.preferences.wallpaper.takeUnless { it == StartWallpaper.Custom } ?: defaultStartWallpaper,
+                menuActionCounts = emptyMap()
+            )
+        )
         val encrypted = PortableBackup.encrypt(BrowserDataCodec.encode(portable), password)
         context.contentResolver.openOutputStream(target, "wt")?.use { it.write(encrypted) } ?: error("Could not save backup.")
     }
@@ -94,7 +108,15 @@ class BrowserRepository(private val context: Context) {
             }
         }
         update(retainPrevious = false) { current ->
-            restored.copy(preferences = restored.preferences.copy(menuActionCounts = current.preferences.menuActionCounts))
+            restored.copy(
+                transfers = current.transfers,
+                preferences = restored.preferences.copy(
+                    extensions = current.preferences.extensions,
+                    photoRevision = current.preferences.photoRevision,
+                    wallpaper = restored.preferences.wallpaper.takeUnless { it == StartWallpaper.Custom } ?: defaultStartWallpaper,
+                    menuActionCounts = current.preferences.menuActionCounts
+                )
+            )
         }
     }
 

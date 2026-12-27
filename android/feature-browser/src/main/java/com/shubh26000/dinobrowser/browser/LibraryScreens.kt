@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.webkit.WebViewCompat
 import com.shubh26000.dinobrowser.data.BrowserData
+import com.shubh26000.dinobrowser.data.BrowserRepository
 import com.shubh26000.dinobrowser.data.Visit
 import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
@@ -44,7 +45,8 @@ internal fun LibraryScreen(
     deleteVisit: (Visit) -> Unit,
     deleteRange: (Long, Long) -> Unit,
     downloadAction: (Int, Long) -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    library: BrowserRepository?
 ) {
     val context = LocalContext.current
     var query by remember(page) { mutableStateOf("") }
@@ -78,7 +80,11 @@ internal fun LibraryScreen(
                     }
                 }
                 BrowserPage.Downloads -> {
-                    if (filteredDownloads.isEmpty()) item { ListItem(content = { Text("No downloads found") }) }
+                    val managed = data.transfers.filter { matches(query, it.title) }
+                    if (library != null) {
+                        items(managed, key = { it.id }) { entry -> ManagedDownloadRow(entry, library) }
+                    }
+                    if (filteredDownloads.isEmpty() && managed.isEmpty()) item { ListItem(content = { Text("No downloads found") }) }
                     items(filteredDownloads, key = { it.id }) { entry ->
                         ListItem(
                             content = { Text(entry.title) },

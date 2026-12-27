@@ -11,7 +11,7 @@ import com.shubh26000.dinobrowser.data.ShieldsLevel
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 import com.shubh26000.dinobrowser.data.withShuffle
 
-internal enum class SettingCommand { Toolbar, Tiles, Menu, GlassCatalog, DefaultBrowser, Downloads, History, Reset, About, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
+internal enum class SettingCommand { Toolbar, Tiles, Menu, GlassCatalog, DefaultBrowser, Downloads, History, Reset, About, Extensions, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
 
 internal sealed interface SettingControl {
     data object Information : SettingControl
@@ -326,12 +326,14 @@ internal object SettingsRegistry {
         toggle("shields", "third-party-cookies", R.string.pref_shields_third_party_cookies_title, R.string.pref_shields_third_party_cookies_summary, R.string.pref_shields_third_party_cookies_words, "blockThirdParty", Preferences::blockThirdParty, { p, v -> p.copy(blockThirdParty = v) }, Preferences::shieldsEnabled),
         toggle("shields", "keep-site-data", R.string.pref_shields_keep_site_data_title, R.string.pref_shields_keep_site_data_summary, R.string.pref_shields_keep_site_data_words, "keepSiteData", Preferences::keepSiteData, { p, v -> p.copy(keepSiteData = v) }),
         toggle("shields", "persistent-cache", R.string.pref_shields_persistent_cache_title, R.string.pref_shields_persistent_cache_summary, R.string.pref_shields_persistent_cache_words, "persistCache", Preferences::persistCache, { p, v -> p.copy(persistCache = v) }),
+        command("shields", "extensions", R.string.site_extensions, R.string.site_extensions_summary, R.string.site_extensions_keywords, SettingCommand.Extensions),
         command("shields", "filter-status", R.string.pref_shields_filter_status_title, R.string.pref_shields_filter_status_summary, R.string.pref_shields_filter_status_words, SettingCommand.Filters),
         toggle("site-settings", "desktop-default", R.string.pref_site_settings_desktop_default_title, R.string.pref_site_settings_desktop_default_summary, R.string.pref_site_settings_desktop_default_words, "desktopByDefault", Preferences::desktopByDefault, { p, v -> p.copy(desktopByDefault = v) }),
         command("site-settings", "permissions", R.string.pref_site_settings_permissions_title, R.string.pref_site_settings_permissions_summary, R.string.pref_site_settings_permissions_words, SettingCommand.Permissions),
         toggle("gestures", "swipe-panel", R.string.pref_gestures_swipe_panel_title, R.string.pref_gestures_swipe_panel_summary, R.string.pref_gestures_swipe_panel_words, "swipePanel", Preferences::swipePanel, { p, v -> p.copy(swipePanel = v) }),
         toggle("gestures", "swipe-tabs", R.string.pref_gestures_swipe_tabs_title, R.string.pref_gestures_swipe_tabs_summary, R.string.pref_gestures_swipe_tabs_words, "swipeTabs", Preferences::swipeTabs, { p, v -> p.copy(swipeTabs = v) }),
         toggle("gestures", "keyboard", R.string.pref_gestures_keyboard_title, R.string.pref_gestures_keyboard_summary, R.string.pref_gestures_keyboard_words, "keyboardShortcuts", Preferences::keyboardShortcuts, { p, v -> p.copy(keyboardShortcuts = v) }),
+        toggle("downloads", "managed", R.string.managed_downloads, R.string.managed_downloads_summary, R.string.managed_downloads_keywords, "managedDownloads", Preferences::managedDownloads, { p, v -> p.copy(managedDownloads = v) }),
         toggle("downloads", "ask-downloads", R.string.pref_downloads_ask_downloads_title, R.string.pref_downloads_ask_downloads_summary, R.string.pref_downloads_ask_downloads_words, "askDownloads", Preferences::askDownloads, { p, v -> p.copy(askDownloads = v) }),
         toggle("downloads", "notifications", R.string.pref_downloads_notifications_title, R.string.pref_downloads_notifications_summary, R.string.pref_downloads_notifications_words, "showDownloadNotifications", Preferences::showDownloadNotifications, { p, v -> p.copy(showDownloadNotifications = v) }),
         command("downloads", "open", R.string.pref_downloads_open_title, R.string.pref_downloads_open_summary, R.string.pref_downloads_open_words, SettingCommand.Downloads),
@@ -351,7 +353,7 @@ internal object SettingsRegistry {
             !privateMode ||
                 (
                     entry.section !in setOf("updates", "storage", "downloads", "private") &&
-                        entry.path !in setOf("start-page/customize", "site-settings/permissions", "sound/profiles", "sound/clear-curves", "site-settings/ask-for-media", "shields/safe-browsing", "about/diagnostics", "about/record-console", "about/default-browser", "sound/media-controls", "shields/filter-status")
+                        entry.path !in setOf("start-page/customize", "site-settings/permissions", "sound/profiles", "sound/clear-curves", "site-settings/ask-for-media", "shields/safe-browsing", "about/diagnostics", "about/record-console", "about/default-browser", "sound/media-controls", "shields/filter-status", "shields/extensions")
                     )
             )
 

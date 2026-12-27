@@ -34,14 +34,15 @@ internal data class WebDockArea(
 @Composable
 internal fun rememberWallpaperGlass(resource: Int?): GlassBackdrop? {
     if (resource == null) return null
-    val resources = LocalContext.current.resources
-    val state by produceState<GlassBackdrop?>(null, resources, resource) {
+    val context = LocalContext.current
+    val revision = if (resource == 0) LocalPhotoRevision.current else ""
+    val state by produceState<GlassBackdrop?>(null, context, resource, revision) {
         value = withContext(Dispatchers.IO) {
             val sampleOptions = BitmapFactory.Options().apply {
                 inScaled = false
                 inSampleSize = 16
             }
-            val image = BitmapFactory.decodeResource(resources, resource, sampleOptions) ?: return@withContext null
+            val image = readWallpaper(context, resource, sampleOptions) ?: return@withContext null
             val cropWidth = (image.height * 3 / 4).coerceIn(1, image.width)
             val crop = Rect((image.width - cropWidth) / 2, 0, (image.width + cropWidth) / 2, image.height)
             val sampled = Bitmap.createBitmap(24, 32, Bitmap.Config.ARGB_8888)

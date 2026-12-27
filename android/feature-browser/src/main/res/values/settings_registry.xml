@@ -113,7 +113,7 @@
     <string name="pref_shields_persistent_cache_summary">Allow WebView to reuse its disk cache.</string>
     <string name="pref_shields_persistent_cache_words">cache storage website data</string>
     <string name="pref_shields_filter_status_title">Filter lists</string>
-    <string name="pref_shields_filter_status_summary">Review bundled rules or import a custom hosts list. No malware list is bundled.</string>
+    <string name="pref_shields_filter_status_summary">Import domains, hosts files or supported Adblock-style rules.</string>
     <string name="pref_shields_filter_status_words">malware remote lists</string>
     <string name="pref_site_settings_desktop_default_title">Request desktop site by default</string>
     <string name="pref_site_settings_desktop_default_summary">Use a desktop browser identity unless the site has an override.</string>

@@ -11,6 +11,15 @@ internal object BrowserDataCodec {
 
     fun encode(data: BrowserData): ByteArray = JSONObject().apply {
         put("schema", 3)
+        put(
+            "transfers",
+            JSONArray(
+                data.transfers.map {
+                    JSONObject().put("id", it.id).put("url", it.url).put("title", it.title)
+                        .put("validator", it.validator).put("total", it.total).put("complete", it.complete)
+                }
+            )
+        )
         put("notes", data.notes.take(8000))
         put("tasks", JSONArray(data.tasks.take(50).map { JSONObject().put("text", it.text.take(200)).put("done", it.done) }))
         put(
@@ -33,6 +42,18 @@ internal object BrowserDataCodec {
                 put("showSearchBox", data.preferences.showSearchBox)
                 put("showShortcuts", data.preferences.showShortcuts)
                 put("wallpaper", data.preferences.wallpaper.name)
+                put("photoRevision", data.preferences.photoRevision)
+                put("managedDownloads", data.preferences.managedDownloads)
+                put("networkFilters", JSONArray(data.preferences.networkFilters))
+                put(
+                    "extensions",
+                    JSONArray(
+                        data.preferences.extensions.map {
+                            JSONObject().put("name", it.name).put("origin", it.origin).put("css", it.css)
+                                .put("script", it.script).put("enabled", it.enabled)
+                        }
+                    )
+                )
                 put("shufflePhotos", data.preferences.shufflePhotos)
                 put("startWidgets", data.preferences.startWidgets)
                 put("pageGestures", data.preferences.pageGestures)
@@ -202,8 +223,18 @@ internal object BrowserDataCodec {
         } else {
             savedWallpaper
         }
+        val transfers = state.optJSONArray("transfers") ?: JSONArray()
+        val extensions = prefs.optJSONArray("extensions") ?: JSONArray()
+        val filters = prefs.optJSONArray("networkFilters") ?: JSONArray()
         val tasks = state.optJSONArray("tasks")
         return BrowserData(
+            transfers = (0 until minOf(100, transfers.length())).mapNotNull { i ->
+                val row = transfers.optJSONObject(i) ?: return@mapNotNull null
+                val id = row.text("id", 36)
+                val url = row.text("url", 8192)
+                if (!id.matches(Regex("[a-f0-9-]{36}")) || !isWebAddress(url)) return@mapNotNull null
+                FileTransfer(id, url, row.text("title", 128), row.text("validator", 512), row.optLong("total", -1L), row.flag("complete", false))
+            }.distinctBy { it.id },
             notes = state.text("notes", 8000),
             tasks = (0 until minOf(50, tasks?.length() ?: 0)).mapNotNull { index ->
                 val item = tasks?.optJSONObject(index) ?: return@mapNotNull null
@@ -228,6 +259,13 @@ internal object BrowserDataCodec {
                 showSearchBox = !previousStartDefaults && prefs.flag("showSearchBox", false),
                 showShortcuts = !previousStartDefaults && prefs.flag("showShortcuts", state.has("shortcuts")),
                 wallpaper = wallpaper,
+                photoRevision = prefs.text("photoRevision", 36),
+                managedDownloads = prefs.flag("managedDownloads", false),
+                networkFilters = (0 until minOf(5000, filters.length())).map { filters.optString(it).take(350) },
+                extensions = (0 until minOf(8, extensions.length())).mapNotNull { i ->
+                    val row = extensions.optJSONObject(i) ?: return@mapNotNull null
+                    SiteExtension(row.text("name", 64), row.text("origin", 270), row.text("css", 65536), row.text("script", 65536), row.flag("enabled", false))
+                },
                 // Old versions offered only pinned photos. Keep existing choices on upgrade.
                 shufflePhotos = prefs.flag("shufflePhotos", !prefs.has("wallpaper")) && wallpaper != StartWallpaper.Theme,
                 startWidgets = !previousStartDefaults && prefs.flag("startWidgets", false),

@@ -72,7 +72,7 @@ enum class PanelTile {
 enum class MotionMode { System, Reduced, Off }
 enum class BrowserLayout { Classic, Bottom, Compact }
 enum class ShieldsLevel { Standard, Aggressive, Off }
-enum class StartWallpaper { Theme, AlpineLake, Waterfall, DesertDusk, MilkyWay, PacificCoast, Aurora, Canyon, RedwoodMist }
+enum class StartWallpaper { Theme, AlpineLake, Waterfall, DesertDusk, MilkyWay, PacificCoast, Aurora, Canyon, RedwoodMist, Custom }
 
 internal val defaultStartWallpaper = StartWallpaper.RedwoodMist
 enum class SoundOutput { Auto, Speakers, Headphones }
@@ -112,6 +112,10 @@ data class Preferences(
     val showShortcuts: Boolean = true,
     val wallpaper: StartWallpaper = defaultStartWallpaper,
     val shufflePhotos: Boolean = true,
+    val photoRevision: String = "",
+    val extensions: List<SiteExtension> = emptyList(),
+    val networkFilters: List<String> = emptyList(),
+    val managedDownloads: Boolean = false,
     val startWidgets: Boolean = false,
     val haptic: Boolean = true,
     val swipePanel: Boolean = true,
@@ -218,10 +222,27 @@ data class PendingUpdateSession(val versionCode: Long, val session: SavedSession
 
 fun Preferences.withShuffle(enabled: Boolean): Preferences = copy(
     shufflePhotos = enabled,
-    wallpaper = if (enabled && wallpaper == StartWallpaper.Theme) defaultStartWallpaper else wallpaper
+    wallpaper = if (enabled && wallpaper in setOf(StartWallpaper.Theme, StartWallpaper.Custom)) defaultStartWallpaper else wallpaper
 )
 
 data class StartTask(val text: String, val done: Boolean = false)
+
+data class SiteExtension(
+    val name: String,
+    val origin: String,
+    val css: String,
+    val script: String,
+    val enabled: Boolean = true
+)
+
+data class FileTransfer(
+    val id: String,
+    val url: String,
+    val title: String,
+    val validator: String = "",
+    val total: Long = -1L,
+    val complete: Boolean = false
+)
 
 data class BrowserData(
     val preferences: Preferences = Preferences(),
@@ -231,6 +252,7 @@ data class BrowserData(
     val session: SavedSession? = null,
     val pendingUpdate: PendingUpdateSession? = null,
     val notes: String = "",
+    val transfers: List<FileTransfer> = emptyList(),
     val tasks: List<StartTask> = emptyList()
 )
 

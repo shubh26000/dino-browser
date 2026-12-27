@@ -18,7 +18,7 @@ Each row below corresponds to the standalone Android app’s `SettingsRegistry`.
 | `start-page/seconds` | Off | BrowserStart clock ticker |
 | `start-page/search-box` | On | BrowserStart |
 | `start-page/shortcuts` | On | BrowserStart |
-| `start-page/customize` | Action | Wallpaper gallery, shortcut editor, and widget preferences |
+| `start-page/customize` | Action | Wallpaper gallery, personal photo picker, shortcut editor, and widget preferences |
 | `appearance/theme` | Dino | MainActivity.DinoTheme |
 | `appearance/address-position` | Action | BrowserScreen scaffold |
 | `appearance/toolbar` | Back, Forward, New tab, Tabs, Menu | PanelEditor and ControlToolbar |
@@ -41,7 +41,8 @@ Each row below corresponds to the standalone Android app’s `SettingsRegistry`.
 | `shields/third-party-cookies` | On | WebTabs.applySite |
 | `shields/keep-site-data` | Action | WebStartup.prepare and Exit |
 | `shields/persistent-cache` | Action | WebTabs.applySite |
-| `shields/filter-status` | Action | Import or fetch a custom hosts list |
+| `shields/filter-status` | Action | Import or fetch a hosts list or supported Adblock network rules |
+| `shields/extensions` | Action | Review, install or disable local single-site extensions |
 | `shields/custom-hosts` | On | ShieldRules uses the list after import |
 | `shields/cosmetic` | Off | Hide common ad containers on pages |
 | `shields/safe-browsing` | Off | WebView settings for regular tabs |
@@ -75,6 +76,7 @@ Each row below corresponds to the standalone Android app’s `SettingsRegistry`.
 | `gestures/mouse-buttons` | On | Mouse back and forward buttons |
 | `gestures/horizontal-wheel` | Off | Horizontal wheel history on pages that cannot scroll sideways |
 | `gestures/pull-refresh` | Off | Pull down from the top of the page |
+| `downloads/managed` | Off | Keep public downloads in Dino to pause, resume or save a copy |
 | `downloads/ask-downloads` | Off | BrowserScreen onDownload |
 | `downloads/notifications` | On | PageActions.startDownload |
 | `downloads/open` | Action | LibraryScreens download list |

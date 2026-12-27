@@ -71,6 +71,7 @@ import kotlinx.coroutines.withContext
 
 @DrawableRes
 internal fun wallpaperImage(wallpaper: StartWallpaper): Int? = when (wallpaper) {
+    StartWallpaper.Custom -> 0
     StartWallpaper.Theme -> null
     StartWallpaper.AlpineLake -> R.drawable.wallpaper_alpine_lake
     StartWallpaper.Waterfall -> R.drawable.wallpaper_waterfall
@@ -83,12 +84,13 @@ internal fun wallpaperImage(wallpaper: StartWallpaper): Int? = when (wallpaper) 
 }
 
 internal val wallpaperLabels = listOf(
-    "Dino theme", "Alpine Lake", "Forest Falls", "Desert Dusk", "Milky Way", "Pacific Coast", "Aurora Lake", "Sandstone Light", "Redwood Mist"
+    "Dino theme", "Alpine Lake", "Forest Falls", "Desert Dusk", "Milky Way", "Pacific Coast", "Aurora Lake", "Sandstone Light", "Redwood Mist", "My photo"
 )
 
 private val wallpaperGallery = listOf(StartWallpaper.RedwoodMist) + StartWallpaper.entries.filterNot { it == StartWallpaper.RedwoodMist }
 
 internal fun wallpaperCredit(wallpaper: StartWallpaper): String? = when (wallpaper) {
+    StartWallpaper.Custom -> "Your photo"
     StartWallpaper.Theme, StartWallpaper.Aurora, StartWallpaper.Canyon, StartWallpaper.RedwoodMist -> null
     StartWallpaper.AlpineLake -> "Gregg M. Erickson"
     StartWallpaper.Waterfall -> "Basile Morin"
@@ -97,7 +99,7 @@ internal fun wallpaperCredit(wallpaper: StartWallpaper): String? = when (wallpap
     StartWallpaper.PacificCoast -> "David Iliff"
 }
 
-private data class WallpaperSize(val resource: Int, val sample: Int)
+private data class WallpaperSize(val resource: Int, val sample: Int, val revision: String)
 
 private val wallpapers = object : LruCache<WallpaperSize, ImageBitmap>(16 * 1024 * 1024) {
     override fun sizeOf(key: WallpaperSize, value: ImageBitmap): Int = value.width * value.height * 4
@@ -105,16 +107,18 @@ private val wallpapers = object : LruCache<WallpaperSize, ImageBitmap>(16 * 1024
 
 @Composable
 internal fun rememberWallpaperBitmap(resource: Int?, sample: Int): ImageBitmap? {
-    val resources = LocalContext.current.resources
-    val size = resource?.let { WallpaperSize(it, sample) }
+    val context = LocalContext.current
+    val resources = context.resources
+    val revision = if (resource == 0) LocalPhotoRevision.current else ""
+    val size = resource?.let { WallpaperSize(it, sample, revision) }
     val initial = remember(size) { size?.let(wallpapers::get) }
     val bitmap by produceState(initial, size, resources) {
         if (size == null) {
             value = null
         } else {
             value = withContext(Dispatchers.IO) {
-                wallpapers.get(size) ?: BitmapFactory.decodeResource(
-                    resources,
+                wallpapers.get(size) ?: readWallpaper(
+                    context,
                     size.resource,
                     BitmapFactory.Options().apply {
                         inScaled = false
@@ -154,6 +158,7 @@ internal fun StartCustomization(
     OverlaySurface("Customize start page", prefs, detent, { detent = it }, close, anchored = false, backdrop = backdrop) {
         GlassSegmented(listOf("Wallpapers", "Start page"), section, { section = it }, Modifier.padding(horizontal = DinoMetrics.gutter))
         if (section == 0) {
+            PhotoPicker(prefs, preferences)
             Box(Modifier.fillMaxWidth().padding(horizontal = DinoMetrics.gutter)) {
                 CustomizeToggle("Shuffle photos on new tabs", prefs.shufflePhotos) { enabled ->
                     preferences { it.withShuffle(enabled) }
@@ -166,7 +171,7 @@ internal fun StartCustomization(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(wallpaperGallery, key = StartWallpaper::name) { wallpaper ->
+                items(if (prefs.photoRevision.isBlank()) wallpaperGallery - StartWallpaper.Custom else listOf(StartWallpaper.Custom) + (wallpaperGallery - StartWallpaper.Custom), key = StartWallpaper::name) { wallpaper ->
                     WallpaperTile(wallpaper, !prefs.shufflePhotos && prefs.wallpaper == wallpaper) { preferences { it.copy(wallpaper = wallpaper, shufflePhotos = false) } }
                 }
             }
