@@ -40,10 +40,10 @@ def wait(*labels, seconds=55):
             print(text)
             last = text
         if any(t.startswith("Quickstep") and "responding" in t for t,a in nodes):
-            # Give the emulator launcher time to finish booting.
-            wait_button = next(((t,a) for t,a in nodes if t.lower() == "wait"), None)
-            if wait_button:
-                click(wait_button)
+            # Android restarts the frozen system launcher on this disposable AVD.
+            launcher_button = next(((t,a) for t,a in nodes if t.lower() == "close app"), None)
+            if launcher_button:
+                click(launcher_button)
                 continue
         for label in labels:
             for t, a in nodes:
@@ -69,6 +69,9 @@ def launch():
 
 def check():
     time.sleep(12)
+    shell("wm", "size", "720x1600")
+    shell("wm", "density", "280")
+    time.sleep(3)
     print(adb("install", "/tmp/dino-old.apk"))
     print("Baseline", version())
     assert "versionName=0.6.19" in version()
@@ -85,8 +88,15 @@ def check():
     click(wait("Bookmark page", "Bookmarks", "Bookmark"))
     wait("Remove bookmark")
     screenshot("01-before")
-    click(wait("Browser menu"), hold=True)
-    click(wait("Updates"))
+    for attempt in range(3):
+        click(wait("Browser menu"), hold=True)
+        try:
+            tile = wait("Updates", seconds=12)
+            break
+        except RuntimeError:
+            if attempt == 2:
+                raise
+    click(tile)
     time.sleep(3)
     option = wait("Download update", "Restart to update", "Retry update", "Check for updates")
     screenshot("02-updater")

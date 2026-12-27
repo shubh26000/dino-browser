@@ -29,7 +29,7 @@ jobs:
           target: default
           profile: pixel_6
           disable-animations: false
-          emulator-options: '-no-window -gpu swangle -feature -Vulkan -no-snapshot -no-audio -no-boot-anim'
+          emulator-options: '-no-window -memory 3072 -gpu swangle -feature -Vulkan -no-snapshot -no-audio -no-boot-anim'
           script: python3 -u qa-upgrade.py
       - uses: actions/upload-artifact@v4
         if: always()
