@@ -41,7 +41,8 @@ internal fun sampledPhoto(bytes: ByteArray): Bitmap {
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     val edge = maxOf(options.outWidth, options.outHeight)
     require(edge in 1..32768 && minOf(options.outWidth, options.outHeight) > 0) { "Choose a smaller, supported image." }
-    while (edge / options.inSampleSize > 2400) options.inSampleSize *= 2
+    options.inSampleSize = 1
+    while (edge > 2400 * options.inSampleSize) options.inSampleSize *= 2
     options.inJustDecodeBounds = false
     val decoded = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)) { "Could not decode this image." }
     val orientation = runCatching {
