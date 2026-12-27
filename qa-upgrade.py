@@ -58,7 +58,7 @@ def click(node, hold=False):
     time.sleep(1)
 
 def launch():
-    shell("monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1")
+    print(shell("am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", package + "/com.shubh26000.dinobrowser.android.MainActivity"))
     time.sleep(3)
 
 def check():
@@ -140,8 +140,18 @@ def check():
     digest = hashlib.sha256(apk).hexdigest()
     print("Installed SHA-256", digest)
     assert digest == "2fc779cade97b3d3b9c200303d09592d80f19c22074d45af4893cfcebc8f9822"
-    launch()
-    wait("Remove bookmark")
+    # Let the Package Installer finish dismissing its own task before launching.
+    time.sleep(5)
+    for attempt in range(2):
+        launch()
+        try:
+            wait("Browser menu", seconds=15)
+            break
+        except RuntimeError:
+            print("Activity did not become visible", shell("pidof", package))
+            print(shell("logcat", "-b", "crash", "-d")[-2200:])
+    wait("Remove bookmark", seconds=24)
+    wait("example.org", seconds=12)
     screenshot("05-restored")
     print("In-app upgrade passed. Old bookmark and open tab restored.")
     (output / "result.txt").write_text("\n".join(installed + [digest]))
@@ -150,5 +160,6 @@ try:
 except Exception:
     screenshot("failure")
     print("Current version", version())
+    print(shell("logcat", "-b", "crash", "-d")[-2600:])
     print("Current UI", [t[:70] for t,a in elements() if t][:22])
     raise
