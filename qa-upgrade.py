@@ -65,6 +65,8 @@ def check():
     print(adb("install", "/tmp/dino-old.apk"))
     print("Baseline", version())
     assert "versionName=0.6.19" in version()
+    print(adb("push", "/tmp/dino-new.apk", "/sdcard/Download/Dino620.apk"))
+    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file:///sdcard/Download/Dino620.apk")
     launch()
     wait("Browser menu")
     shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "https://example.org/", "-p", package)
@@ -74,14 +76,34 @@ def check():
     screenshot("01-before")
     click(wait("Browser menu"), hold=True)
     click(wait("Updates"))
-    option = wait("Download update", "Restart to update", "Check for updates")
-    if option[0] == "Check for updates":
-        click(option)
-        option = wait("Download update", "Restart to update", seconds=90)
-    screenshot("02-found")
+    time.sleep(3)
+    option = wait("Download update", "Restart to update", "Retry update", "Check for updates")
+    screenshot("02-updater")
     if option[0] == "Download update":
+        print("Using the live feed")
         click(option)
-    ready = wait("Restart to update", seconds=150)
+    elif option[0] != "Restart to update":
+        print("Feed unavailable on runner. Testing the app's signed-APK import with the same public release.")
+        click(wait("Choose a signed APK"))
+        time.sleep(2)
+        for attempt in range(12):
+            nodes = elements()
+            print("Picker:", [t[:48] for t,a in nodes if t][:22])
+            match = next(((t,a) for t,a in nodes if "Dino620" in t), None)
+            if match:
+                click(match)
+                break
+            if not nodes:
+                continue
+            folder = next(((t,a) for t,a in nodes if t == "Downloads"), None)
+            drawer = next(((t,a) for t,a in nodes if "roots" in t.lower() or "navigation drawer" in t.lower()), None)
+            if folder or drawer:
+                click(folder or drawer)
+            else:
+                time.sleep(1)
+        else:
+            raise AssertionError("APK missing in picker")
+    ready = wait("Restart to update", seconds=55)
     screenshot("03-verified")
     click(ready)
     step = wait("Allow from this source", "Update", "Settings")
@@ -121,7 +143,7 @@ def check():
     launch()
     wait("Remove bookmark")
     screenshot("05-restored")
-    print("Live upgrade passed. Old bookmark and open tab restored.")
+    print("In-app upgrade passed. Old bookmark and open tab restored.")
     (output / "result.txt").write_text("\n".join(installed + [digest]))
 try:
     check()

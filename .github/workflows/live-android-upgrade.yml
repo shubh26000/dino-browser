@@ -12,10 +12,12 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Get the public 0.6.19 release
+      - name: Get and verify both published APKs
         run: |
           curl -fsSL --retry 3 -o /tmp/dino-old.apk https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.19/Dino-Browser-Android-0.6.19-build26-preview.apk
           echo '7d1b233607a85f7671d567f07f560dc63c615252b059b0295f735ef5425cc573  /tmp/dino-old.apk' | sha256sum -c -
+          curl -fsSL --retry 3 -o /tmp/dino-new.apk https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.20/Dino-Browser-Android-0.6.20-build27-preview.apk
+          echo '2fc779cade97b3d3b9c200303d09592d80f19c22074d45af4893cfcebc8f9822  /tmp/dino-new.apk' | sha256sum -c -
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
