@@ -57,7 +57,7 @@ internal object ShieldRules {
         "scorecardresearch.com",
         "quantserve.com"
     )
-    private val removedKeys = setOf("fbclid", "gclid", "dclid", "msclkid", "mc_eid", "mc_cid", "igshid", "yclid")
+    private val removedKeys = setOf("fbclid", "gclid", "dclid", "msclkid", "mc_eid", "mc_cid", "igshid", "yclid", "gbraid", "wbraid", "twclid", "ttclid", "li_fat_id", "irclickid", "ref_src", "mkt_tok", "s_cid", "rb_clickid", "vero_id")
     private val signedKeys = setOf("signature", "sig", "x-amz-signature", "x-goog-signature")
 
     fun block(host: String, policy: ShieldPolicy) = policy.enabled &&

@@ -16,11 +16,13 @@ object PrivateProfiles {
     fun supported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
         WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
 
-    fun create(): String {
+    fun create(protected: Boolean = false): String {
         check(supported())
         purgePreviousSessions()
-        return (PREFIX + UUID.randomUUID()).also { active.add(it) }
+        return (PREFIX + (if (protected) "protected-" else "") + UUID.randomUUID()).also { active.add(it) }
     }
+
+    fun isProtected(profile: String?) = profile?.startsWith(PREFIX + "protected-") == true
 
     fun purgePreviousSessions() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return

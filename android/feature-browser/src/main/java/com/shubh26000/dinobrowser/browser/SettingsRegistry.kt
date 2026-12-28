@@ -11,7 +11,7 @@ import com.shubh26000.dinobrowser.data.ShieldsLevel
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 import com.shubh26000.dinobrowser.data.withShuffle
 
-internal enum class SettingCommand { Toolbar, Tiles, Menu, GlassCatalog, DefaultBrowser, Downloads, History, Reset, About, Extensions, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
+internal enum class SettingCommand { Toolbar, Tiles, Menu, GlassCatalog, DefaultBrowser, Downloads, History, Reset, About, Security, Extensions, Filters, Permissions, ClearCurves, Sites, Storage, Updates, AndroidNotifications, Start, GestureSetup, Diagnostics, Presets }
 
 internal sealed interface SettingControl {
     data object Information : SettingControl
@@ -140,6 +140,7 @@ internal object SettingsRegistry {
         toggle("gestures", "horizontal-wheel", R.string.rev_horizontal_wheel, R.string.rev_horizontal_wheel_summary, R.string.rev_horizontal_wheel, "horizontalWheel", Preferences::horizontalWheel, { p, v -> p.copy(horizontalWheel = v) }),
         toggle("gestures", "pull-refresh", R.string.rev_pull_refresh, R.string.rev_pull_refresh_summary, R.string.rev_pull_refresh, "pullRefresh", Preferences::pullRefresh, { p, v -> p.copy(pullRefresh = v) }),
         toggle("site-settings", "ask-for-media", R.string.rev_ask_media, R.string.rev_ask_media_summary, R.string.rev_ask_media, "askForMedia", Preferences::askForMedia, { p, v -> p.copy(askForMedia = v) }),
+        command("shields", "security", R.string.security_tools, R.string.security_tools_summary, R.string.security_tools_keywords, SettingCommand.Security),
         toggle("shields", "safe-browsing", R.string.rev_safe_browsing, R.string.rev_safe_browsing_summary, R.string.rev_safe_browsing, "safeBrowsing", Preferences::safeBrowsing, { p, v -> p.copy(safeBrowsing = v) }),
         toggle("shields", "custom-hosts", R.string.rev_custom_hosts, R.string.rev_custom_hosts_summary, R.string.rev_custom_hosts, "customHostsEnabled", Preferences::customHostsEnabled, { p, v -> p.copy(customHostsEnabled = v) }),
         command("sound", "profiles", R.string.rev_sound_profiles, R.string.rev_sound_profiles_summary, R.string.rev_sound_profiles, SettingCommand.Presets),

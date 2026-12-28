@@ -124,6 +124,42 @@ internal class WebTabs(
 ) {
     val tabs = mutableStateListOf<WebTab>()
     val blockedRequests = MutableStateFlow(0)
+    val permissionEvents = mutableStateListOf<String>()
+    private val protected = PrivateProfiles.isProtected(privateProfile)
+    private val report = if (privateProfile == null) context.getSharedPreferences("shield-counts", Context.MODE_PRIVATE) else null
+    private var recorded = 0
+
+    fun saveReport() {
+        val store = report ?: return
+        val total = blockedRequests.value
+        val delta = total - recorded
+        if (delta <= 0) return
+        recorded = total
+        val today = java.time.LocalDate.now()
+        val key = today.toString()
+        val edit = store.edit().putInt(key, store.getInt(key, 0) + delta)
+        val oldest = today.minusDays(6).toString()
+        for (entry in store.all.keys) if (entry < oldest || entry > key) edit.remove(entry)
+        edit.apply()
+    }
+
+    fun week(): List<Int> {
+        val today = java.time.LocalDate.now()
+        return (6L downTo 0L).map { report?.getInt(today.minusDays(it).toString(), 0) ?: 0 }
+    }
+
+    fun clearReport() {
+        recorded = blockedRequests.value
+        report?.edit()?.clear()?.apply()
+    }
+
+    private fun recordMedia(request: PermissionRequest, granted: Boolean) {
+        if (privateProfile != null) return
+        val outcome = if (granted) "Allowed once" else "Blocked"
+        permissionEvents.add(0, "${request.origin.host} · Media · $outcome")
+        if (permissionEvents.size > 20) permissionEvents.removeAt(20)
+    }
+
     private val closed = mutableStateListOf<SavedTab>()
     private val closedAt = mutableMapOf<String, Long>()
     val recentlyClosed: List<SavedTab> get() = closed
@@ -369,6 +405,7 @@ internal class WebTabs(
     fun denyMedia() {
         val request = mediaRequest ?: return
         mediaRequest = null
+        recordMedia(request.request, false)
         request.request.deny()
     }
 
@@ -386,6 +423,7 @@ internal class WebTabs(
             denyMedia()
         } else {
             mediaRequest = null
+            recordMedia(candidate.request, true)
             candidate.request.grant(granted)
         }
     }
@@ -406,6 +444,7 @@ internal class WebTabs(
     }
 
     fun dispose() {
+        saveReport()
         denyMedia()
         exitFullscreen()
         tabs.forEach(::destroy)
@@ -436,6 +475,7 @@ internal class WebTabs(
     private fun updateSite(tab: WebTab, url: String?, p: Preferences) {
         val rule = p.sites[siteHost(url)] ?: SitePreferences()
         tab.policy = ShieldPolicy.resolve(p, rule).copy(topSite = siteDomain(url))
+        if (protected) tab.policy = tab.policy.copy(enabled = true, trackers = true, tracking = true, https = true, thirdParty = true, aggressive = true, allowed = emptySet())
         tab.pageZoom = rule.zoom ?: p.defaultZoom
         tab.desktop = rule.desktop ?: p.desktopByDefault
         tab.muted = rule.muted
@@ -587,6 +627,9 @@ internal class WebTabs(
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, false)
         }
         applySite(tab, web, getPreferences(), tab.url)
+        if (LocalSafety.pageScript.isNotEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(web, LocalSafety.pageScript, setOf("*"))
+        }
         web.webViewClient = createClient(tab)
         web.webChromeClient = createChrome(tab)
         EqualizerEngine.install(context, web)
@@ -614,13 +657,20 @@ internal class WebTabs(
             }
         }
         web.setDownloadListener { url, _, disposition, mime, _ ->
-            if (tab.web == web) onDownload(tab, url, disposition, mime)
+            if (!protected && tab.web == web) onDownload(tab, url, disposition, mime)
         }
         web.doOnAttach { it.requestBrowserFrameRate() }
         return web
     }
 
     private fun createClient(tab: WebTab) = object : WebViewClient() {
+        private var redirects = 0
+        private fun unsafe(url: String): Boolean {
+            val host = siteHost(url) ?: return false
+            if (protected && !url.startsWith("https://", ignoreCase = true)) return true
+            return tab.policy.enabled && (LocalSafety.listed(host) || LocalSafety.misleading(url))
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (!request.isForMainFrame) {
                 val host = request.url.host?.lowercase() ?: return false
@@ -632,14 +682,30 @@ internal class WebTabs(
             if (!isWebAddress(url)) return true
             if (tab.web != view) return true
             val target = beginNavigation(tab, url)
+            redirects = if (request.isRedirect) redirects + 1 else 0
+            if (unsafe(target) || redirects > 12) {
+                countBlocked(request.url.host.orEmpty())
+                fail(tab, if (redirects > 12) "Dino stopped a redirect loop." else "Dino Shields stopped a potentially unsafe address. Check the domain.")
+                return true
+            }
             if (target == url) return false
             view.loadUrl(target)
             return true
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
-            if (request.isForMainFrame) return null
             val host = request.url.host?.lowercase() ?: return null
+            if (request.isForMainFrame &&
+                unsafe(request.url.toString()) ||
+                !request.isForMainFrame &&
+                tab.policy.enabled &&
+                LocalSafety.listed(host)
+            ) {
+                countBlocked(host)
+                val body = "Dino Shields stopped a potentially unsafe address. Check the domain."
+                return android.webkit.WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", mapOf("Cache-Control" to "no-store"), body.byteInputStream())
+            }
+            if (request.isForMainFrame) return null
             val destination = request.requestHeaders.entries.firstOrNull { it.key.equals("Sec-Fetch-Dest", true) }?.value
             if (!ShieldRules.blockResource(host, request.url.path.orEmpty(), destination, tab.policy)) return null
             countBlocked(host)
@@ -654,6 +720,13 @@ internal class WebTabs(
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (tab.web != view || !isWebAddress(url)) return
             if (tab.preparedAddress != url) beginNavigation(tab, url)
+            if (unsafe(url)) {
+                view.stopLoading()
+                tab.url = url
+                tab.preparedAddress = null
+                fail(tab, "Dino Shields stopped a potentially unsafe address. Check the domain.")
+                return
+            }
             tab.preparedAddress = null
             tab.url = url
             tab.error = null
@@ -682,6 +755,7 @@ internal class WebTabs(
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            redirects = 0
             if (tab.web == view) updateCosmetics(tab, view, getPreferences())
             if (tab.web != view || tab.url != url) return
             applyYouTubeAdFilter(tab, view, url)
@@ -746,6 +820,7 @@ internal class WebTabs(
                 !matchesSecureOrigin(request.origin.toString(), tab.web?.url) ||
                 mediaRequest != null
             ) {
+                recordMedia(request, false)
                 request.deny()
                 return
             }

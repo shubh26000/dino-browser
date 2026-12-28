@@ -32,8 +32,8 @@ import okhttp3.Request
 internal data class Download(val id: Long, val title: String, val status: Int, val bytes: Long, val total: Long)
 internal fun riskyFile(name: String, mime: String?): Boolean {
     val parts = name.trimEnd(' ', '.').lowercase().split('.').drop(1)
-    return parts.any { it.trim() in setOf("apk", "apks", "xapk", "exe", "msi", "cmd", "bat", "ps1", "jar", "scr", "vbs", "dmg", "pkg") } ||
-        name.any { it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' } ||
+    return parts.any { it.trim() in setOf("apk", "apks", "xapk", "exe", "msi", "cmd", "bat", "ps1", "jar", "scr", "vbs", "dmg", "pkg", "iso", "img", "cpl", "wsh", "wsf", "msix", "appimage", "rpm", "deb", "js", "sh", "lnk", "desktop", "url") } ||
+        name.any { it in '\u200b'..'\u200f' || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' } ||
         mime?.substringBefore(';')?.trim()?.lowercase() in setOf("application/vnd.android.package-archive", "application/x-msdownload", "application/java-archive")
 }
 

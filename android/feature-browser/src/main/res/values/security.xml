@@ -1,0 +1,5 @@
+<resources>
+    <string name="security_tools">Security checkup</string>
+    <string name="security_tools_summary">Offline threats, Vault and protected browsing</string>
+    <string name="security_tools_keywords">malware phishing vault security permissions private encrypted backups weekly report</string>
+</resources>

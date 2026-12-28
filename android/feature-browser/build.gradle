@@ -5,6 +5,7 @@ plugins {
 apply from: rootProject.file('gradle/android-defaults.gradle')
 
 android {
+    sourceSets.main.assets.srcDir rootProject.file('../privacy/shared')
     namespace = 'com.shubh26000.dinobrowser.browser'
     defaultConfig { testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner' }
     buildFeatures { compose = true }

@@ -75,6 +75,14 @@ class BrowserNavigationTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun localLookalikeStopsBeforeDisplayingContent() {
+        open("https://accounts.google.com.example.invalid/")
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText("Dino Shields stopped", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
     fun browsesLocalPagesAndReturnsToABookmarkedPage() {
         MockWebServer().use { server ->
             val runId = UUID.randomUUID().toString().take(8)

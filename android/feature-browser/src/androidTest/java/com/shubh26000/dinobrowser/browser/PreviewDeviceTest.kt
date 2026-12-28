@@ -26,6 +26,15 @@ class PreviewDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
+    @Test fun offlineHostIndexMatchesParentsWithoutContactingSites() = runBlocking {
+        LocalSafety.prepare(context)
+        assertTrue(LocalSafety.count > 100000)
+        val first = context.assets.open("tif.txt").bufferedReader().useLines { lines -> lines.first { it.isNotEmpty() && !it.startsWith("#") } }
+        assertTrue(LocalSafety.listed("sub.$first"))
+        assertTrue(!LocalSafety.listed("www.example.org"))
+        assertTrue(LocalSafety.pageScript.isNotBlank())
+    }
+
     @Test fun samplesLargeCustomWallpaper() {
         val source = Bitmap.createBitmap(4096, 1024, Bitmap.Config.ARGB_8888)
         val bytes = ByteArrayOutputStream()

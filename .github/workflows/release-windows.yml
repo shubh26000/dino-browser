@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: write
+  attestations: write
   id-token: write
 
 jobs:
@@ -28,12 +29,12 @@ jobs:
       DINO_VERIFY_ONLY: ${{ inputs.verify_only || false }}
     steps:
       - name: Check out source
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ inputs.verify_only && github.sha || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: npm
@@ -70,7 +71,7 @@ jobs:
 
       - name: Sign in to Azure for Artifact Signing
         if: env.DINO_VERIFY_ONLY != 'true' && env.DINO_ALLOW_UNSIGNED != 'true' && vars.DINO_SIGNING_PROVIDER == 'azure'
-        uses: azure/login@v2
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -139,6 +140,13 @@ jobs:
           gh release download "v$previousVersion" --pattern $previousInstaller --dir $env:RUNNER_TEMP
           node test/e2e/installer-lifecycle.js (Join-Path $env:RUNNER_TEMP $previousInstaller) $previousVersion
 
+      - name: Attest installer and update metadata
+        if: env.DINO_VERIFY_ONLY != 'true'
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            dist/Dino-Browser-Setup-*.exe
+            dist/latest.yml
       - name: Create or update GitHub release assets
         if: env.DINO_VERIFY_ONLY != 'true'
         shell: pwsh

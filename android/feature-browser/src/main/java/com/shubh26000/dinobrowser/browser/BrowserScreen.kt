@@ -186,6 +186,7 @@ fun BrowserScreen(data: BrowserData, library: BrowserRepository?, externalUrl: S
     }
     var prepared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        LocalSafety.prepare(context)
         if (privateProfile == null) WebStartup.prepare(data.preferences)
         prepared = true
     }
@@ -374,6 +375,12 @@ private fun BrowserWindow(
             onPopupBlocked = { notice("Dino blocked an unrequested popup") },
             privateProfile = privateProfile
         )
+    }
+    LaunchedEffect(tabs) {
+        tabs.blockedRequests.collect {
+            delay(1500)
+            tabs.saveReport()
+        }
     }
     val tab = tabs.active
     val photos = remember(tabs, preferences.shufflePhotos, preferences.wallpaper) {
@@ -977,6 +984,10 @@ private fun BrowserWindow(
                 )
             }
             SettingCommand.Start -> if (library != null) overlay = BrowserOverlay.Start else Unit
+            SettingCommand.Security -> if (!privateMode) {
+                tabs.saveReport()
+                overlay = BrowserOverlay.Security
+            }
             SettingCommand.Extensions -> if (!privateMode) overlay = BrowserOverlay.Extensions else Unit
             SettingCommand.Filters -> if (!privateMode) overlay = BrowserOverlay.Filters else Unit
             SettingCommand.Diagnostics -> if (!privateMode) overlay = BrowserOverlay.Diagnostics else Unit
@@ -1585,6 +1596,7 @@ private fun BrowserWindow(
         }, ::closePanel)
         BrowserOverlay.Extensions -> if (!privateMode) ExtensionsPanel(preferences, ::updatePreferences, ::closePanel)
         BrowserOverlay.Filters -> if (!privateMode) FilterPanel(preferences, ::updatePreferences, ::closePanel)
+        BrowserOverlay.Security -> if (!privateMode) SecurityPanel(preferences, tabs, ::closePanel)
         BrowserOverlay.Diagnostics -> if (!privateMode) {
             val stats by tab.visit.collectAsState()
             DiagnosticsPanel(preferences, "Tabs: ${tabs.tabs.size}\nBlocked on current page: ${stats.blocked}\nAudio output: ${selectedOutput.name}\nGesture distance: ${preferences.gestureDistance} dp", tab.console, ::closePanel)
@@ -1668,6 +1680,8 @@ private fun BrowserWindow(
                 clear = { selection, period ->
                     if (ClearCategory.History in selection) {
                         val from = if (period == ClearRange.All) 0L else System.currentTimeMillis() - period.duration
+                        tabs.permissionEvents.clear()
+                        tabs.clearReport()
                         tabs.clearClosed(from, Long.MAX_VALUE)
                         library.deleteVisits(from, Long.MAX_VALUE)
                     }

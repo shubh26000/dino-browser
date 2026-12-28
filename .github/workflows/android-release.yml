@@ -22,6 +22,8 @@ on:
 
 permissions:
   contents: write
+  attestations: write
+  id-token: write
 
 defaults:
   run:
@@ -31,14 +33,14 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
       - name: Install Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: 'platform-tools platforms;android-37.2 build-tools;37.0.0'
       - name: Verify and build release
@@ -84,6 +86,12 @@ jobs:
           jq -n --arg version "$version" --arg apk "$name" --arg sha256 "$hash" \
              --argjson versionCode "$code" --argjson minSdk "$min_sdk" --argjson size "$(stat -c '%s' "$apk")" \
              '{version:$version,versionCode:$versionCode,apk:$apk,sha256:$sha256,size:$size,minSdk:$minSdk}' > "$publish/latest.json"
+      - name: Attest APK and update metadata
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            ${{ runner.temp }}/dino-android-release/*.apk
+            ${{ runner.temp }}/dino-android-release/latest.json
       - name: Publish tagged Android release
         env:
           GH_TOKEN: ${{ github.token }}
