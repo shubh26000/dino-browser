@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'; frame-src 'none'">
+<title>Dino Link Review</title>
+<link rel="stylesheet" href="/vault.css">
+<script src="/jsqr.vendor" defer></script>
+<script src="/review.js" defer></script>
+</head>
+<body>
+<main>
+<header><span>◆</span> DINO &nbsp; / &nbsp; LOCAL ONLY</header>
+<h1>Link review</h1>
+<p>Check a link or choose a screenshot of a QR code. Dino will not open the link or contact the site.</p>
+<label for="photo">QR image</label>
+<input type="file" id="photo" accept="image/png,image/jpeg,image/webp">
+<label for="link">Web address</label>
+<textarea id="link" spellcheck="false" autocomplete="off" rows="3" maxlength="8192"></textarea>
+<button id="check">Review link</button>
+<button id="reset" class="secondary">Clear</button>
+<section role="status">
+<h2 id="host"></h2>
+<p id="message"></p>
+</section>
+</main>
+</body>
+</html>

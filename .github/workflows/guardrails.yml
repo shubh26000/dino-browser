@@ -1,0 +1,56 @@
+name: Security checks
+on:
+  push:
+    branches: [main, 'feature/*security-suite']
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '14 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_SUMMARY: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: high
+
+  runtime:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify bundled safety assets
+        run: node --test test/privacy/security-assets.test.js
+      - name: Report available runtime updates and stale offline data
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest=$(npm view electron@latest version)
+          current=$(node -p "require('./package-lock.json').packages['node_modules/electron'].version")
+          if [[ "$latest" != "$current" ]]; then
+            echo "::warning::Review Electron runtime. Current $current, latest stable $latest."
+          fi
+          node -e "const fs=require('node:fs'); const text=fs.readFileSync('privacy/shared/tif.txt','utf8'); const date=Date.parse(text.match(/^# Last modified: (.*)$/m)[1]); if(!Number.isFinite(date)||Date.now()-date>7*86400000)throw Error('Refresh and review the offline threat snapshot.');"
