@@ -2915,7 +2915,7 @@ function securityTools() {
   section.ontoggle = () => { if (section.open) run(load()); };
   const actions = document.createElement('div');
   actions.className = 'download-folder-controls';
-  for (const [action, label] of [['vault', 'Open Vault'], ['protected', 'Protected window'], ['clear', 'Clear permission log']]) {
+  for (const [action, label] of [['vault', 'Open Vault'], ['review', 'Review QR or link'], ['protected', 'Protected window'], ['clear', 'Clear permission log']]) {
     const button = document.createElement('button');
     button.className = 'secondary-button';
     button.textContent = label;
