@@ -22,6 +22,8 @@ const {
 
 const INTERNAL_PAGES = new Set(['home', 'history', 'bookmarks', 'settings', 'shields', 'extensions', 'tab-search', 'downloads']);
 
+const { privateLock } = require('./private-lock');
+
 function createPrivateWindowController(deps) {
   const {
     app,
@@ -107,6 +109,7 @@ function createPrivateWindowController(deps) {
       sandbox: true,
     },
   });
+  const lock = privateLock(win);
   if (protectedSession) {
     win.setContentProtection(true);
     privSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
@@ -115,7 +118,7 @@ function createPrivateWindowController(deps) {
     let expiry;
     win.on('blur', () => {
       clearTimeout(expiry);
-      expiry = setTimeout(() => { if (!win.isDestroyed() && !win.isFocused()) win.destroy(); }, 60000);
+      expiry = setTimeout(() => { if (!win.isDestroyed() && !win.isFocused() && !lock.configured()) win.destroy(); }, 60000);
     });
     win.on('focus', () => clearTimeout(expiry));
     win.once('closed', () => clearTimeout(expiry));
@@ -621,6 +624,7 @@ function createPrivateWindowController(deps) {
   });
 
   const controller = {
+    lock,
     isPrivate: true,
     win,
     session: privSession,

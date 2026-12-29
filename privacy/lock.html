@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; form-action 'none'; base-uri 'none'">
+<title>Dino private lock</title>
+<link rel="stylesheet" href="shared/vault.css">
+</head>
+<body><main>
+<header>◆ &nbsp; DINO &nbsp; / &nbsp; PRIVATE</header>
+<h1 id="title">Private window</h1>
+<p id="info"></p>
+<form id="form" autocomplete="off">
+<label for="secret">Passphrase</label>
+<input required type="password" id="secret" minlength="12" maxlength="256" autocomplete="off" autofocus>
+<div id="confirmBox" hidden><label for="confirm">Confirm passphrase</label>
+<input type="password" id="confirm" maxlength="256" autocomplete="off"></div>
+<button id="action">Resume</button>
+<p role="status" id="feedback"></p>
+</form>
+</main></body>
+</html>

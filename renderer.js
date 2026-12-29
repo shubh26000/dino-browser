@@ -2942,7 +2942,7 @@ function securityTools() {
     actions.append(button);
   }
   const tip = document.createElement('p');
-  tip.textContent = 'Protected windows use a separate session, require HTTPS, deny device access and downloads, and close after a minute in the background. Press Ctrl or ⌘ + Shift + Q to close private windows and lock Vault.';
+  tip.textContent = 'Protected windows use a separate session, require HTTPS, deny device access and downloads, and close after a minute in the background. Select the private badge to set a session passphrase and lock instead. Press Ctrl or ⌘ + Shift + Q to close private windows and lock Vault.';
   section.append(actions, tip, info);
   internalPage.append(section);
 }
@@ -4208,8 +4208,12 @@ window.browser.isPrivateWindow().then((priv) => {
   isPrivateWindow = Boolean(priv);
   document.body.classList.toggle('theme-private', isPrivateWindow);
   if (isPrivateWindow && !document.querySelector('#private-badge')) {
-    const badge = document.createElement('span');
+    const badge = document.createElement('button');
+    badge.type = 'button';
     badge.id = 'private-badge';
+    badge.title = 'Lock this private window';
+    badge.setAttribute('aria-label', badge.title);
+    badge.onclick = () => run(window.browser.security('lock'));
     badge.className = 'private-badge';
     badge.textContent = browserState.protectedSession ? 'Protected' : 'Private';
     document.querySelector('.toolbar')?.insertBefore(badge, document.querySelector('#bookmark'));

@@ -3,7 +3,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { BrowserWindow, session } = require('electron');
+const { BrowserWindow, session, powerMonitor, systemPreferences } = require('electron');
 const windows = new Map();
 const installed = new Set();
 
@@ -12,6 +12,9 @@ function lockVault() {
 }
 
 async function openVault(review = false) {
+  if (!review && process.platform === 'darwin' && systemPreferences.canPromptTouchID()) {
+    await systemPreferences.promptTouchID('open Dino Vault');
+  }
   const origin = review ? 'https://review.dino.invalid' : 'https://vault.dino.invalid';
   const vault = windows.get(origin);
   if (vault && !vault.isDestroyed()) {
@@ -48,7 +51,12 @@ async function openVault(review = false) {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.on('will-attach-webview', event => event.preventDefault());
-  win.once('closed', () => { if (windows.get(origin) === win) windows.delete(origin); });
+  const lock = () => { if (!win.isDestroyed()) win.destroy(); };
+  powerMonitor.on('lock-screen', lock);
+  win.once('closed', () => {
+    powerMonitor.removeListener('lock-screen', lock);
+    if (windows.get(origin) === win) windows.delete(origin);
+  });
   try {
     await win.loadURL(origin + (review ? '/review.html' : '/vault.html'));
     if (!win.isDestroyed()) win.show();
