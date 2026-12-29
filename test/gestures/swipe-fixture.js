@@ -15,15 +15,32 @@ async function waitForDocument(app, url) {
 }
 
 async function swipeBack(app, url) {
-  await app.evaluate(async ({ webContents }, id) => {
+  return app.evaluate(async ({ webContents, ipcMain, BrowserWindow }, id) => {
     const contents = webContents.fromId(id);
-    // Cross the distance threshold even when the scheduler slows the wheel burst.
-    for (let i = 0; i < 8; i += 1) {
-      contents.sendInputEvent({
-        type: 'mouseWheel', x: 300, y: 300, deltaX: 48, deltaY: 0,
-        canScroll: true, hasPreciseScrollingDeltas: true,
-      });
-      await new Promise((resolve) => setTimeout(resolve, 15));
+    const focused = BrowserWindow.getFocusedWindow();
+    const samples = [];
+    const capture = (event, sample) => {
+      if (event.sender.id !== id) return;
+      samples.push({ dx: sample.dx, n: sample.sampleCount, consumed: sample.pageConsumed,
+        focused: focused?.isFocused(), time: Date.now() });
+    };
+    // Observe the actual preload output without calling the recognizer directly.
+    ipcMain.on('gesture:wheel-event', capture);
+    try {
+      // Establish a hit target, then separate samples by more than a 60 Hz
+      // frame so that Chromium does not deliver one coalesced wheel step.
+      contents.sendInputEvent({ type: 'mouseMove', x: 300, y: 300 });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      for (let i = 0; i < 8; i += 1) {
+        contents.sendInputEvent({
+          type: 'mouseWheel', x: 300, y: 300, deltaX: 48, deltaY: 0,
+          canScroll: true, hasPreciseScrollingDeltas: true,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 34));
+      }
+      return samples;
+    } finally {
+      ipcMain.removeListener('gesture:wheel-event', capture);
     }
   }, await waitForDocument(app, url));
 }

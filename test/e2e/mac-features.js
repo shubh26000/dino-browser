@@ -42,7 +42,9 @@ async function run() {
     // and 160 ms after a resize. Send one gesture outside both windows.
     await ui.waitForTimeout(200);
     console.log('Sending horizontal scroll input');
-    await swipeBack(electronApp, second);
+    const samples = await swipeBack(electronApp, second);
+    console.log('Wheel delivery from fixture', JSON.stringify(samples));
+    await waitForDocument(electronApp, first);
     await ui.waitForFunction(url => document.querySelector('#address').value === url, first);
     console.log('PASS precise horizontal wheel back gesture');
     await ui.evaluate(url => window.browser.newTab(url), fixture.httpUrl + '/shields-page');
@@ -64,6 +66,13 @@ async function run() {
     assert.deepEqual(browser.logs.rendererErrors, []);
   } catch (error) {
     console.error('Mac feature test failed', error, browser?.logs.mainStderr.slice(-6));
+    if (browser) {
+      console.error('Fixture tabs', await browser.getWebViewUrls());
+      console.error('Toolbar', await browser.uiPage.evaluate(() => ({
+        address: document.querySelector('#address')?.value,
+        focus: document.activeElement?.id,
+      })));
+    }
     throw error;
   } finally {
     await browser?.close();
