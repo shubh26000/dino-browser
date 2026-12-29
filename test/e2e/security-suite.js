@@ -67,11 +67,36 @@ async function run() {
     await review.getByText('review.example', { exact: true }).waitFor({ timeout: 5000 });
     assert.equal(await review.inputValue('#link'), 'https://review.example/hello');
     await review.close();
+    const privateReady = app.electronApp.waitForEvent('window', {
+      timeout: 15000, predicate: page => page.url().endsWith('/index.html'),
+    });
     await ui.getByRole('button', { name: 'Protected window' }).click();
-    await ui.waitForTimeout(500);
-    const opened = await app.electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => w.isVisible()).length);
-    assert.ok(opened >= 2);
-    console.log('PASS security checkup, encrypted vault, lock, wrong password, reopen, protected session');
+    const privateUi = await privateReady;
+    privateUi.setDefaultTimeout(12000);
+    await privateUi.locator('#private-badge').waitFor();
+    const gateFor = mode => app.electronApp.waitForEvent('window', {
+      timeout: 10000, predicate: p => p.url().includes('lock.html?mode=' + mode),
+    });
+    const [setup] = await Promise.all([gateFor('setup'), privateUi.click('#private-badge')]);
+    await setup.fill('#secret', pass);
+    await setup.fill('#confirm', pass);
+    const [locked] = await Promise.all([gateFor('resume'), setup.click('#action')]);
+    await locked.fill('#secret', 'wrong passphrase');
+    await locked.click('#action');
+    await locked.getByText(/Try your passphrase/).waitFor({ timeout: 5000 });
+    await locked.fill('#secret', pass);
+    await Promise.all([locked.waitForEvent('close'), locked.click('#action')]);
+    // Private windows keep background processing active. Check the native window,
+    // since Chromium document visibility can differ from OS window visibility.
+    const owner = await app.electronApp.browserWindow(privateUi);
+    assert.equal(await owner.evaluate(win => win.isVisible()), true);
+    const autoLocked = gateFor('resume');
+    await app.electronApp.evaluate(({ powerMonitor }) => { powerMonitor.emit('lock-screen'); });
+    const gate = await autoLocked;
+    await gate.locator('#secret').waitFor();
+    assert.equal(await owner.evaluate(win => win.isVisible()), false);
+    await Promise.all([privateUi.waitForEvent('close', { timeout: 8000 }), gate.close()]);
+    console.log('PASS security checkup, encrypted vault, lock, wrong password, reopen, QR review, protected session, private lock');
   } finally { await app.close(); }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

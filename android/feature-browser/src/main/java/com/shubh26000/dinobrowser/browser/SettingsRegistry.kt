@@ -231,6 +231,16 @@ internal object SettingsRegistry {
         ),
         toggle(
             "private",
+            "lock-private",
+            R.string.security_lock_title,
+            R.string.security_lock_detail,
+            R.string.security_lock_title,
+            "lockPrivateOnLeave",
+            Preferences::lockPrivateOnLeave,
+            { p, v -> p.copy(lockPrivateOnLeave = v) }
+        ),
+        toggle(
+            "private",
             "close-on-leave",
             R.string.extra_private_close_on_leave_title,
             R.string.extra_private_close_on_leave_summary,

@@ -46,6 +46,27 @@ class PreviewDeviceTest {
         result.recycle()
     }
 
+    @Test fun protectedPageStartsWithReducedDeviceAccess() = runBlocking {
+        val result = CompletableDeferred<String>()
+        lateinit var web: WebView
+        instrumentation.runOnMainSync {
+            web = WebView(context)
+            web.settings.javaScriptEnabled = true
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, PROTECTED_API_LIMITS, setOf("*"))
+            web.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    view.evaluateJavascript("window.firstScript") { result.complete(it) }
+                }
+            }
+            web.loadDataWithBaseURL("https://fixture.example/", "<script>window.firstScript = !window.RTCPeerConnection && !navigator.clipboard && !navigator.hardwareConcurrency</script>", "text/html", "UTF-8", null)
+        }
+        try {
+            assertEquals("true", withTimeout(10000) { result.await() })
+        } finally {
+            instrumentation.runOnMainSync { web.destroy() }
+        }
+    }
+
     @Test fun limitsDocumentScriptAndStyleToAllowedSite() = runBlocking {
         suspend fun visit(site: String): String {
             val result = CompletableDeferred<String>()

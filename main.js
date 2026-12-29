@@ -3894,7 +3894,12 @@ ipcMain.handle('privacy:remove-imported-malware-list', async (event) => {
   return getPrivacyListsStatus();
 });
 ipcMain.handle('privacy:security', (event, action) => {
-  if (assertTrustedUiSender(event)) throw new Error('Open security tools in your regular window.');
+  const privateOwner = assertTrustedUiSender(event);
+  if (privateOwner && action === 'lock') {
+    privateOwner.lock.open();
+    return true;
+  }
+  if (privateOwner) throw new Error('Open security tools in your regular window.');
   if (action === 'review') return openVault(true);
   if (action === 'vault') return openVault();
   if (action === 'protected') {

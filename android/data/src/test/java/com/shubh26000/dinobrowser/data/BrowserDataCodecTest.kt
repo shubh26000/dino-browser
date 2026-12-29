@@ -13,6 +13,13 @@ import org.junit.rules.TemporaryFolder
 
 class BrowserDataCodecTest {
     @Test
+    fun deviceLockIsOptInAndSurvivesRestart() {
+        assertFalse(Preferences().lockPrivateOnLeave)
+        val sample = BrowserData(preferences = Preferences(lockPrivateOnLeave = true))
+        assertTrue(BrowserDataCodec.decode(BrowserDataCodec.encode(sample)).preferences.lockPrivateOnLeave)
+    }
+
+    @Test
     fun notebookAndWallpaperUpgradeRoundTrip() {
         val sample = BrowserData(notes = "Two\nlines", tasks = listOf(StartTask("Buy tea", true), StartTask("Read")))
         val loaded = BrowserDataCodec.decode(BrowserDataCodec.encode(sample))

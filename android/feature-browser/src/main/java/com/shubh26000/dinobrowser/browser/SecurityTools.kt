@@ -16,24 +16,40 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.shubh26000.dinobrowser.data.BrowserData
+import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.ui.DinoMetrics
 import com.shubh26000.dinobrowser.ui.DinoTheme
@@ -41,7 +57,12 @@ import com.shubh26000.dinobrowser.ui.DinoTheme
 @Composable
 internal fun SecurityPanel(prefs: Preferences, tabs: WebTabs, close: () -> Unit) {
     val context = LocalContext.current
+    val blocked by tabs.blockedRequests.collectAsState()
     var history by remember { mutableStateOf(tabs.week()) }
+    LaunchedEffect(blocked) {
+        tabs.saveReport()
+        history = tabs.week()
+    }
     val supported = remember { PrivateProfiles.supported() }
     OverlaySurface("Security checkup", prefs, Detent.Full, {}, close) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(DinoMetrics.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -53,12 +74,11 @@ internal fun SecurityPanel(prefs: Preferences, tabs: WebTabs, close: () -> Unit)
             Button(enabled = supported, onClick = { context.startActivity(Intent(context, VaultActivity::class.java).putExtra("review", true)) }) { Text("Review QR or link") }
             Button(enabled = supported, onClick = { context.startActivity(Intent(context, VaultActivity::class.java)) }) { Text("Open Vault") }
             Text("Keep notes and links encrypted on this device. Save an encrypted backup before clearing app data.")
-            Button(enabled = supported, onClick = { context.startActivity(Intent(context, ProtectedActivity::class.java)) }) { Text("Protected browsing") }
+            Button(enabled = supported && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT), onClick = { context.startActivity(Intent(context, ProtectedActivity::class.java)) }) { Text("Protected browsing") }
             Text("Isolated HTTPS session. No downloads or media permissions. Leaving closes the session.")
             SettingsHeading("Last seven days")
             Text("${history.sum()} requests blocked")
-            val today = java.time.LocalDate.now()
-            history.forEachIndexed { index, count -> Text("${today.minusDays(6L - index)}  ·  $count") }
+            WeeklyBlocks(history, prefs.motion == MotionMode.System)
             SettingsHeading("Recent media permissions")
             if (tabs.permissionEvents.isEmpty()) Text("No requests in this session")
             tabs.permissionEvents.forEach { Text(it) }
@@ -71,13 +91,43 @@ internal fun SecurityPanel(prefs: Preferences, tabs: WebTabs, close: () -> Unit)
     }
 }
 
+@Composable
+private fun WeeklyBlocks(days: List<Int>, animate: Boolean) {
+    val today = java.time.LocalDate.now()
+    val peak = days.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val progress = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(animate) {
+        if (animate) progress.animateTo(1f, tween(260)) else progress.snapTo(1f)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+        days.forEachIndexed { index, count ->
+            val date = today.minusDays(6L - index)
+            val label = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault())
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "$date, $count requests blocked" }, horizontalAlignment = Alignment.CenterHorizontally) {
+                val height = 5f + 64f * count.toFloat() / peak * progress.value
+                val tint = MaterialTheme.colorScheme.primary.copy(
+                    alpha = if (count == 0) {
+                        0.2f
+                    } else if (index == 6) {
+                        1f
+                    } else {
+                        0.65f
+                    }
+                )
+                Box(Modifier.fillMaxWidth().height(height.dp).background(tint, RoundedCornerShape(12.dp)))
+                Text(label, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
 class ProtectedActivity : ComponentActivity() {
     private var profile: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        if (!PrivateProfiles.supported()) {
+        if (!PrivateProfiles.supported() || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             finish()
             return
         }

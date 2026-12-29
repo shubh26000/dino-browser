@@ -11,7 +11,7 @@ Use [GitHub private vulnerability reporting](https://github.com/shubh26000/dino-
 | Local domain checks | Controlled by Malware Protection | Follows Shields for the site |
 | Link review | Shields → Security checkup → Review QR or link | Settings → Security checkup → Review QR or link |
 | Vault | Isolated local session with a passphrase | Dedicated WebView profile with device verification where configured, plus a passphrase |
-| Sensitive browsing | Protected window closes after a minute unfocused | Protected browsing ends when leaving the activity |
+| Sensitive browsing | After one minute unfocused, protected windows close or lock if a session passphrase is set | Protected browsing ends when leaving the activity |
 | Recent permissions | Up to 20 local decisions, cleared when you quit | Up to 20 media decisions for this browser session |
 | Weekly report | Existing start page counters | Seven daily totals without addresses |
 
@@ -19,7 +19,9 @@ Use your browser's own controls to open these tools. In-page notices are advisor
 
 Protected browsing is an isolated session for sensitive tasks. It may break sites requiring third-party cookies, pop-ups, downloads or device permissions. Close private windows and lock Vault from a desktop browser tab with Ctrl+Shift+Q or Command+Shift+Q. On Android use the private window's close action. Ending a session can discard unfinished work.
 
-Vault is a separate encrypted notebook. Only text you save there is covered. It does not automatically move existing bookmarks, browsing history or saved browser data. Save before switching apps. Backups are encrypted text, and losing the passphrase means losing access. Desktop capture protection is best effort. The Android security tools require a WebView provider with isolated profiles.
+Select the Private or Protected badge on desktop to set a passphrase for that window. It locks immediately, when the operating system signals a screen lock, and after one minute in the background. Closing the unlock prompt ends the session. This is a screen lock, not encryption of a running browser process. On Android, turn on **Lock private tabs when leaving** to require device verification when you return. If device verification is unavailable, the session ends.
+
+Vault is a separate encrypted notebook. Only text you save there is covered. It does not automatically move existing bookmarks, browsing history or saved browser data. Save before switching apps. Backups are encrypted text, and losing the passphrase means losing access. Desktop capture protection is best effort. macOS can request Touch ID on supported devices. The Android security tools require a WebView provider with isolated profiles.
 
 ## Build and distribution
 

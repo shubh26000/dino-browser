@@ -81,6 +81,7 @@ internal object BrowserDataCodec {
                 put("tintSystemBars", data.preferences.tintSystemBars)
                 put("hideToolbars", data.preferences.hideToolbars)
                 put("securePrivate", data.preferences.securePrivate)
+                put("lockPrivateOnLeave", data.preferences.lockPrivateOnLeave)
                 put("closePrivateOnLeave", data.preferences.closePrivateOnLeave)
                 put("privateNotification", data.preferences.privateNotification)
                 put("soundEnabled", data.preferences.soundEnabled)
@@ -294,6 +295,7 @@ internal object BrowserDataCodec {
                 tintSystemBars = prefs.flag("tintSystemBars", true),
                 hideToolbars = (dockRevision < 4 && (stockToolbar || storedToolbar == ToolbarSlot.default)) || prefs.flag("hideToolbars", true),
                 securePrivate = prefs.flag("securePrivate", true),
+                lockPrivateOnLeave = prefs.flag("lockPrivateOnLeave"),
                 closePrivateOnLeave = prefs.flag("closePrivateOnLeave", false),
                 privateNotification = prefs.flag("privateNotification", true),
                 soundEnabled = prefs.flag("soundEnabled", true),

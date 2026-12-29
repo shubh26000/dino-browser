@@ -1,6 +1,7 @@
 package com.shubh26000.dinobrowser.android
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,10 +10,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import com.shubh26000.dinobrowser.browser.BrowserScreen
 import com.shubh26000.dinobrowser.browser.PrivateProfiles
 import com.shubh26000.dinobrowser.data.BrowserData
@@ -28,15 +31,28 @@ class PrivateActivity : ComponentActivity() {
     @Inject lateinit var library: BrowserRepository
     private var profile: String? = null
     private var closeOnLeave = false
+    private var lockOnLeave = false
+    private var locked = false
+    private var verifying = false
+    private val verifyOwner = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        verifying = false
+        if (result.resultCode == RESULT_OK && !isFinishing) {
+            locked = false
+            findViewById<View>(android.R.id.content).visibility = View.VISIBLE
+        } else {
+            finishAndRemoveTask()
+        }
+    }
     private var showNotification = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val current = (library.state.value as? LibraryState.Ready)?.data?.preferences ?: Preferences()
         closeOnLeave = current.closePrivateOnLeave
+        lockOnLeave = current.lockPrivateOnLeave
         showNotification = current.privateNotification
         enableEdgeToEdge()
-        if (current.securePrivate) {
+        if (current.securePrivate || lockOnLeave) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         }
@@ -68,7 +84,27 @@ class PrivateActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (closeOnLeave && !isChangingConfigurations) finishAndRemoveTask()
+        if (isChangingConfigurations || isFinishing || verifying) return
+        if (closeOnLeave) {
+            finishAndRemoveTask()
+        } else if (lockOnLeave) {
+            locked = true
+            findViewById<View>(android.R.id.content).visibility = View.INVISIBLE
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onResume() {
+        super.onResume()
+        if (!locked || verifying || isFinishing) return
+        val manager = getSystemService(KeyguardManager::class.java)
+        val challenge = manager.createConfirmDeviceCredentialIntent("Dino private tabs", "Verify your screen lock to resume")
+        if (challenge == null) {
+            finishAndRemoveTask()
+            return
+        }
+        verifying = true
+        runCatching { verifyOwner.launch(challenge) }.onFailure { finishAndRemoveTask() }
     }
 
     override fun onDestroy() {

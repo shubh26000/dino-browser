@@ -630,6 +630,9 @@ internal class WebTabs(
         if (LocalSafety.pageScript.isNotEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web, LocalSafety.pageScript, setOf("*"))
         }
+        if (protected && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(web, PROTECTED_API_LIMITS, setOf("*"))
+        }
         web.webViewClient = createClient(tab)
         web.webChromeClient = createChrome(tab)
         EqualizerEngine.install(context, web)

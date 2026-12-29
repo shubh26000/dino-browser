@@ -130,6 +130,7 @@ data class Preferences(
     val tintSystemBars: Boolean = true,
     val hideToolbars: Boolean = true,
     val securePrivate: Boolean = true,
+    val lockPrivateOnLeave: Boolean = false,
     val closePrivateOnLeave: Boolean = false,
     val privateNotification: Boolean = true,
     val soundEnabled: Boolean = true,

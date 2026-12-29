@@ -61,3 +61,17 @@ internal object LocalSafety {
             brands.any { ".$it." in ".$host" }
     }
 }
+
+// Limit high-entropy APIs in protected pages. This is not a network firewall.
+internal const val PROTECTED_API_LIMITS = """
+(() => {
+    const hide = (owner, key) => {
+        try { Object.defineProperty(owner, key, {value: undefined, configurable: false}); } catch (_) {}
+    };
+    for (const name of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate']) hide(window, name);
+    for (const name of ['deviceMemory', 'hardwareConcurrency', 'userAgentData', 'clipboard']) hide(Navigator.prototype, name);
+    for (const type of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+        if (type) hide(type.prototype, 'getSupportedExtensions');
+    }
+})();
+"""

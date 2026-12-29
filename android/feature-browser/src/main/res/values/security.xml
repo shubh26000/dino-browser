@@ -2,4 +2,6 @@
     <string name="security_tools">Security checkup</string>
     <string name="security_tools_summary">Offline threats, Vault and protected browsing</string>
     <string name="security_tools_keywords">malware phishing vault security permissions private encrypted backups weekly report</string>
+    <string name="security_lock_title">Lock private tabs when leaving</string>
+    <string name="security_lock_detail">Use the device screen lock to return. If unavailable, private tabs close. Close on leave always takes priority.</string>
 </resources>
