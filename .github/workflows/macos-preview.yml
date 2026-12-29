@@ -2,6 +2,7 @@ name: CI (macOS preview)
 
 on:
   push:
+    tags: ['macos-v*-preview']
     branches: [main, 'feature/macos-*']
   pull_request:
     branches: [main]
@@ -92,3 +93,38 @@ jobs:
           test "$HOST_TYPE" = github-hosted
       - name: Verify actual in-app download and encrypted migration after Keychain authorization
         run: bash test/e2e/mac-upgrade-fixture.sh
+
+  # Check the exact archive from this run, with no checkout or build scripts.
+  verify-packages:
+    needs: [preview, published-upgrade]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mac-arm64-${{ github.sha }}
+      - name: Match both packages to the complete checksum manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(*.dmg *.zip)
+          test "${#files[@]}" -eq 2
+          sha256sum -- "${files[@]}" | cmp - SHA256SUMS
+
+  attest-preview:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: verify-packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mac-arm64-${{ github.sha }}
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            *.dmg
+            *.zip
+            SHA256SUMS

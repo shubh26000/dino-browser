@@ -22,6 +22,25 @@ async function run() {
       await ui.evaluate(address => window.browser.navigate(address), url);
       await waitForDocument(electronApp, url);
     }
+    // Electron delivers a wheel burst only to a focused window. A hosted Mac
+    // may still be handing off focus from the preceding packaged app test.
+    const targetId = await waitForDocument(electronApp, second);
+    const owner = await electronApp.browserWindow(ui);
+    await electronApp.evaluate(({ app }) => app.focus({ steal: true }));
+    await owner.evaluate(win => { win.show(); win.focus(); });
+    await electronApp.evaluate(({ webContents }, id) => webContents.fromId(id).focus(), targetId);
+    await ui.waitForFunction(url => document.querySelector('#address').value === url, second);
+    const deadline = Date.now() + 5000;
+    while (!await electronApp.evaluate(({ webContents }, id) => {
+      const web = webContents.fromId(id);
+      return web.isFocused() && web.navigationHistory.canGoBack();
+    }, targetId)) {
+      if (Date.now() >= deadline) throw new Error('The second fixture page never acquired focus and back history');
+      await ui.waitForTimeout(50);
+    }
+    // The controller deliberately ignores input for 120 ms after a switch
+    // and 160 ms after a resize. Send one gesture outside both windows.
+    await ui.waitForTimeout(200);
     console.log('Sending horizontal scroll input');
     await swipeBack(electronApp, second);
     await ui.waitForFunction(url => document.querySelector('#address').value === url, first);
