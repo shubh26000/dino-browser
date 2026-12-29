@@ -2,10 +2,16 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. Looking for the desktop browser? See [Windows](../README.md#windows) or the [macOS preview for Apple Silicon](../README.md#macos).
 
-## Dino Glass 0.6.20 · build 27
+## Dino Glass 0.6.21 · build 28
 
 > [!WARNING]
-> **Android 0.6.20 preview** · This APK uses the original development certificate. A user reported that Play Protect found an earlier preview safe on their phone. That result applies only to the APK they scanned. Android may request another scan or block installation. Keep Play Protect enabled and stop if it warns you. [Upgrade test and release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.20)
+> **Android 0.6.21 preview** · This APK uses the original development certificate. A user reported that Play Protect found an earlier preview safe on their phone. That result applies only to the APK they scanned. Android may request another scan or block installation. Keep Play Protect enabled and stop if it warns you. [Upgrade test and release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.21)
+
+- **Security checkup** · Open Settings to review recent media permissions and seven days of aggregate blocks. Local address checks use the [bundled threat snapshot](../privacy/shared/NOTICE.md).
+- **Vault and QR review** · Save encrypted notes and links with a passphrase, or inspect a QR image locally. These tools need WebView profile support. Vault cannot recover a forgotten passphrase.
+- **Protected browsing** · Start an isolated HTTPS session that ends when you leave it. Requires WebView profiles and document-start scripts. Regular private tabs can ask for your screen lock when you return.
+
+### Highlights from 0.6.20
 
 - **Your photo** · In **Customize**, choose a photo up to 24 MiB. Dino keeps a resized copy on this device. Replace or remove it without changing the original.
 - **Downloads** · Switch on **Pause and resume in Dino** under **Settings → Downloads**. Open **Downloads** to pause, resume, retry, save a copy or remove the stored file. If the app closes, resume manually. A server that lacks byte ranges or a strong ETag requires a fresh transfer.
@@ -94,11 +100,11 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 
 ## Download the public Android preview
 
-[**Download 0.6.20 · build 27**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.20/Dino-Browser-Android-0.6.20-build27-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.20) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.20/Dino-Browser-Android-0.6.20-build27-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.19)
+[**Download 0.6.21 · build 28**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.21/Dino-Browser-Android-0.6.21-build28-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.21) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.21/Dino-Browser-Android-0.6.21-build28-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.20)
 
-On 0.6.19, open **Settings → Updates → Check for updates**. Build 27 uses the same package and preview certificate as 0.6.19 with debugging disabled. Android 8.0 or newer is required.
+On 0.6.20, open **Settings → Updates → Check for updates**. Build 28 uses the same package and preview certificate as 0.6.20 with debugging disabled. Android 8.0 or newer is required.
 
-**Updating from 0.6.19** · Android must confirm the installation. Reopen Dino and check the installed version in Settings. If 0.6.19 still shows “Waiting for Android”, check Android’s app information before retrying. The fix for multiple open windows takes effect once 0.6.20 is installed. [Manual QA](MANUAL_QA.md)
+**Updating from 0.6.20** · Accept Android’s update confirmation and reopen Dino. Check for 0.6.21 (28) in app information. If Android blocks the install, keep device protections enabled. [Manual QA](MANUAL_QA.md)
 
 ## Build and run
 
@@ -166,7 +172,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 Public Android previews starting with 0.6.3 use the installed updater’s Android tag format. Each release includes an APK, its checksum and `latest.json`. The 0.6.3 release on the original Android-only repository brings older installs onto the unified GitHub feed.
 
-For 0.6.20 build 27, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
+For 0.6.21 build 28, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
 
 Public previews are published separately from the production workflow. Attach the original-key preview APK, its SHA-256 file and matching `latest.json` to a public `android-v<version>` release. The Android updater skips drafts and GitHub prereleases. Keep the desktop release selected as Latest.
 
