@@ -97,6 +97,6 @@
   "dependencies": {
     "@ghostery/adblocker": "^2.20.3",
     "electron-updater": "^6.8.12",
-    "tldts": "^7.6.4"
+    "tldts": "^7.6.10"
   }
 }
