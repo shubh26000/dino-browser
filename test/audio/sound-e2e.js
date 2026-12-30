@@ -484,4 +484,5 @@ async function main() {
     cross.instance.close();
   }
 }
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+module.exports = { tone, server, pageReady, waitForSoundPanel };
+if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });

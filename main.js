@@ -1,3 +1,4 @@
+const stability = require('./mac-stability');
 const path = require('node:path');
 const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
@@ -299,7 +300,7 @@ async function checkForBrowserUpdates() {
 }
 
 function getToolbarHeight() {
-  if (browserWindow && !browserWindow.isDestroyed() && browserWindow.isFullScreen() && !fullscreenChromeVisible && !findBarOpen) {
+  if (!IS_MAC && browserWindow && !browserWindow.isDestroyed() && browserWindow.isFullScreen() && !fullscreenChromeVisible && !findBarOpen) {
     return 2;
   }
   const compact = store?.state.settings.density === 'compact';
@@ -310,7 +311,7 @@ function getToolbarHeight() {
 
 function setFullscreenChromeVisible(visible) {
   const next = Boolean(visible);
-  if (fullscreenChromeVisible === next) return;
+  if (IS_MAC || fullscreenChromeVisible === next) return;
   fullscreenChromeVisible = next;
   updateViewBounds();
   sendState();
@@ -343,7 +344,7 @@ function syncBackgroundColor() {
 function getTabState(tab) {
   const url = tab.kind === 'internal'
     ? tab.url
-    : tab.error?.url || tab.nav?.optimisticUrl || tab.view?.webContents.getURL() || '';
+    : tab.error?.url || tab.nav?.optimisticUrl || tab.view?.webContents.getURL() || tab.url || '';
   const shieldsActive = tab.kind === 'web' && getEffectiveSitePolicy(url, store.state.settings).shieldsActive;
   return {
     id: tab.id,
@@ -1251,6 +1252,8 @@ function hideShieldsPanel(fromBlur = false) {
 function createShieldsPanelWindow(owner) {
   const panel = new BrowserWindow({
     parent: owner,
+    acceptFirstMouse: IS_MAC,
+    fullscreenable: false,
     width: 372,
     height: 510,
     frame: false,
@@ -1461,7 +1464,7 @@ function updateViewBounds() {
   const { width, height } = browserWindow.getContentBounds();
   const activeTab = tabs.get(activeTabId);
   if (activeTab?.kind === 'web' && activeTab.view && !activeTab.error) {
-    const toolbarHeight = getToolbarHeight();
+    const toolbarHeight = activeTab.htmlFullscreen ? 0 : getToolbarHeight();
     activeTab.view.setBounds({
       x: 0,
       y: toolbarHeight,
@@ -1473,8 +1476,11 @@ function updateViewBounds() {
 
 function activateTab(id, { expandGroup = true } = {}) {
   const tab = tabs.get(id);
-  if (!tab || !browserWindow) {
-    return;
+  if (!tab || !browserWindow || browserWindow.isDestroyed()) return;
+  if (tab.pendingRestore) {
+    const payload = tab.pendingRestore;
+    delete tab.pendingRestore;
+    attachWebViewToTab(tab, tab.url, payload);
   }
 
   if (expandGroup && tab.group?.collapsed) updateTabGroup(tabs, tab.group.id, { collapsed: false });
@@ -1578,12 +1584,10 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
       });
     }
   });
-  contents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedNavigation(url)) {
-      createTab(url);
-    }
-    return { action: 'deny' };
-  });
+  stability.handlePageOpens(contents, () => (
+    browserWindow && !browserWindow.isDestroyed() && browserWindow.isFocused() && activeTabId === tab.id
+    && tab.view === view && tab.kind === 'web' && !tab.error
+  ), isAllowedNavigation, createTab);
   contents.on('will-navigate', (event, url) => {
     if (!isAllowedNavigation(url) && !isAllowedViewSource(url)) {
       event.preventDefault();
@@ -1623,8 +1627,8 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     }
     sendState();
   });
-  contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); });
-  contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; });
+  contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); updateViewBounds(); });
+  contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; updateViewBounds(); });
   contents.on('did-stop-loading', () => {
     if (tab.seenRedirectUrls.size > 200) tab.seenRedirectUrls.clear();
     if (tab.attemptedSubresourceUpgrades.size > 200) tab.attemptedSubresourceUpgrades.clear();
@@ -1815,7 +1819,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
   }
 }
 
-function createTab(address, existingId) {
+function createTab(address, existingId, restoring = false) {
   if (address === undefined && !existingId) {
     return createInternalTab('home');
   }
@@ -1823,6 +1827,7 @@ function createTab(address, existingId) {
     throw new TypeError('A web tab requires an address.');
   }
 
+  if (!existingId && !restoring && !mayCreateTab(tabs.size)) return null;
   const id = existingId || String(nextTabId++);
   const targetUrl = isAllowedViewSource(address)
     ? address
@@ -1854,7 +1859,16 @@ function createTab(address, existingId) {
   return id;
 }
 
+const mayCreateTab = stability.tabLimit(sendError);
 function createInternalTab(page) {
+  if (page === 'settings') {
+    const existing = [...tabs.values()].find(item => item.kind === 'internal' && item.page === page);
+    if (existing) {
+      activateTab(existing.id);
+      return existing.id;
+    }
+  }
+  if (!mayCreateTab(tabs.size)) return null;
   if (!INTERNAL_PAGES.has(page)) {
     throw new TypeError('Unknown browser page.');
   }
@@ -1888,10 +1902,10 @@ function createInternalTab(page) {
   return id;
 }
 
-function restoreSerializedTab(savedTab) {
+function restoreSerializedTab(savedTab, deferred = false) {
   if (!savedTab) return createTab();
   if (!Array.isArray(savedTab.entries) || savedTab.entries.length === 0) {
-    const id = createTab(savedTab.url);
+    const id = createTab(savedTab.url, undefined, true);
     Object.assign(tabs.get(id), readTabOrganization(savedTab));
     orderTabs(tabs);
     sendState();
@@ -1929,10 +1943,17 @@ function restoreSerializedTab(savedTab) {
     tab.nav.pendingTargetCursor = nav.cursor;
     const webEntries = navigationService.collectWebHistorySnapshot(tab);
     const activeWcIdx = Number.isInteger(activeEntry.wcIndex) ? activeEntry.wcIndex : 0;
-    attachWebViewToTab(tab, activeEntry.url, { index: activeWcIdx, entries: webEntries });
+    const payload = { index: activeWcIdx, entries: webEntries };
+    if (deferred) {
+      tab.pendingRestore = payload;
+      tab.isLoading = false;
+      tab.loadingPhase = null;
+    } else {
+      attachWebViewToTab(tab, activeEntry.url, payload);
+    }
   }
   orderTabs(tabs);
-  activateTab(id, { expandGroup: false });
+  if (!deferred) activateTab(id, { expandGroup: false });
   return id;
 }
 
@@ -2056,10 +2077,11 @@ function restoreClosedTab(restoreId) {
   // Ctrl+Shift+T uses the latest tab. A stale row must never restore a different one.
   const index = restoreId === undefined ? 0 : recentlyClosedTabs.findIndex((tab) => tab.restoreId === restoreId);
   if (index < 0) return sendError('That tab is no longer available.');
+  if (!mayCreateTab(tabs.size)) return;
   const [closed] = recentlyClosedTabs.splice(index, 1);
   if (closed) {
     const group = closed.group && [...tabs.values()].find((tab) => tab.group?.id === closed.group.id)?.group;
-    activateTab(restoreSerializedTab(group ? { ...closed, group } : closed));
+    restoreSerializedTab(group ? { ...closed, group } : closed);
   }
   else sendError('There are no recently closed tabs to restore.');
 }
@@ -2353,6 +2375,8 @@ function createToolbarPanelWindow(owner) {
   const base = getToolbarPanelBounds(toolbarPanelMode);
   const panel = new BrowserWindow({
     parent: owner,
+    acceptFirstMouse: IS_MAC,
+    fullscreenable: false,
     width: base.width,
     height: base.height,
     frame: false,
@@ -2586,8 +2610,7 @@ ipcMain.handle('toolbar-panel:action', async (event, { name, payload } = {}) => 
   if (name === 'newTab') (priv?.createTab || createTab)();
   else if (name === 'newPrivateWindow') openPrivateWindow();
   else if (name === 'toggleFullscreen') {
-    owner.setFullScreen(!owner.isFullScreen());
-    (priv?.sendState || sendState)();
+    stability.toggleFullscreen(owner);
   } else if (name === 'openInternal' && INTERNAL_PAGES.has(payload)) {
     (priv?.createInternalTab || createInternalTab)(payload);
   } else if (name === 'findInPage') {
@@ -2876,8 +2899,11 @@ async function updateTabFaviconFromPage(tab, favicons) {
   }
 }
 
+const mayCreateWindow = stability.creationLimit(5, 3, full => sendError(full
+  ? 'Close a private window before opening another.'
+  : 'Dino paused rapid window creation. Try again in a few seconds.'));
 function openPrivateWindow(protectedSession = false) {
-  if (!storeReady) return null;
+  if (!storeReady || !mayCreateWindow(privateWindowControllers.size)) return null;
   return createPrivateWindowController({
     protectedSession: protectedSession === true,
     app,
@@ -2900,7 +2926,7 @@ function openPrivateWindow(protectedSession = false) {
     dismissPanels: dismissOwnedPanels,
     isPanelOpen: (win) => panelIsVisible(shieldsPanelWindow, win) || panelIsVisible(toolbarPanelWindow, win),
     getToolbarHeight: (_win, fsVis, fbOpen) => {
-      if (_win && !_win.isDestroyed() && _win.isFullScreen() && !fsVis && !fbOpen) return 2;
+      if (!IS_MAC && _win && !_win.isDestroyed() && _win.isFullScreen() && !fsVis && !fbOpen) return 2;
       const compact = store?.state.settings.density === 'compact';
       const hasBookmarks = (store?.state.bookmarks || []).some((entry) => (entry.folder || 'bar') === 'bar');
       const hasBookmarksBar = store?.state.settings.showBookmarksBar !== false && hasBookmarks;
@@ -2936,6 +2962,10 @@ function handleShortcut(event, input, sourceContents, controller = null) {
   }
   const shortcut = resolveBrowserShortcut(input);
   if (!shortcut) return;
+  if (input.isAutoRepeat && !['zoomIn', 'zoomOut', 'nextTab', 'previousTab', 'findNext'].includes(shortcut.action)) {
+    event.preventDefault();
+    return;
+  }
   if (controller) {
     const tab = controller.getActiveTab();
     const wc = tab?.kind === 'web' ? tab.view?.webContents : null;
@@ -2979,7 +3009,7 @@ function handleShortcut(event, input, sourceContents, controller = null) {
         break;
       }
       case 'privateWindow': openPrivateWindow(); break;
-      case 'fullscreen': controller.win.setFullScreen(!controller.win.isFullScreen()); controller.sendState(); break;
+      case 'fullscreen': stability.toggleFullscreen(controller.win); break;
       case 'devTools': if (wc) wc.openDevTools({ mode: 'detach' }); break;
       default: break;
     }
@@ -3032,7 +3062,7 @@ function handleShortcut(event, input, sourceContents, controller = null) {
     case 'bookmark': toggleActiveBookmark().catch((error) => sendError(error.message)); break;
     case 'bookmarkAllTabs': {
       for (const tab of tabs.values()) {
-        if (tab.kind === 'web') store.addBookmark(tab.view.webContents.getURL(), tab.title);
+        if (tab.kind === 'web') store.addBookmark(getTabState(tab).url, tab.title);
       }
       void persistAndSendLibrary({ errorMessage: 'Bookmarks could not be saved.' }).catch((error) => sendError(error.message));
       break;
@@ -3090,7 +3120,7 @@ function handleShortcut(event, input, sourceContents, controller = null) {
     case 'zoomIn': contents?.setZoomLevel(Math.min(8, contents.getZoomLevel() + 1)); break;
     case 'zoomOut': contents?.setZoomLevel(Math.max(-7, contents.getZoomLevel() - 1)); break;
     case 'zoomReset': contents?.setZoomLevel(0); break;
-    case 'fullscreen': browserWindow.setFullScreen(!browserWindow.isFullScreen()); sendState(); break;
+    case 'fullscreen': stability.toggleFullscreen(browserWindow); break;
     case 'stop':
       if (findBarOpen) {
         contents?.stopFindInPage('clearSelection');
@@ -4348,6 +4378,7 @@ function openPrimaryWindow(launchUrl) {
   findBarOpen = false;
   fullscreenChromeVisible = false;
   browserWindow = new BrowserWindow({
+    acceptFirstMouse: IS_MAC,
     width: 1280,
     height: 820,
     minWidth: 720,
@@ -4419,11 +4450,11 @@ function openPrimaryWindow(launchUrl) {
   browserWindow.on('maximize', sendState);
   browserWindow.on('unmaximize', sendState);
   browserWindow.on('enter-full-screen', () => {
-    fullscreenChromeVisible = false;
+    fullscreenChromeVisible = IS_MAC;
     updateViewBounds();
     sendState();
     sendError(IS_MAC
-      ? 'Press Control+Command+F to exit full screen. Move the pointer to the top to show the toolbar.'
+      ? 'Press Control+Command+F to exit full screen.'
       : 'Press F11 to exit full screen · Ctrl+L or move pointer to top to show bar.');
   });
   browserWindow.on('leave-full-screen', () => {
@@ -4471,11 +4502,11 @@ function openPrimaryWindow(launchUrl) {
       scheduleLibrarySave();
     }
     if ((afterUpdate || store.state.settings.startupBehavior === 'continue') && savedSession.tabs.length) {
-      const restored = savedSession.tabs.map((tab) => restoreSerializedTab(tab));
+      const restored = savedSession.tabs.slice(0, 20).map((tab) => restoreSerializedTab(tab, true));
       activateTab(restored[Math.min(savedSession.activeIndex, restored.length - 1)]);
       if (launchUrl) createTab(launchUrl);
     } else {
-      for (const tab of savedSession.tabs.filter((item) => item.pinned || item.group)) restoreSerializedTab(tab);
+      for (const tab of savedSession.tabs.filter((item) => item.pinned || item.group).slice(0, 20)) restoreSerializedTab(tab, true);
       if (launchUrl) createTab(launchUrl);
       else createInternalTab('home');
     }
@@ -4620,7 +4651,7 @@ nativeTheme.on('updated', () => {
   }
 });
 app.on('activate', () => {
-  if (IS_MAC && storeReady && quitPhase === 'idle' && (!browserWindow || browserWindow.isDestroyed())) {
+  if (IS_MAC && storeReady && !privateWindowControllers.size && quitPhase === 'idle' && (!browserWindow || browserWindow.isDestroyed())) {
     createWindow();
   }
 });

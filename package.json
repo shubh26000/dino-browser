@@ -1,6 +1,6 @@
 {
   "name": "dino-browser",
-  "version": "2.0.12",
+  "version": "2.0.13",
   "private": true,
   "description": "A lightweight desktop browser for macOS and Windows built with Electron and Chromium.",
   "main": "main.js",
@@ -48,6 +48,7 @@
       "browser-store.js",
       "extension-manager.js",
       "keyboard-shortcuts.js",
+      "mac-stability.js",
       "shields.js",
       "privacy/**",
       "index.html",

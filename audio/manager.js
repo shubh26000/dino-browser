@@ -91,7 +91,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     const spatialAllowed = (sound.spatial !== 'virtual' || (caps.virtualSurroundAllowed && !battery))
       && (sound.spatial !== 'wide' || caps.showStereoWidth);
     const policy = {
-      enabled: sound.enabled && Boolean(origin) && rule?.allow === true && record.isWeb() && !record.bypass && !record.contents.isAudioMuted(),
+      enabled: (record.private ? winState.privateEnabled : sound.enabled) && Boolean(origin) && rule?.allow === true && record.isWeb() && !record.bypass && !record.contents.isAudioMuted(),
       eq,
       width: sound.width,
       spatial: spatialAllowed ? sound.spatial : 'off',
@@ -131,7 +131,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
       panel: state.panel,
       audible: Boolean(record?.audible),
       title: record ? record.contents.getTitle().slice(0, 150) : '',
-      origin, enabled: sound.enabled, site: rule || null,
+      origin, enabled: record?.private ? Boolean(state.privateEnabled) : sound.enabled, site: rule || null,
       profile: sound.profile, effectiveProfile: profile, eq: sound.profiles[sound.profile], effectiveEq: eq,
       capsule: sound.capsule, shortcut: sound.shortcut, spatial: sound.spatial, width: sound.width, crossfeed: sound.crossfeed, layout: sound.layout,
       spectrum: status.spectrum || null, peak: status.peak ?? null,
@@ -257,6 +257,11 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
   ipc('browser:sound-update', ({ win }, value) => {
     const store = getStore();
     if (!store) return false;
+    if (windowState(win).target?.private && typeof value?.enabled === 'boolean') {
+      windowState(win).privateEnabled = value.enabled;
+      refresh(win);
+      return true;
+    }
     store.state.sound = patchSound(store.state.sound, value);
     scheduleSave();
     refreshAll();
@@ -285,8 +290,11 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     }
     const origin = action === 'remove' && !privateWindow ? soundSite(value?.origin) : current;
     if (!origin || !['allow', 'block', 'remember', 'remove'].includes(action)) return false;
+    if (action === 'allow' && value.origin && value.origin !== current) return false;
+    if (record && action === 'allow') record.bypass = false;
     if (record && ['allow', 'remember', 'remove'].includes(action)) record.failure = null;
     if (privateWindow) {
+      if (action === 'allow') windowState(win).privateEnabled = true;
       if (!privateSites.has(win)) privateSites.set(win, new Map());
       const site = privateSites.get(win);
       if (action === 'remove') site.delete(origin);

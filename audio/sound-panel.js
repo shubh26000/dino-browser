@@ -31,6 +31,7 @@ function setSoundPanel(owner, open, anchor, onDismiss) {
   }
   if (!panel) {
     const window = new BrowserWindow({
+      acceptFirstMouse: process.platform === 'darwin', fullscreenable: false,
       parent: owner, show: false, frame: false, transparent: true, resizable: false,
       movable: false, minimizable: false, maximizable: false, skipTaskbar: true,
       webPreferences: {

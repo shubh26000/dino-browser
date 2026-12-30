@@ -1,5 +1,7 @@
 'use strict';
 
+const IS_MAC = process.platform === 'darwin';
+const stability = require('../mac-stability');
 const path = require('node:path');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { readTabOrganization, updateTabGroup } = require('../tab-organization');
@@ -94,6 +96,7 @@ function createPrivateWindowController(deps) {
   }
 
   const win = new BrowserWindow({
+    acceptFirstMouse: IS_MAC,
     width: 1280,
     height: 820,
     minWidth: 720,
@@ -190,7 +193,7 @@ function createPrivateWindowController(deps) {
     const { width, height } = win.getContentBounds();
     const activeTab = tabs.get(activeTabId);
     if (activeTab?.kind === 'web' && activeTab.view && !activeTab.error) {
-      const toolbarHeight = getToolbarHeight(win, fullscreenChromeVisible, findBarOpen);
+      const toolbarHeight = activeTab.htmlFullscreen ? 0 : getToolbarHeight(win, fullscreenChromeVisible, findBarOpen);
       activeTab.view.setBounds({
         x: 0,
         y: toolbarHeight,
@@ -277,7 +280,16 @@ function createPrivateWindowController(deps) {
     overlayManager: gestureOverlayManager,
   });
 
+  const mayCreateTab = stability.tabLimit(sendError);
   function createInternalTab(page) {
+    if (page === 'settings') {
+      const existing = [...tabs.values()].find(item => item.kind === 'internal' && item.page === page);
+      if (existing) {
+        activateTab(existing.id);
+        return existing.id;
+      }
+    }
+    if (!mayCreateTab(tabs.size)) return null;
     if (!INTERNAL_PAGES.has(page)) throw new TypeError('Unknown browser page.');
     const id = String(nextTabId++);
     const isHome = page === 'home';
@@ -376,10 +388,10 @@ function createPrivateWindowController(deps) {
     contents.on('found-in-page', (event, result) => {
       if (activeTabId === tab.id && tab.view === view && tab.kind === 'web' && !tab.error) sendFindResult(event, result);
     });
-    contents.setWindowOpenHandler(({ url }) => {
-      if (isAllowedNavigation(url)) createTab(url);
-      return { action: 'deny' };
-    });
+    stability.handlePageOpens(contents, () => (
+      !win.isDestroyed() && win.isFocused() && activeTabId === tab.id
+      && tab.view === view && tab.kind === 'web' && !tab.error
+    ), isAllowedNavigation, createTab);
     contents.on('will-navigate', (event, url) => {
       if (!isAllowedNavigation(url) && !isAllowedViewSource(url)) event.preventDefault();
     });
@@ -411,8 +423,8 @@ function createPrivateWindowController(deps) {
       }
       sendState();
     });
-    contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); });
-    contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; });
+    contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); updateViewBounds(); });
+    contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; updateViewBounds(); });
     contents.on('did-stop-loading', () => {
       if (tab.seenRedirectUrls.size > 200) tab.seenRedirectUrls.clear();
       if (tab.attemptedSubresourceUpgrades.size > 200) tab.attemptedSubresourceUpgrades.clear();
@@ -501,6 +513,7 @@ function createPrivateWindowController(deps) {
     if (address === undefined && !existingId) return createInternalTab('home');
     if (typeof address !== 'string') throw new TypeError('A web tab requires an address.');
     const targetUrl = isAllowedViewSource(address) ? address : normalizeAddress(address, store.state.settings.searchEngine);
+    if (!existingId && !mayCreateTab(tabs.size)) return null;
     const id = existingId || String(nextTabId++);
     const tab = {
       id,
@@ -719,7 +732,7 @@ function createPrivateWindowController(deps) {
   win.on('maximize', sendState);
   win.on('unmaximize', sendState);
   win.on('enter-full-screen', () => {
-    fullscreenChromeVisible = false;
+    fullscreenChromeVisible = IS_MAC;
     updateViewBounds();
     sendState();
   });

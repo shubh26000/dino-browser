@@ -78,3 +78,15 @@
     &:active { translate: 0 1px; }
   }
 }
+
+/* The standard macOS title bar handles dragging and double-click zoom. */
+body.macos .tab-strip, body.macos .tab-strip * { -webkit-app-region: no-drag; }
+body.macos #new-tab {
+  width: 40px;
+  height: min(100%, 38px);
+  margin: 0;
+  border-radius: 10px;
+}
+body.macos .tab-title { height: 100%; }
+body.macos .tab-close { width: 26px; height: 26px; }
+body.macos .tab :is(.ui-icon, img) { pointer-events: none; -webkit-user-drag: none; }

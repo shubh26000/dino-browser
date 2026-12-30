@@ -89,6 +89,14 @@ newTabButton.setAttribute('aria-label', 'New tab');
 newTabButton.setAttribute('aria-keyshortcuts', isMac ? 'Meta+T' : 'Control+T');
 newTabButton.title = 'New tab';
 newTabButton.addEventListener('click', () => run(window.browser.newTab()));
+// The Mac frame supplies its own drag area. Keep the plus outside the moving,
+// scrollable strip so it stays mounted across tab title and loading changes.
+if (isMac) {
+  tabsElement.after(newTabButton);
+  newTabButton.addEventListener('keydown', (event) => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+  });
+}
 
 let browserState = { tabs: [], recentlyClosedTabs: [], activeTabId: null, internalPage: null };
 let isPrivateWindow = false;
@@ -327,7 +335,27 @@ function makeTabGroupButton(group, members) {
   return button;
 }
 
+// A title/favicon update must not replace the target between down and click.
+let pressedTabPointer = null;
+let tabsDirty = false;
+tabsElement.addEventListener('pointerdown', event => {
+  if (event.isPrimary) pressedTabPointer = event.pointerId;
+}, true);
+function releaseTabPointer(event) {
+  if (event.pointerId !== undefined && event.pointerId !== pressedTabPointer) return;
+  pressedTabPointer = null;
+  if (tabsDirty) window.setTimeout(renderTabs, 0);
+}
+for (const type of ['pointerup', 'pointercancel', 'blur', 'dragend']) {
+  window.addEventListener(type, releaseTabPointer);
+}
+
 function renderTabs() {
+  if (pressedTabPointer !== null) {
+    tabsDirty = true;
+    return;
+  }
+  tabsDirty = false;
   const signature = JSON.stringify({
     activeTabId: browserState.activeTabId,
     tabs: browserState.tabs.map((tab) => [tab.id, tab.title, tab.url, tab.favicon || '', tab.isLoading, tab.loadingPhase, tab.isBookmarked, Boolean(tab.error), tab.pinned, tab.group]),
@@ -423,7 +451,7 @@ function renderTabs() {
     title.setAttribute('aria-label', tab.pinned ? `${tab.title} (pinned)` : tab.isLoading ? 'Loading page' : tab.title);
     title.setAttribute('aria-current', tab.id === browserState.activeTabId ? 'page' : 'false');
     title.tabIndex = tab.id === browserState.activeTabId ? 0 : -1;
-    title.addEventListener('click', () => run(window.browser.switchTab(tab.id)));
+    element.addEventListener('click', () => run(window.browser.switchTab(tab.id)));
     title.addEventListener('keydown', (event) => {
       const tabButtons = [...tabsElement.querySelectorAll('.tab-title')];
       const index = tabButtons.indexOf(title);
@@ -500,9 +528,12 @@ function renderTabs() {
     loadingTimers.delete(id);
     visibleLoadingTabs.delete(id);
   }
-  tabsElement.append(newTabButton);
+  if (!isMac) tabsElement.append(newTabButton);
   if (focusedGroupId) tabsElement.querySelector(`[data-group-id="${CSS.escape(focusedGroupId)}"]`)?.focus({ preventScroll: true });
   renderedTabIds = currentTabIds;
+  if (isMac && renderedActiveTabId !== browserState.activeTabId) {
+    tabsElement.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   renderedActiveTabId = browserState.activeTabId;
 
   if (previousTabs) {
@@ -529,6 +560,7 @@ function renderTabs() {
 let tabHoverCard;
 let tabHoverCardHideTimer;
 function showTabHoverCard(tabElement, tab) {
+  if (!tabElement.isConnected) return;
   window.clearTimeout(tabHoverCardHideTimer);
   if (!tabHoverCard) {
     tabHoverCard = document.createElement('div');
@@ -3810,7 +3842,7 @@ function renderState(state) {
   document.body.classList.toggle('fullscreen', Boolean(state.isFullScreen));
   document.body.classList.toggle(
     'fullscreen-chrome-hidden',
-    Boolean(state.isFullScreen && !state.fullscreenChromeVisible && !state.internalPage && findBar.hidden),
+    Boolean(!isMac && state.isFullScreen && !state.fullscreenChromeVisible && !state.internalPage && findBar.hidden),
   );
   renderTabs();
   renderShieldsButton();
@@ -4635,13 +4667,13 @@ document.querySelector('.tab-strip').addEventListener('dblclick', (event) => {
   }
 });
 browserChrome.addEventListener('mouseenter', () => {
-  if (browserState.isFullScreen && !browserState.fullscreenChromeVisible && isWebPageActive()) {
+  if (!isMac && browserState.isFullScreen && !browserState.fullscreenChromeVisible && isWebPageActive()) {
     run(window.browser.setFullscreenChrome(true));
   }
 });
 browserChrome.addEventListener('mouseleave', () => {
   if (
-    browserState.isFullScreen
+    !isMac && browserState.isFullScreen
     && browserState.fullscreenChromeVisible
     && isWebPageActive()
     && findBar.hidden
