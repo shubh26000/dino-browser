@@ -68,12 +68,25 @@ jobs:
           - suite: browser-4
             assemble: ':app:assembleGithubDebug :app:assembleGithubDebugAndroidTest'
             test: ':app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=3'
-          - suite: benchmark
+          # Give each five-iteration Perfetto recording its own emulator.
+          - suite: startup-benchmark
             assemble: '-PincludeBenchmarks :app:assembleGithubBenchmark :macrobenchmark:assembleBenchmark'
             test: >-
               -PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest
               -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
-              -Pandroid.testInstrumentationRunnerArguments.notClass=com.shubh26000.dinobrowser.benchmarks.DinoGlassBenchmark#openAndScrollSettings
+              -Pandroid.testInstrumentationRunnerArguments.class=com.shubh26000.dinobrowser.benchmarks.DinoGlassBenchmark#coldStart
+          - suite: menu-benchmark
+            assemble: '-PincludeBenchmarks :app:assembleGithubBenchmark :macrobenchmark:assembleBenchmark'
+            test: >-
+              -PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest
+              -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+              -Pandroid.testInstrumentationRunnerArguments.class=com.shubh26000.dinobrowser.benchmarks.DinoGlassBenchmark#openMenu
+          - suite: tabs-benchmark
+            assemble: '-PincludeBenchmarks :app:assembleGithubBenchmark :macrobenchmark:assembleBenchmark'
+            test: >-
+              -PincludeBenchmarks :macrobenchmark:connectedBenchmarkAndroidTest
+              -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+              -Pandroid.testInstrumentationRunnerArguments.class=com.shubh26000.dinobrowser.benchmarks.DinoGlassBenchmark#openAndCloseTabTray
           - suite: settings-benchmark
             assemble: '-PincludeBenchmarks :app:assembleGithubBenchmark :macrobenchmark:assembleBenchmark'
             test: >-
@@ -106,7 +119,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: false
-          emulator-options: '-no-window -gpu swangle -feature -Vulkan -no-snapshot -no-audio -no-boot-anim'
+          emulator-options: '-no-window -memory 3072 -gpu swangle -feature -Vulkan -no-snapshot -no-audio -no-boot-anim'
           working-directory: ./android
           script: |
             adb shell dumpsys webviewupdate
