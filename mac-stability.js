@@ -55,23 +55,42 @@ function handlePageOpens(contents, active, allowed, open, now = () => performanc
   });
 }
 
-const transitions = new WeakSet();
+const transitions = new WeakMap();
 function toggleFullscreen(win) {
-  if (!win || win.isDestroyed() || transitions.has(win)) return;
+  if (!win || win.isDestroyed()) return;
+  const previous = transitions.get(win);
+  if (previous) {
+    // Cocoa may already report the new state before finishing the animation.
+    // Preserve one intentional reversal, without starting a second transition.
+    if (win.isFullScreen() === previous.entering) previous.reverse = true;
+    return;
+  }
   const entering = !win.isFullScreen();
-  transitions.add(win);
+  const transition = { entering, reverse: false };
+  transitions.set(win, transition);
   const event = entering ? 'enter-full-screen' : 'leave-full-screen';
   const finish = () => {
     clearTimeout(timer);
     transitions.delete(win);
     win.removeListener(event, finish);
     win.removeListener('closed', finish);
+    if (transition.reverse && !win.isDestroyed() && win.isFullScreen() === entering) {
+      setImmediate(() => {
+        if (!win.isDestroyed() && !transitions.has(win) && win.isFullScreen() === entering) toggleFullscreen(win);
+      });
+    }
   };
   const timer = setTimeout(finish, 4000);
   win.once(event, finish);
   win.once('closed', finish);
-  win.focus();
-  win.setFullScreen(entering);
+  const apply = () => {
+    if (win.isDestroyed() || transitions.get(win) !== transition) return;
+    win.focus();
+    win.setFullScreen(entering);
+  };
+  // Let the child panel resign key window before AppKit changes Spaces.
+  if (process.platform === 'darwin') setImmediate(apply);
+  else apply();
 }
 
 module.exports = { creationLimit, tabLimit, handlePageOpens, toggleFullscreen };

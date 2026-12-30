@@ -86,7 +86,12 @@ async function testMac() {
         predicate: async page => { await page.waitForLoadState(); return match(page); }, timeout: 6000,
       });
       await ui.click('#browser-menu-button');
-      await (await panel).locator(selector).click({ timeout: 7000 });
+      const popup = await panel;
+      const native = await app.browserWindow(popup);
+      for (let i = 0; i < 40 && !await native.evaluate(w => w.isVisible()); i++) await delay(100);
+      assert.equal(await native.evaluate(w => w.isVisible()), true, 'Menu visible before ' + selector);
+      await popup.locator(selector).click({ timeout: 7000 });
+      await native.dispose();
     }
     for (let i = 0; i < 2; i++) {
       await menu('[data-tp-test="menu-settings"]');
@@ -116,15 +121,6 @@ async function testMac() {
     await awaitTabs(6);
     console.log('PASS unsolicited page requests blocked, one child per click');
 
-    for (const expected of [true, false]) {
-      await menu('[aria-label="Toggle fullscreen"]');
-      for (let i = 0; i < 50 && await win.evaluate(w => w.isFullScreen()) !== expected; i++) await delay(150);
-      assert.equal(await win.evaluate(w => w.isFullScreen()), expected);
-      await delay(900);
-      assert.equal(await ui.locator('#new-tab').isVisible(), true);
-      assert.ok(await win.evaluate(w => w.contentView.children.some(view => view.getBounds().y >= 80)));
-    }
-    console.log('PASS native fullscreen enter and exit with accessible chrome');
     await page('document.querySelector("audio").play()');
     await ui.waitForSelector('#sound-capsule.sound-visible');
     const opened = waitForSoundPanel(app);
@@ -142,6 +138,22 @@ async function testMac() {
     assert.equal(await page('document.querySelector("audio").muted'), false);
     console.log('PASS generated 440 Hz tone routed through EQ and restored to original audio');
     await dock.getByRole('button', { name: 'Close', exact: true }).click();
+    await win.evaluate(w => {
+      w.on('enter-full-screen', () => console.log('Native enter-full-screen'));
+      w.on('leave-full-screen', () => console.log('Native leave-full-screen'));
+    });
+    for (const expected of [true, false]) {
+      await menu('[aria-label="Toggle fullscreen"]');
+      for (let i = 0; i < 50 && await win.evaluate(w => w.isFullScreen()) !== expected; i++) await delay(150);
+      console.log('Fullscreen requested', expected, await win.evaluate(w => ({
+        active: w.isFullScreen(), bounds: w.getBounds(), children: w.getChildWindows().map(c => [c.isVisible(), c.isFullScreen()]),
+      })));
+      assert.equal(await win.evaluate(w => w.isFullScreen()), expected);
+      await delay(900);
+      assert.equal(await ui.locator('#new-tab').isVisible(), true);
+      assert.ok(await win.evaluate(w => w.contentView.children.some(view => view.getBounds().y >= 80)));
+    }
+    console.log('PASS native fullscreen enter and exit with accessible chrome');
     await ui.evaluate(async () => {
       for (let i = 0; i < 18; i++) await window.browser.newTab();
     });
@@ -154,7 +166,8 @@ async function testMac() {
     assert.deepEqual(browser.logs.rendererErrors, []);
     console.log('PASS bounded burst and idle stability', bounded);
   } catch (error) {
-    console.error(error, browser?.logs.mainStderr.slice(-5));
+    console.error(error, browser?.logs.mainStderr.slice(-5), browser?.logs.mainStdout.slice(-6));
+    console.log('Sound status', await browser?.electronApp.windows().find(p => p.url().endsWith('/sound-panel.html'))?.locator('body').innerText().catch(() => 'closed'));
     throw error;
   } finally {
     await browser?.close();

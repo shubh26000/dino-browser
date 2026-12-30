@@ -46,17 +46,23 @@ test('one recent source interaction allows at most one tab and cannot outlive it
   assert.equal(opened.length, 1);
 });
 
-test('native fullscreen transitions are serialized and cleaned up', () => {
+test('native fullscreen transitions are serialized and cleaned up', async () => {
   const win = new EventEmitter();
   const calls = [];
   win.focus = () => {};
-  win.isDestroyed = () => false;
+  let closed = false;
+  win.isDestroyed = () => closed;
   win.setFullScreen = flag => calls.push(flag);
   win.isFullScreen = () => calls.length > 0;
   toggleFullscreen(win);
   toggleFullscreen(win);
-  win.emit('enter-full-screen');
+  await setImmediate();
+  assert.deepEqual(calls, [true]);
   toggleFullscreen(win);
+  win.emit('enter-full-screen');
+  await setImmediate();
+  await setImmediate();
+  closed = true;
   win.emit('closed');
   assert.deepEqual(calls, [true, false]);
   assert.equal(win.listenerCount('leave-full-screen'), 0);

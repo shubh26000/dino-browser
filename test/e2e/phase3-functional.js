@@ -84,11 +84,19 @@ async function runPhase3() {
       [...document.querySelectorAll('.tab .tab-title-text')].map((el) => el.textContent)
     ));
     const restoredUrls = await app2.getWebViewUrls();
-    const restoredCount = restoredUrls.length;
+    assert.equal(restoredUrls.length, 1, 'Only the selected restored page should start a renderer');
+    assert.equal(restoredTabs.length, 3, 'The secondary launch should deliver one additional address');
+    for (const [index, path] of ['normal', 'page2', 'normal'].entries()) {
+      await app2.uiPage.locator('.tab-title').nth(index).click();
+      await waitFor(() => app2.uiPage.evaluate(expected => document.querySelector('#address').value === expected
+        && document.querySelector('#reload').getAttribute('aria-label') === 'Reload page', srv.httpUrl + '/' + path),
+      8000, 'activate restored tab ' + index);
+    }
+    const restoredCount = (await app2.getWebViewUrls()).length;
     record(
       'Lifecycle',
       'Continue where you left off after normal window close',
-      restoredCount >= 2 ? 'PASS' : 'FAIL',
+      restoredCount === restoredTabs.length ? 'PASS' : 'FAIL',
       `Restored ${restoredCount} webviews (${JSON.stringify(restoredTabs)})`,
     );
     await app2.close({ keepProfile: true });
