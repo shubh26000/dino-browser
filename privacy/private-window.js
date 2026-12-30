@@ -3,9 +3,9 @@
 const IS_MAC = process.platform === 'darwin';
 const stability = require('../mac-stability');
 const path = require('node:path');
-const { randomBytes, randomUUID } = require('node:crypto');
+const { randomBytes } = require('node:crypto');
 const { readTabOrganization, updateTabGroup } = require('../tab-organization');
-const { BrowserWindow, WebContentsView, session, nativeTheme } = require('electron');
+const { BrowserWindow, WebContentsView, session, webContents, nativeTheme } = require('electron');
 const { attachSessionPipeline } = require('./request-pipeline');
 const { NavigationService } = require('../navigation-gestures/navigation-service');
 const { SnapshotStore } = require('../navigation-gestures/snapshot-store');
@@ -25,6 +25,10 @@ const {
 const INTERNAL_PAGES = new Set(['home', 'history', 'bookmarks', 'settings', 'shields', 'extensions', 'tab-search', 'downloads']);
 
 const { privateLock } = require('./private-lock');
+
+const { privateSessions } = require('./private-sessions');
+const acquireSession = privateSessions((name, options) => session.fromPartition(name, options),
+  target => webContents.getAllWebContents().some(page => !page.isDestroyed() && page.session === target));
 
 function createPrivateWindowController(deps) {
   const {
@@ -51,14 +55,25 @@ function createPrivateWindowController(deps) {
     protectedSession = false,
   } = deps;
 
-  const partition = `private-window-${randomUUID()}`;
-  const privSession = session.fromPartition(partition);
+  let lease;
+  const pages = new Set();
   const farbleSecret = randomBytes(32);
   const bypassedMalwareHosts = new Set();
   const cleanUa = sanitizeUserAgentString(app.userAgentFallback);
-  if (cleanUa) privSession.setUserAgent(cleanUa);
-  configurePermissionPolicy(privSession);
-  registerPrivacyPreload(privSession);
+
+  function browsingSession() {
+    if (win.isDestroyed()) throw new Error('Private window closed');
+    if (!lease) {
+      lease = acquireSession();
+      const target = lease.session;
+      if (cleanUa) target.setUserAgent(cleanUa);
+      configurePermissionPolicy(target);
+      registerPrivacyPreload(target);
+      if (protectedSession) lease.protect();
+      attachSessionPipeline(target, pipeline);
+    }
+    return lease.session;
+  }
 
   const tabs = new Map();
   const tabsByWebContentsId = new Map();
@@ -120,9 +135,6 @@ function createPrivateWindowController(deps) {
   const lock = privateLock(win);
   if (protectedSession) {
     win.setContentProtection(true);
-    privSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-    privSession.setPermissionCheckHandler(() => false);
-    privSession.on('will-download', event => event.preventDefault());
     let expiry;
     win.on('blur', () => {
       clearTimeout(expiry);
@@ -363,7 +375,7 @@ function createPrivateWindowController(deps) {
         nodeIntegration: false,
         sandbox: true,
         webSecurity: true,
-        partition,
+        session: browsingSession(),
         autoplayPolicy: store.state.settings.blockAutoplay === false
           ? 'no-user-gesture-required'
           : 'document-user-activation-required',
@@ -377,6 +389,7 @@ function createPrivateWindowController(deps) {
     tab.failedNavigation = false;
     tab.error = null;
     const contents = view.webContents;
+    pages.add(contents);
     if (typeof contents.setWebRTCIPHandlingPolicy === 'function') {
       const policy = getEffectiveSitePolicy(initialTargetUrl, getShieldsSettings());
       contents.setWebRTCIPHandlingPolicy(policy.webrtcPolicy);
@@ -487,6 +500,7 @@ function createPrivateWindowController(deps) {
       }
     });
     contents.on('destroyed', () => {
+      pages.delete(contents);
       tabsByWebContentsId.delete(contents.id);
       if (tab.view !== view) return;
       tabs.delete(tab.id);
@@ -577,7 +591,7 @@ function createPrivateWindowController(deps) {
     return contents.loadURL(targetUrl).catch((error) => { if (!isCanceledNavigation(error)) sendError('The page could not be opened.'); });
   }
 
-  attachSessionPipeline(privSession, {
+  const pipeline = {
     getRequestContext(details) {
       const contentsId = details.webContentsId ?? details.webContents?.id;
       const tab = tabsByWebContentsId.get(contentsId);
@@ -638,13 +652,13 @@ function createPrivateWindowController(deps) {
       if (outcome.reason === 'https-first' && ctx.tab) ctx.tab.pendingHttpFallback = outcome.fallbackUrl;
     },
     onPipelineError,
-  });
+  };
 
   const controller = {
     lock,
     isPrivate: true,
     win,
-    session: privSession,
+    get session() { return browsingSession(); },
     farbleSecret,
     tabs,
     tabsByWebContentsId,
@@ -759,14 +773,16 @@ function createPrivateWindowController(deps) {
     const openTabs = [...tabs.values()];
     tabs.clear();
     tabsByWebContentsId.clear();
-    for (const tab of openTabs) {
-      if (tab.view && !tab.view.webContents.isDestroyed()) {
-        tab.view.webContents.close();
-      }
+    for (const tab of openTabs) tab.view = null;
+    const pending = [...pages];
+    if (lease) {
+      void lease.retire(pending).catch(() => {
+        // Never reassign a session on cleanup failure.
+        console.warn('Private session cleanup failed. Partition discarded.');
+      });
+      lease = null;
     }
-    void privSession.clearStorageData().catch(() => {});
-    void privSession.clearCache().catch(() => {});
-    void privSession.clearAuthCache().catch(() => {});
+    for (const page of pending) if (!page.isDestroyed()) page.close();
   });
 
   win.loadFile(path.join(__dirname, '..', 'index.html')).catch((error) => {

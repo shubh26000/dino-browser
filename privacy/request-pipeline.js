@@ -452,7 +452,25 @@ function attachSessionPipeline(targetSession, deps) {
   return state;
 }
 
+function blockRetiredRequest(_details, callback) { callback({ cancel: true }); }
+
+function detachSessionPipeline(targetSession) {
+  const state = attachedSessions.get(targetSession);
+  if (!state) return;
+  attachedSessions.delete(targetSession);
+  state.requestPolicyCache.clear();
+  state.navigationHops.clear();
+  state.deps = {};
+  const requests = targetSession.webRequest;
+  requests.onBeforeRequest({ urls: ['<all_urls>'] }, blockRetiredRequest);
+  requests.onBeforeSendHeaders(null);
+  requests.onHeadersReceived(null);
+  requests.onCompleted(null);
+  requests.onErrorOccurred(null);
+}
+
 module.exports = {
+  detachSessionPipeline,
   attachSessionPipeline,
   isAllowedSocialSsoHost,
   isPrefetchRequest,

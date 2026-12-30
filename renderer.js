@@ -925,6 +925,7 @@ function moveStartShortcut(sourceId, targetId) {
 
 function makeShortcutDialog() {
   const dialog = document.createElement('dialog');
+  dialog.id = 'shortcut-dialog';
   dialog.className = 'shortcut-dialog';
   const form = document.createElement('form');
   const heading = document.createElement('h2');

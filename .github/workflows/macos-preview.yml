@@ -82,15 +82,15 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          for v in 2.0.11 2.0.12; do
+          for v in 2.0.12 2.0.13; do
             gh release download "macos-v$v-preview" --repo "$GITHUB_REPOSITORY" -p '*.zip'
           done
           shasum -a 256 -c <<'SUMS'
-          9fe1058bbce722ad8f454307049bdc683cc94cbdb984c6e16698dc890d5ff132  Dino-Browser-2.0.11-macOS-arm64-preview.zip
           24b1c6bcd3ff4a4c6f0885d892c602ce5a8f1a7feb137c33897cf8d006371bcc  Dino-Browser-2.0.12-macOS-arm64-preview.zip
+          9f9583349c46ebf7afb00b139dd61b33d59ad998a623017a6ec308b801c19da4  Dino-Browser-2.0.13-macOS-arm64-preview.zip
           SUMS
-          ditto -xk Dino-Browser-2.0.11-macOS-arm64-preview.zip old
-          ditto -xk Dino-Browser-2.0.12-macOS-arm64-preview.zip reference
+          ditto -xk Dino-Browser-2.0.12-macOS-arm64-preview.zip old
+          ditto -xk Dino-Browser-2.0.13-macOS-arm64-preview.zip reference
           for dir in old reference; do
             codesign --verify --deep --strict "$dir/Dino Browser.app"
           done
@@ -98,9 +98,41 @@ jobs:
       - name: Verify actual in-app download and encrypted migration after Keychain authorization
         run: bash test/e2e/mac-upgrade-fixture.sh
 
+  stress:
+    needs: preview
+    runs-on: macos-15
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        load: [home, tabs, windows, empty, limit]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mac-arm64-${{ github.sha }}
+      - name: Stress the exact packaged Apple Silicon app
+        run: |
+          set -euo pipefail
+          shasum -a 256 -c SHA256SUMS
+          ditto -xk Dino-Browser-*-macOS-arm64-preview.zip "$RUNNER_TEMP/dino"
+          codesign --verify --deep --strict "$RUNNER_TEMP/dino/Dino Browser.app"
+          npm ci --ignore-scripts
+          export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
+          node test/e2e/mac-stress.js ${{ matrix.load }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: mac-214-${{ matrix.load }}
+          path: mac-stress-*.json
+
   # Check the exact archive from this run, with no checkout or build scripts.
   verify-packages:
-    needs: [preview, published-upgrade]
+    needs: [preview, published-upgrade, stress]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
