@@ -1,7 +1,9 @@
 'use strict';
 const assert = require('node:assert/strict');
+const { promisify } = require('node:util');
+const runFile = promisify(require('node:child_process').execFile);
 const { setTimeout: delay } = require('node:timers/promises');
-const { launchBrowser } = require('./harness');
+const { launchBrowser, clickWebButton } = require('./harness');
 const { tone, server, pageReady, waitForSoundPanel } = require('../audio/sound-e2e');
 
 async function testMac() {
@@ -27,13 +29,40 @@ async function testMac() {
     await app.evaluate(({ app }) => app.focus({ steal: true }));
     await win.evaluate(w => w.focus());
     await awaitTabs(1);
+    const original = app.process().pid;
+    let relaunches = 0;
+    await app.evaluate(({ app }) => {
+      globalThis.macDuplicateLaunches = 0;
+      app.on('second-instance', () => { globalThis.macDuplicateLaunches++; });
+    });
+    // Exercise the actual packaged executable. A second process must exit
+    // within the timeout, leaving a single original profile owner.
+    for (let i = 0; i < 2; i++) {
+      await runFile(process.env.DINO_TEST_EXE, ['--user-data-dir=' + browser.profileDir], { timeout: 10000 });
+      relaunches = await app.evaluate(() => globalThis.macDuplicateLaunches);
+    }
+    assert.equal(relaunches, 2);
+    await app.evaluate(({ app }) => { app.emit('activate'); app.emit('activate'); });
+    assert.equal(await app.evaluate(() => process.pid), original);
+    assert.equal(await windows(), 1);
+    assert.equal(await count(), 1);
+    console.log('PASS two packaged launches exited, one original process and window', original);
     const plus = ui.locator('#new-tab');
-    const start = await plus.boundingBox();
+    const geometry = () => plus.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return { x: rect.x, width: rect.width, right: window.innerWidth - rect.right, scroll: window.scrollX };
+    });
+    const start = await geometry();
+    console.log('Mac plus geometry', start);
     for (const x of [4, 20, 35]) {
       const before = await count();
       await plus.click({ position: { x, y: 16 } });
       await awaitTabs(before + 1);
-      assert.equal((await plus.boundingBox()).x, start.x);
+      const next = await geometry();
+      console.log('After new tab', next);
+      assert.equal(next.right, start.right);
+      assert.equal(next.width, start.width);
+      assert.equal(next.scroll, 0);
     }
     await ui.locator('.tab').first().click({ position: { x: 2, y: 15 } });
     await ui.waitForSelector('.tab:first-child.active');
@@ -75,7 +104,17 @@ async function testMac() {
     await delay(300);
     assert.equal(await count(), 6);
     assert.equal(await windows(), 1);
-    console.log('PASS unsolicited page requests blocked');
+    await page(`const btn = document.createElement('button'); btn.id = 'open';
+      btn.textContent = 'Open'; btn.onclick = () => {
+        window.open('/requested'); window.open('/duplicate');
+      }; document.body.append(btn); void 0`);
+    await clickWebButton(app, url, '#open');
+    await awaitTabs(7);
+    await delay(300);
+    assert.equal(await count(), 7);
+    await ui.click('.tab.active .tab-close');
+    await awaitTabs(6);
+    console.log('PASS unsolicited page requests blocked, one child per click');
 
     for (const expected of [true, false]) {
       await menu('[aria-label="Toggle fullscreen"]');

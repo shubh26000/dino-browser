@@ -20,6 +20,12 @@ const {
   shell,
   contentTracing,
 } = require('electron');
+// Claim the profile before initializing the updater, IPC, or any browser UI.
+// A duplicate packaged launch only notifies the original process and exits.
+const SHOW_THEME_GALLERY = process.argv.includes('--theme-gallery') && !app.isPackaged;
+const hasSingleInstanceLock = SHOW_THEME_GALLERY || app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) app.exit(0);
+
 const { autoUpdater: windowsUpdater } = require('electron-updater');
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
@@ -86,7 +92,6 @@ const TOAST_WINDOW_WIDTH = 440;
 const TOAST_WINDOW_HEIGHT = 132;
 const TOAST_WINDOW_MARGIN = 18;
 const TOAST_DURATION_MS = 4000;
-const SHOW_THEME_GALLERY = process.argv.includes('--theme-gallery') && !app.isPackaged;
 const PERF_PROBE_ARG = !app.isPackaged ? process.argv.find((arg) => arg.startsWith('--perf-probe=')) : null;
 const PERF_PROBE_DIR = PERF_PROBE_ARG ? PERF_PROBE_ARG.slice('--perf-probe='.length) : null;
 const PERF_DISABLE_PIPELINE = !app.isPackaged && process.argv.includes('--perf-disable-pipeline');
@@ -1478,9 +1483,8 @@ function activateTab(id, { expandGroup = true } = {}) {
   const tab = tabs.get(id);
   if (!tab || !browserWindow || browserWindow.isDestroyed()) return;
   if (tab.pendingRestore) {
-    const payload = tab.pendingRestore;
     delete tab.pendingRestore;
-    attachWebViewToTab(tab, tab.url, payload);
+    restoreWebContents(tab);
   }
 
   if (expandGroup && tab.group?.collapsed) updateTabGroup(tabs, tab.group.id, { collapsed: false });
@@ -1902,6 +1906,16 @@ function createInternalTab(page) {
   return id;
 }
 
+// Derive the snapshot at activation time. Clearing history before the first
+// visit must also clear any back entries from the previous session.
+function restoreWebContents(tab) {
+  const current = navigationService.getCurrentEntry(tab);
+  tab.nav.pendingTargetCursor = tab.nav.cursor;
+  const entries = navigationService.collectWebHistorySnapshot(tab);
+  const index = Number.isInteger(current.wcIndex) ? current.wcIndex : 0;
+  attachWebViewToTab(tab, current.url, { index, entries });
+}
+
 function restoreSerializedTab(savedTab, deferred = false) {
   if (!savedTab) return createTab();
   if (!Array.isArray(savedTab.entries) || savedTab.entries.length === 0) {
@@ -1940,16 +1954,12 @@ function restoreSerializedTab(savedTab, deferred = false) {
   };
   tabs.set(id, tab);
   if (activeEntry.kind === 'web') {
-    tab.nav.pendingTargetCursor = nav.cursor;
-    const webEntries = navigationService.collectWebHistorySnapshot(tab);
-    const activeWcIdx = Number.isInteger(activeEntry.wcIndex) ? activeEntry.wcIndex : 0;
-    const payload = { index: activeWcIdx, entries: webEntries };
     if (deferred) {
-      tab.pendingRestore = payload;
+      tab.pendingRestore = true;
       tab.isLoading = false;
       tab.loadingPhase = null;
     } else {
-      attachWebViewToTab(tab, activeEntry.url, payload);
+      restoreWebContents(tab);
     }
   }
   orderTabs(tabs);
@@ -2203,6 +2213,7 @@ function showTabContextMenu(id, priv) {
   Menu.buildFromTemplate([
     { label: 'New tab', click: () => newTab() },
     { label: 'Reload tab', enabled: tab.kind === 'web', click: () => {
+      if (ownerTabs.get(id)?.pendingRestore) return activate(id);
       const contents = ownerTabs.get(id)?.view?.webContents;
       if (contents && !contents.isDestroyed()) contents.reload();
     } },
@@ -4574,11 +4585,7 @@ async function loadBrowserStore() {
   storeReady = true;
 }
 
-const hasSingleInstanceLock = SHOW_THEME_GALLERY || app.requestSingleInstanceLock();
-
-if (!hasSingleInstanceLock) {
-  app.quit();
-} else {
+if (hasSingleInstanceLock) {
   app.on('second-instance', (_event, argv) => {
     if (!browserWindow || browserWindow.isDestroyed()) return;
     if (browserWindow.isMinimized()) browserWindow.restore();
@@ -4651,7 +4658,7 @@ nativeTheme.on('updated', () => {
   }
 });
 app.on('activate', () => {
-  if (IS_MAC && storeReady && !privateWindowControllers.size && quitPhase === 'idle' && (!browserWindow || browserWindow.isDestroyed())) {
+  if (hasSingleInstanceLock && IS_MAC && storeReady && !privateWindowControllers.size && quitPhase === 'idle' && (!browserWindow || browserWindow.isDestroyed())) {
     createWindow();
   }
 });

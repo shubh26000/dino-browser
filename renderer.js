@@ -532,7 +532,7 @@ function renderTabs() {
   if (focusedGroupId) tabsElement.querySelector(`[data-group-id="${CSS.escape(focusedGroupId)}"]`)?.focus({ preventScroll: true });
   renderedTabIds = currentTabIds;
   if (isMac && renderedActiveTabId !== browserState.activeTabId) {
-    tabsElement.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    tabsElement.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
   }
   renderedActiveTabId = browserState.activeTabId;
 

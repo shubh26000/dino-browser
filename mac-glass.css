@@ -90,3 +90,8 @@ body.macos #new-tab {
 body.macos .tab-title { height: 100%; }
 body.macos .tab-close { width: 26px; height: 26px; }
 body.macos .tab :is(.ui-icon, img) { pointer-events: none; -webkit-user-drag: none; }
+/* Animate only the glyph, keeping the hit rectangle stationary. */
+body.macos #new-tab:is(:hover, :active) { transform: none; }
+body.macos #new-tab .ui-icon { transition: transform var(--motion-fast) var(--ease-out); }
+body.macos #new-tab:hover .ui-icon { transform: scale(1.08); }
+body.macos #new-tab:active .ui-icon { transform: scale(.92); }

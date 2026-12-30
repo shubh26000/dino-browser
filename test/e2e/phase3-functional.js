@@ -5,7 +5,7 @@ const fsPromises = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { startFixtureServers } = require('./fixture-server');
-const { launchBrowser } = require('./harness');
+const { launchBrowser, clickWebButton } = require('./harness');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
@@ -162,7 +162,11 @@ async function runPhase3() {
     // 2f. Popups & window.open storm
     await ui.evaluate((u) => window.browser.newTab(u), `${srv.httpUrl}/popup-opener`);
     await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/popup-opener')), 10000, 'popup opener');
+    const beforePopup = await ui.locator('.tab').count();
     await app.evalInWebView('/popup-opener', `document.querySelector('#open-popup').click()`);
+    await sleep(250);
+    assert.equal(await ui.locator('.tab').count(), beforePopup);
+    await clickWebButton(app.electronApp, `${srv.httpUrl}/popup-opener`, '#open-popup');
     await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/popup-child')), 5000, 'popup child tab');
     record('Navigation', 'window.open opens in new tab', 'PASS');
     await ui.evaluate(() => document.querySelector('.tab.active .tab-close')?.click());
