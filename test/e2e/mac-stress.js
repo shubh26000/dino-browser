@@ -7,12 +7,12 @@ const { launchBrowser } = require('./harness');
 const { server } = require('../audio/sound-e2e');
 
 const mode = process.argv[2];
-assert.ok(['home', 'tabs', 'windows', 'empty', 'limit'].includes(mode));
+assert.ok(['home', 'tabs', 'windows', 'empty', 'limit', 'control'].includes(mode));
 assert.equal(process.arch, 'arm64');
 assert.equal(process.platform, 'darwin');
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
-const home = mode === 'home' || mode === 'limit';
-const rounds = mode === 'limit' ? 1 : mode === 'home' ? 5 : 10;
+const home = ['home', 'limit', 'control'].includes(mode);
+const rounds = mode === 'limit' ? 1 : home ? 5 : 10;
 const ram = Math.round(os.totalmem() / 1048576);
 const report = { mode, ram, rounds, samples: [] };
 function save() {
@@ -171,6 +171,7 @@ async function stress() {
       const dom = await cdp.send('Memory.getDOMCounters');
       const heap = await cdp.send('Runtime.getHeapUsage');
       const data = { cycle, phase, ...values, ...await count(), primaryTabs: await uiCount(),
+        shortcutDialogs: await ui.locator('#start-page > dialog.shortcut-dialog').count(),
         chromeHeap: Math.round(heap.usedSize / 104857.6) / 10, ...dom };
       report.samples.push(data);
       save();
@@ -182,6 +183,7 @@ async function stress() {
         assert.equal(data.owners, 1);
         assert.equal(data.primaryTabs, 1);
         assert.equal(data.pages, 0);
+        if (mode === 'control') assert.equal(data.shortcutDialogs, report.samples[0].shortcutDialogs);
       }
     }
     async function openTabs(page, n, path) {
@@ -222,11 +224,19 @@ async function stress() {
       await win.dispose();
     }
     await delay(3500);
+    // Control only. Supply the ID the app looks up, without changing the package.
+    if (mode === 'control') {
+      await ui.evaluate(() => {
+        const dialogs = document.querySelectorAll('#start-page > dialog.shortcut-dialog');
+        if (!dialogs.length) throw new Error('No shortcut dialog on the start page');
+        dialogs[0].id = 'shortcut-dialog';
+      });
+    }
     await sample(0, 'baseline', true);
     for (let cycle = 1; cycle <= rounds; cycle++) {
       const group = [];
       const perWindow = mode === 'windows' ? 4 : 0;
-      const n = mode === 'empty' ? 0 : mode === 'limit' ? 99 : mode === 'home' ? 36 : mode === 'windows' ? 4 : 12;
+      const n = mode === 'empty' ? 0 : mode === 'limit' ? 99 : home ? 36 : mode === 'windows' ? 4 : 12;
       const primary = n ? await openTabs(ui, n, home ? null : 'regular') : [];
       if (mode === 'windows' || mode === 'empty') {
         for (let i = 0; i < 3; i++) {
@@ -288,10 +298,9 @@ async function stress() {
       await cdp.send('Runtime.discardConsoleEntries');
       await cdp.send('HeapProfiler.collectGarbage');
       report.afterDiscard = await inspect();
-      await ui.reload();
-      await delay(4000);
-      await cdp.send('HeapProfiler.collectGarbage');
-      report.afterReload = await inspect();
+      if (mode === 'control') {
+        assert.ok(report.afterDiscard.jsEventListeners <= report.samples[0].jsEventListeners + 40);
+      }
     } else if (mode === 'empty' || mode === 'windows') {
       report.retention = await app.evaluate(summarizeHeap);
     }
