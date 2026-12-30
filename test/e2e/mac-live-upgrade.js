@@ -22,7 +22,18 @@ async function verify() {
     await ui.evaluate(() => window.browser.updateSettings({ macGlass: 'clear' }));
     await ui.evaluate(() => window.browser.updateStartPage({ wallpaper: 'alpine-lake', notes: 'Mac upgrade fixture' }));
     await ui.evaluate(() => window.browser.openInternal('settings'));
-    await ui.evaluate(() => window.browser.checkForUpdates());
+    const check = async () => {
+      await ui.evaluate(() => window.browser.checkForUpdates());
+      const { state, availableVersion, error } = await ui.evaluate(() => window.browser.getUpdateStatus());
+      console.log('Public updater status', state, availableVersion, error || '');
+      return state;
+    };
+    const state = await check();
+    // A shared runner may hit a transient network error or a cached feed.
+    if (state === 'error' || state === 'not-available') {
+      await new Promise(resolve => setTimeout(resolve, 15000));
+      await check();
+    }
     await ui.getByRole('button', { name: 'Open installer' }).waitFor({ timeout: 120000 });
     assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).state, 'installer-ready');
     assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).availableVersion, '2.0.12');
