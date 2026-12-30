@@ -58,6 +58,15 @@ function handlePageOpens(contents, active, allowed, open, now = () => performanc
 const transitions = new WeakMap();
 function toggleFullscreen(win) {
   if (!win || win.isDestroyed()) return;
+  // Browser panels are child windows. Keep them in the same macOS Space
+  // instead of moving the owner to another Space while a panel resigns key.
+  if (process.platform === 'darwin' && win.setSimpleFullScreen) {
+    win.focus();
+    if (win.isSimpleFullScreen()) win.setSimpleFullScreen(false);
+    else if (win.isFullScreen()) win.setFullScreen(false);
+    else win.setSimpleFullScreen(true);
+    return;
+  }
   const previous = transitions.get(win);
   if (previous) {
     // Cocoa may already report the new state before finishing the animation.

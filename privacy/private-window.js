@@ -97,6 +97,7 @@ function createPrivateWindowController(deps) {
 
   const win = new BrowserWindow({
     acceptFirstMouse: IS_MAC,
+    simpleFullscreen: IS_MAC,
     width: 1280,
     height: 820,
     minWidth: 720,
@@ -174,7 +175,7 @@ function createPrivateWindowController(deps) {
         ? { ...activeTab.error, canUseHttpFallback: Boolean(activeTab.pendingHttpFallback) }
         : null,
       isMaximized: win.isMaximized(),
-      isFullScreen: win.isFullScreen(),
+      isFullScreen: win.isFullScreen() || (IS_MAC && win.isSimpleFullScreen()),
       fullscreenChromeVisible,
       isPrivate: true,
     });
@@ -426,6 +427,7 @@ function createPrivateWindowController(deps) {
     contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); updateViewBounds(); });
     contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; updateViewBounds(); });
     contents.on('did-stop-loading', () => {
+      if (tab.view !== view || contents.isDestroyed() || tabs.get(tab.id) !== tab) return;
       if (tab.seenRedirectUrls.size > 200) tab.seenRedirectUrls.clear();
       if (tab.attemptedSubresourceUpgrades.size > 200) tab.attemptedSubresourceUpgrades.clear();
       if (tab.kind !== 'web') return;

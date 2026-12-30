@@ -1077,7 +1077,7 @@ function sendState() {
       ? { ...activeTab.error, canUseHttpFallback: Boolean(activeTab.pendingHttpFallback) }
       : null,
     isMaximized: browserWindow.isMaximized(),
-    isFullScreen: browserWindow.isFullScreen(),
+    isFullScreen: browserWindow.isFullScreen() || (IS_MAC && browserWindow.isSimpleFullScreen()),
     fullscreenChromeVisible,
   });
   syncToastOverlay();
@@ -1634,6 +1634,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
   contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); updateViewBounds(); });
   contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; updateViewBounds(); });
   contents.on('did-stop-loading', () => {
+    if (tab.view !== view || contents.isDestroyed() || tabs.get(tab.id) !== tab) return;
     if (tab.seenRedirectUrls.size > 200) tab.seenRedirectUrls.clear();
     if (tab.attemptedSubresourceUpgrades.size > 200) tab.attemptedSubresourceUpgrades.clear();
     if (tab.kind !== 'web') return;
@@ -2855,7 +2856,7 @@ async function decodeFaviconDataUrl(contents, cleanCandidate) {
 }
 
 async function probePageFaviconFallback(tab) {
-  if (!tab || tab.kind !== 'web' || tab.failedNavigation || tab.favicon || tab.faviconFallbackProbed) return;
+  if (!tab?.view || tab.kind !== 'web' || tab.failedNavigation || tab.favicon || tab.faviconFallbackProbed) return;
   const contents = tab.view.webContents;
   if (contents.isDestroyed()) return;
   const pageUrl = contents.getURL();
@@ -2871,13 +2872,13 @@ async function probePageFaviconFallback(tab) {
   try {
     discovered.push(new URL('/favicon.ico', pageUrl).href);
   } catch { /* No root favicon for an invalid page URL. */ }
-  if (discovered.length) {
+  if (discovered.length && !contents.isDestroyed() && tab.view?.webContents === contents && contents.getURL() === pageUrl) {
     await updateTabFaviconFromPage(tab, discovered);
   }
 }
 
 async function updateTabFaviconFromPage(tab, favicons) {
-  if (!tab || tab.kind !== 'web' || tab.view.webContents.isDestroyed()) return;
+  if (!tab?.view || tab.kind !== 'web' || tab.view.webContents.isDestroyed()) return;
   if (!Array.isArray(favicons) || !favicons.length) return;
   const contents = tab.view.webContents;
   const pageUrl = contents.getURL();
@@ -2890,7 +2891,7 @@ async function updateTabFaviconFromPage(tab, favicons) {
     if (dataUrl) break;
     if (contents.isDestroyed()) return;
   }
-  if (!dataUrl || contents.isDestroyed()) return;
+  if (!dataUrl || contents.isDestroyed() || tab.view?.webContents !== contents) return;
   const currentUrl = contents.getURL();
   const currentOrigin = getUrlOrigin(currentUrl);
   if (pageOrigin && currentOrigin ? currentOrigin !== pageOrigin : currentUrl !== pageUrl) return;
@@ -4390,6 +4391,7 @@ function openPrimaryWindow(launchUrl) {
   fullscreenChromeVisible = false;
   browserWindow = new BrowserWindow({
     acceptFirstMouse: IS_MAC,
+    simpleFullscreen: IS_MAC,
     width: 1280,
     height: 820,
     minWidth: 720,
@@ -4464,9 +4466,7 @@ function openPrimaryWindow(launchUrl) {
     fullscreenChromeVisible = IS_MAC;
     updateViewBounds();
     sendState();
-    sendError(IS_MAC
-      ? 'Press Control+Command+F to exit full screen.'
-      : 'Press F11 to exit full screen · Ctrl+L or move pointer to top to show bar.');
+    if (!IS_MAC) sendError('Press F11 to exit full screen · Ctrl+L or move pointer to top to show bar.');
   });
   browserWindow.on('leave-full-screen', () => {
     fullscreenChromeVisible = false;
@@ -4612,7 +4612,17 @@ if (hasSingleInstanceLock) {
       Menu.setApplicationMenu(IS_MAC ? Menu.buildFromTemplate([
         { role: 'appMenu' },
         { role: 'editMenu' },
-        { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'togglefullscreen' }] },
+        { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, {
+          label: 'Toggle Full Screen', accelerator: 'Control+Command+F',
+          click: () => {
+            const focused = BrowserWindow.getFocusedWindow();
+            const owner = focused?.getParentWindow() || focused;
+            if (owner && (owner === browserWindow || getPrivateController(owner))) {
+              dismissOwnedPanels(owner);
+              stability.toggleFullscreen(owner);
+            }
+          },
+        }] },
       ]) : null);
       createWindow(extractLaunchUrl(process.argv));
       const tWin = Date.now();

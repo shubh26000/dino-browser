@@ -144,11 +144,11 @@ async function testMac() {
     });
     for (const expected of [true, false]) {
       await menu('[aria-label="Toggle fullscreen"]');
-      for (let i = 0; i < 50 && await win.evaluate(w => w.isFullScreen()) !== expected; i++) await delay(150);
+      for (let i = 0; i < 50 && await win.evaluate(w => w.isFullScreen() || w.isSimpleFullScreen()) !== expected; i++) await delay(150);
       console.log('Fullscreen requested', expected, await win.evaluate(w => ({
-        active: w.isFullScreen(), bounds: w.getBounds(), children: w.getChildWindows().map(c => [c.isVisible(), c.isFullScreen()]),
+        active: w.isFullScreen() || w.isSimpleFullScreen(), bounds: w.getBounds(), children: w.getChildWindows().map(c => [c.isVisible(), c.isFullScreen()]),
       })));
-      assert.equal(await win.evaluate(w => w.isFullScreen()), expected);
+      assert.equal(await win.evaluate(w => w.isFullScreen() || w.isSimpleFullScreen()), expected);
       await delay(900);
       assert.equal(await ui.locator('#new-tab').isVisible(), true);
       assert.ok(await win.evaluate(w => w.contentView.children.some(view => view.getBounds().y >= 80)));
@@ -164,6 +164,7 @@ async function testMac() {
     assert.equal(await count(), bounded);
     assert.equal(await windows(), 1);
     assert.deepEqual(browser.logs.rendererErrors, []);
+    assert.doesNotMatch(browser.logs.mainStderr.join(''), /UnhandledPromiseRejection|Uncaught Exception/);
     console.log('PASS bounded burst and idle stability', bounded);
   } catch (error) {
     console.error(error, browser?.logs.mainStderr.slice(-5), browser?.logs.mainStdout.slice(-6));
