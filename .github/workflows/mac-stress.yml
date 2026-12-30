@@ -1,0 +1,45 @@
+name: Mac 2.0.13 packaged stress and retention
+on:
+  push:
+    branches: [qa/mac-stress-213]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stress:
+    runs-on: macos-15
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        load: [home, tabs, windows]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Fetch and authenticate the published Apple Silicon build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          zip=Dino-Browser-2.0.13-macOS-arm64-preview.zip
+          gh release download macos-v2.0.13-preview -p "$zip"
+          echo "9f9583349c46ebf7afb00b139dd61b33d59ad998a623017a6ec308b801c19da4  $zip" | shasum -a 256 -c -
+          ditto -xk "$zip" "$RUNNER_TEMP/dino"
+          codesign --verify --deep --strict "$RUNNER_TEMP/dino/Dino Browser.app"
+          npm ci --ignore-scripts
+      - name: Exercise packaged app and measure cleanup
+        run: |
+          export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
+          node test/e2e/mac-stress.js ${{ matrix.load }}
+      - name: Preserve per-cycle measurements
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: mac-213-${{ matrix.load }}
+          path: mac-stress-*.json
+          retention-days: 14
