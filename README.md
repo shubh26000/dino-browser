@@ -62,7 +62,7 @@ For desktop builds from GitHub, open **Settings → About → Check for updates*
 | Installed version | How to finish the update | Upgrade test |
 | :--- | :--- | :--- |
 | Windows 2.0.11 from GitHub | Restart Dino or close it after the download finishes. | [2.0.12 · Windows](https://github.com/shubh26000/dino-browser/actions/runs/52535897036) |
-| Android 0.6.20 | Open **Settings → Updates**, choose **Restart to update** when ready and confirm in Android. | [0.6.21 · Android 15 emulator](https://github.com/shubh26000/dino-browser/actions/runs/52765264845) |
+| Android 0.6.20 | Open **Settings → Updates**, choose **Restart to update** when ready and confirm in Android. | [0.6.21 · Android 15 emulator](https://github.com/shubh26000/dino-browser/actions/runs/52766589627) |
 | macOS 2.0.11 | Choose **Open installer**, quit Dino and replace the app in Applications. macOS may ask for Keychain access again. | [2.0.12 · Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/52709653315) |
 | Linux 2.0.12 | Restart or quit the AppImage. For the DEB, approve the update in your package manager. | [2.0.13 · Ubuntu](https://github.com/shubh26000/dino-browser/actions/runs/52708983058) |
 
@@ -274,6 +274,8 @@ The floating dock sits over the website, so the page keeps its size when the con
 | 📚 Data | Transfer bookmarks as HTML, make encrypted backups, manage downloads and archive pages. |
 
 **Updates** · Open **Settings → Updates** to check for the latest public preview. Android asks you to confirm installation. See the [Android installation guide](android/README.md#download-the-public-android-preview).
+
+The [Android 15 upgrade test](https://github.com/shubh26000/dino-browser/actions/runs/52766589627) installed build 28 through Android’s package installer, checked the installed APK against the public SHA-256 and restored a bookmark and an open tab. The stock emulator has no Play Protect. [All Android checks](https://github.com/shubh26000/dino-browser/actions/runs/52763749746)
 
 **New in [0.6.21](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.21)** · Open **Settings → Security checkup** to see a week of blocked requests, inspect a QR code, open Vault or start protected browsing. Enable **Lock private tabs when leaving** to ask for device verification when you return. [WebView requirements](android/README.md#dino-glass-0621--build-28)
 
