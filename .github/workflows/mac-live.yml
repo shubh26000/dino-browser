@@ -1,7 +1,7 @@
-name: Mac 2.0.11 to 2.0.12 published upgrade
+name: Mac 2.0.12 to 2.0.13 published upgrade
 on:
   push:
-    branches: [qa/mac-live-212]
+    branches: [qa/mac-live-213]
 permissions:
   contents: read
 jobs:
@@ -23,15 +23,15 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          for v in 2.0.11 2.0.12; do
+          for v in 2.0.12 2.0.13; do
             gh release download "macos-v$v-preview" --repo "$GITHUB_REPOSITORY" -p '*.zip'
           done
           shasum -a 256 -c <<'SUMS'
-          9fe1058bbce722ad8f454307049bdc683cc94cbdb984c6e16698dc890d5ff132  Dino-Browser-2.0.11-macOS-arm64-preview.zip
           24b1c6bcd3ff4a4c6f0885d892c602ce5a8f1a7feb137c33897cf8d006371bcc  Dino-Browser-2.0.12-macOS-arm64-preview.zip
+          9f9583349c46ebf7afb00b139dd61b33d59ad998a623017a6ec308b801c19da4  Dino-Browser-2.0.13-macOS-arm64-preview.zip
           SUMS
-          ditto -xk Dino-Browser-2.0.11-macOS-arm64-preview.zip old
-          ditto -xk Dino-Browser-2.0.12-macOS-arm64-preview.zip reference
+          ditto -xk Dino-Browser-2.0.12-macOS-arm64-preview.zip old
+          ditto -xk Dino-Browser-2.0.13-macOS-arm64-preview.zip reference
           for dir in old reference; do
             codesign --verify --deep --strict "$dir/Dino Browser.app"
           done
