@@ -1,11 +1,12 @@
-name: Mac 2.0.13 to 2.0.14 published upgrade
+name: Mac 2.0.14 to 2.0.15 candidate migration
 on:
   push:
-    branches: [qa/mac-live-214]
+    branches: [qa/mac-stage-215]
 permissions:
   contents: read
+  actions: read
 jobs:
-  published-upgrade:
+  candidate-migration:
     runs-on: macos-15
     timeout-minutes: 12
     steps:
@@ -23,18 +24,18 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          for v in 2.0.13 2.0.14; do
-            gh release download "macos-v$v-preview" --repo "$GITHUB_REPOSITORY" -p '*.zip'
-          done
-          shasum -a 256 -c <<'SUMS'
-          9f9583349c46ebf7afb00b139dd61b33d59ad998a623017a6ec308b801c19da4  Dino-Browser-2.0.13-macOS-arm64-preview.zip
-          01f29d4da681a4e3834cd8e04cf953533a9be7b874e39b0e27bd446fa84833ed  Dino-Browser-2.0.14-macOS-arm64-preview.zip
-          SUMS
-          ditto -xk Dino-Browser-2.0.13-macOS-arm64-preview.zip old
-          ditto -xk Dino-Browser-2.0.14-macOS-arm64-preview.zip reference
-          for dir in old reference; do
+          test "$(uname -m)" = arm64
+          gh release download macos-v2.0.14-preview --repo "$GITHUB_REPOSITORY" -p '*.zip'
+          echo '01f29d4da681a4e3834cd8e04cf953533a9be7b874e39b0e27bd446fa84833ed  Dino-Browser-2.0.14-macOS-arm64-preview.zip' | shasum -a 256 -c -
+          gh run download 52793398440 --repo "$GITHUB_REPOSITORY" -n mac-arm64-e33bb31b855a30233c502c1161c4ab884d4039d5
+          shasum -a 256 -c SHA256SUMS
+          hdiutil verify Dino-Browser-2.0.15-macOS-arm64-preview.dmg
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mounted" Dino-Browser-2.0.15-macOS-arm64-preview.dmg
+          ditto -xk Dino-Browser-2.0.14-macOS-arm64-preview.zip old
+          ditto -xk Dino-Browser-2.0.15-macOS-arm64-preview.zip reference
+          for dir in old reference mounted; do
             codesign --verify --deep --strict "$dir/Dino Browser.app"
           done
           test "$HOST_TYPE" = github-hosted
-      - name: Verify actual in-app download and encrypted migration after Keychain authorization
+      - name: Verify candidate DMG replacement and encrypted migration after Keychain authorization
         run: bash test/e2e/mac-upgrade-fixture.sh
