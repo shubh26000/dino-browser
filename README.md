@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
 | :--- | :--- | :--- |
 | 🖥️ **Windows · Store** | [**2.0.12 · Store preview**](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store handles installation and updates. |
 | 🖥️ **Windows · GitHub** | [**2.0.12 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.12/Dino-Browser-Setup-2.0.12.exe) | The standalone installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.12) |
-| 🍎 **macOS** | [**2.0.12 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.12-preview/Dino-Browser-2.0.12-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.12-preview/Dino-Browser-2.0.12-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.12-preview/SHA256SUMS) |
+| 🍎 **macOS** | [**2.0.13 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.13-preview/Dino-Browser-2.0.13-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.13-preview/Dino-Browser-2.0.13-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.13-preview/SHA256SUMS) |
 | 📱 **Android** | [**0.6.21 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.21/Dino-Browser-Android-0.6.21-build28-preview.apk) | Android 8.0+. [Build 28 · Play Protect notice](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.21) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.21/Dino-Browser-Android-0.6.21-build28-preview.apk.sha256) |
 | 🐧 **Linux** | [**2.0.13 · DEB**](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.13-preview/Dino-Browser-2.0.13-linux-amd64-preview.deb) · [AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.13-preview/Dino-Browser-2.0.13-linux-x86_64-preview.AppImage) | x86-64 preview, unsigned. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.13-preview/SHA256SUMS) · [Installation and updates](#linux) |
 
@@ -63,7 +63,7 @@ For desktop builds from GitHub, open **Settings → About → Check for updates*
 | :--- | :--- | :--- |
 | Windows 2.0.11 from GitHub | Restart Dino or close it after the download finishes. | [2.0.12 · Windows](https://github.com/shubh26000/dino-browser/actions/runs/52535897036) |
 | Android 0.6.20 | Open **Settings → Updates**, choose **Restart to update** when ready and confirm in Android. | [0.6.21 · Android 15 emulator](https://github.com/shubh26000/dino-browser/actions/runs/52766589627) |
-| macOS 2.0.11 | Choose **Open installer**, quit Dino and replace the app in Applications. macOS may ask for Keychain access again. | [2.0.12 · Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/52709653315) |
+| macOS 2.0.12 | Choose **Open installer**, quit Dino and replace the app in Applications. macOS may ask for Keychain access again. | [2.0.13 · Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/52779412130) |
 | Linux 2.0.12 | Restart or quit the AppImage. For the DEB, approve the update in your package manager. | [2.0.13 · Ubuntu](https://github.com/shubh26000/dino-browser/actions/runs/52708983058) |
 
 **Microsoft Store** installations use a separate profile and receive updates from Microsoft. Open **Microsoft Store → Library** to check for updates. Availability can differ from GitHub.
@@ -206,9 +206,11 @@ Run [the Dino Browser 1.0.6 installer](https://github.com/shubh26000/dino-browse
 
 ## macOS
 
-The [Apple Silicon preview](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.12-preview) supports M1 and newer Macs. It uses native window controls, Command shortcuts and Keychain-backed profile encryption. Reopen Dino from the Dock to return to your session.
+The [Apple Silicon preview](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.13-preview) supports M1 and newer Macs. It uses native window controls, Command shortcuts and Keychain-backed profile encryption. Reopen Dino from the Dock to return to your session.
 
-[Download the 2.0.12 DMG](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.12-preview/Dino-Browser-2.0.12-macOS-arm64-preview.dmg) · [View screenshots](#macos-liquid-glass) · [Browse the Mac source](https://github.com/shubh26000/dino-browser/tree/macos-v2.0.12-preview)
+[Download the 2.0.13 DMG](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.13-preview/Dino-Browser-2.0.13-macOS-arm64-preview.dmg) · [View screenshots](#macos-liquid-glass) · [Browse the Mac source](https://github.com/shubh26000/dino-browser/tree/macos-v2.0.13-preview)
+
+If the previous preview kept opening tabs or windows, quit it and install the new DMG directly. Keep your existing profile and Keychain item.
 
 ### What you can do on Mac
 
@@ -233,14 +235,15 @@ High contrast and reduced effects override glass.
 **Installing and updating**
 
 1. Open the DMG and drag Dino Browser into Applications, or extract the ZIP and move the app there. Both contain the same build. The preview lacks Apple Developer ID signing and notarization.
-2. If you have **2.0.5**, install **2.0.12** manually. Starting with 2.0.6, Dino checks GitHub shortly after launch and hourly, then verifies downloaded DMGs by size and SHA-256.
-3. From **2.0.6 through 2.0.11**, choose **Settings → About → Open installer**, quit Dino and drag the new app into Applications. To disable background checks, go to **Settings → Privacy and security**.
+2. If you have **2.0.5**, install **2.0.13** manually. Starting with 2.0.6, Dino checks GitHub shortly after launch and hourly, then verifies downloaded DMGs by size and SHA-256.
+3. From **2.0.6 through 2.0.12**, choose **Settings → About → Open installer**, quit Dino and drag the new app into Applications. To disable background checks, go to **Settings → Privacy and security**.
 
 After an ad hoc update, macOS may ask for Keychain access. Check the app identity before granting access. If your profile stays locked, unlock the login keychain and restart Dino. Keep the previous app and Keychain item until you verify your data.
 
 <details>
 <summary><strong>Mac preview history and test results</strong></summary>
 
+- [**2.0.13**](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.13-preview) limits rapid tab and window creation, loads restored background pages on demand and keeps the new-tab button in place. Settings reuses its tab. Browser fullscreen keeps the toolbar visible, and the Sound panel can enable EQ for the current site in one click. [Apple Silicon tests](https://github.com/shubh26000/dino-browser/actions/runs/52778057654) · [Upgrade from 2.0.12](https://github.com/shubh26000/dino-browser/actions/runs/52779412130)
 - [**2.0.12**](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.12-preview) adds Security checkup, local QR review, Vault and protected windows. Use **⌘⇧Q** from a Dino tab to close private sessions and lock Vault.
 - [**2.0.11**](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.11-preview) brings the Windows 2.0.10 and 2.0.11 changes to Apple Silicon, including per-tab photo rotation, the black Dino menu, Quick Notes recovery and fixes for tab restoration, privacy controls and bookmark folders. [Apple Silicon build and tests](https://github.com/shubh26000/dino-browser/actions/runs/51666772285) · [Upgrade test from 2.0.9](https://github.com/shubh26000/dino-browser/actions/runs/51667818223)
 - [**2.0.9**](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.9-preview) adds gesture feedback, duplicate tab filtering and portable EQ curves. [Apple Silicon upgrade test from 2.0.8](https://github.com/shubh26000/dino-browser/actions/runs/50756472964)
@@ -354,7 +357,7 @@ Run `npm run lint`, `npm test`, and `npm run check:theme-contrast` to check chan
 <details>
 <summary><strong>macOS · Apple Silicon</strong></summary>
 
-Use the [Mac preview source](https://github.com/shubh26000/dino-browser/tree/macos-v2.0.12-preview) with arm64 Node.js 22 and Xcode command line tools. Run these commands from that checkout.
+Use the [Mac preview source](https://github.com/shubh26000/dino-browser/tree/macos-v2.0.13-preview) with arm64 Node.js 22 and Xcode command line tools. Run these commands from that checkout.
 
 ```sh
 npm ci
@@ -363,7 +366,7 @@ npm test
 npm run package:mac:preview
 ```
 
-The DMG, ZIP and checksums appear in `dist/mac-preview/`. See the [Mac build and hardware testing guide](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.12-preview/docs/macos/ROADMAP.md).
+The DMG, ZIP and checksums appear in `dist/mac-preview/`. See the [Mac build and hardware testing guide](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.13-preview/docs/macos/ROADMAP.md).
 
 </details>
 
@@ -406,7 +409,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | --- | --- | --- |
 | Windows Store preview | [Microsoft Store](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store manages updates independently of GitHub releases. |
 | Windows standalone | `v<version>` | The shared repository’s [latest release](https://github.com/shubh26000/dino-browser/releases/latest) serves the Windows installer and in-app updater. |
-| macOS preview | `macos-v2.0.12-preview` | Apple Silicon DMG and ZIP with SHA-256 checksums. Automatic checks and verified downloads, with manual installation. |
+| macOS preview | `macos-v2.0.13-preview` | Apple Silicon DMG and ZIP with SHA-256 checksums. Automatic checks and verified downloads, with manual installation. |
 | Linux preview | `linux-v2.0.13-preview` | GitHub delivers verified downloads for AppImage and Debian installations. |
 | Android preview | `android-v0.6.21` | Build 28 disables debugging and keeps the preview signing certificate. The updater verifies the APK before handing it to Android for confirmation. |
 | Android production | `android-v<version>` | Signing credentials and production update delivery are pending. See the [Android release guide](android/README.md#releases). |
@@ -420,7 +423,7 @@ Run the connected tests with an emulator or Android device attached. The GitHub 
 | Platform | Guides | Privacy |
 | :--- | :--- | :--- |
 | Windows | [Compatibility](MANUAL_QA.md) · [Gestures](docs/gestures/MANUAL_QA.md) · [Sound](docs/audio/ARCHITECTURE.md) | [Windows privacy](PRIVACY.md) |
-| macOS | [Build and testing](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.12-preview/docs/macos/ROADMAP.md) · [Source](https://github.com/shubh26000/dino-browser/tree/macos-v2.0.12-preview) | [Mac privacy](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.12-preview/PRIVACY.md) |
+| macOS | [Build and testing](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.13-preview/docs/macos/ROADMAP.md) · [Source](https://github.com/shubh26000/dino-browser/tree/macos-v2.0.13-preview) | [Mac privacy](https://github.com/shubh26000/dino-browser/blob/macos-v2.0.13-preview/PRIVACY.md) |
 | Linux | [Install, update and build](https://github.com/shubh26000/dino-browser/blob/linux-v2.0.13-preview/docs/Linux.md) · [Source](https://github.com/shubh26000/dino-browser/tree/linux-v2.0.13-preview) | [Linux privacy](https://github.com/shubh26000/dino-browser/blob/linux-v2.0.13-preview/PRIVACY.md) |
 | Android | [Settings](android/SETTINGS.md) · [Known limitations](android/README.md#known-gaps) · [Testing](android/MANUAL_QA.md) | [Android privacy](android/PRIVACY.md) |
 
