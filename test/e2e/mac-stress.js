@@ -7,11 +7,12 @@ const { launchBrowser } = require('./harness');
 const { server } = require('../audio/sound-e2e');
 
 const mode = process.argv[2];
-assert.ok(['home', 'tabs', 'windows'].includes(mode));
+assert.ok(['home', 'tabs', 'windows', 'empty', 'limit'].includes(mode));
 assert.equal(process.arch, 'arm64');
 assert.equal(process.platform, 'darwin');
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
-const rounds = mode === 'home' ? 5 : 10;
+const home = mode === 'home' || mode === 'limit';
+const rounds = mode === 'limit' ? 1 : mode === 'home' ? 5 : 10;
 const ram = Math.round(os.totalmem() / 1048576);
 const report = { mode, ram, rounds, samples: [] };
 function save() {
@@ -24,6 +25,62 @@ async function until(check, label) {
     await delay(150);
   }
   throw new Error('Timeout waiting for ' + label);
+}
+
+// Only return counters and short retainer paths. Heap contents stay on the runner.
+async function summarizeHeap(electron, renderer) {
+  let snapshot = renderer;
+  if (!renderer) {
+    const chunks = [];
+    for await (const part of process.getBuiltinModule('node:v8').getHeapSnapshot()) chunks.push(part);
+    snapshot = JSON.parse(Buffer.concat(chunks).toString());
+  }
+  const { nodes, edges, strings, snapshot: { meta } } = snapshot;
+  const width = meta.node_fields.length;
+  const step = meta.edge_fields.length;
+  const size = meta.node_fields.indexOf('edge_count');
+  const detached = meta.node_fields.indexOf('detachedness');
+  const kind = i => meta.node_types[0][nodes[i]];
+  const label = i => ['string', 'code', 'concatenated string', 'sliced string'].includes(kind(i))
+    ? kind(i) : strings[nodes[i + 1]].slice(0, 72);
+  const groups = new Map();
+  const incoming = new Map();
+  let edge = 0;
+  for (let i = 0; i < nodes.length; i += width) {
+    const name = label(i);
+    const gone = detached >= 0 && nodes[i + detached] === 2;
+    if (gone || name.startsWith('Detached ') || /^(BrowserWindow|Session|WebContents|BaseWindow)$/.test(name)) {
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(i);
+    }
+    const end = edge + nodes[i + size] * step;
+    for (; edge < end; edge += step) {
+      const type = meta.edge_types[0][edges[edge]];
+      if (type === 'weak') continue;
+      const dest = edges[edge + 2];
+      if (!incoming.has(dest)) incoming.set(dest, []);
+      incoming.get(dest).push([i, edge]);
+    }
+  }
+  function path(from) {
+    const queue = [[from, label(from)]];
+    const seen = new Set([from]);
+    for (let j = 0; j < queue.length && j < 40000; j++) {
+      const [cur, route] = queue[j];
+      if (cur === 0 || kind(cur) === 'synthetic') return route;
+      for (const [parent, offset] of incoming.get(cur) || []) {
+        if (seen.has(parent)) continue;
+        seen.add(parent);
+        const type = meta.edge_types[0][edges[offset]];
+        const index = edges[offset + 1];
+        const key = ['element', 'hidden'].includes(type) ? type : strings[index].slice(0, 60);
+        queue.push([parent, route + ' <- ' + key + ' @' + (label(parent) || kind(parent))]);
+      }
+    }
+    return 'unresolved';
+  }
+  return [...groups].sort((a,b) => b[1].length - a[1].length).slice(0, 20)
+    .map(([name, ids]) => ({ name, count: ids.length, route: path(ids[Math.floor(ids.length / 2)]) }));
 }
 
 async function stress() {
@@ -114,7 +171,7 @@ async function stress() {
       save();
       console.log('SAMPLE', JSON.stringify(data));
       assert.equal(values.pid, pid);
-      assert.ok(data.owners <= 6 && data.webContents < 55 && data.primaryTabs <= 45, 'Unexpected runaway growth');
+      assert.ok(data.owners <= 6 && data.webContents < 55 && data.primaryTabs <= (mode === 'limit' ? 100 : 45), 'Unexpected runaway growth');
       assert.ok(values.totalWorkingSet < Math.min(7000, ram * 0.70), 'Stop before high memory pressure');
       if (phase === 'clean' || phase === 'idle') {
         assert.equal(data.owners, 1);
@@ -164,25 +221,27 @@ async function stress() {
     for (let cycle = 1; cycle <= rounds; cycle++) {
       const group = [];
       const perWindow = mode === 'windows' ? 4 : 0;
-      const n = mode === 'home' ? 36 : mode === 'windows' ? 4 : 12;
-      const primary = await openTabs(ui, n, mode === 'home' ? null : 'regular');
-      if (mode === 'windows') {
+      const n = mode === 'empty' ? 0 : mode === 'limit' ? 99 : mode === 'home' ? 36 : mode === 'windows' ? 4 : 12;
+      const primary = n ? await openTabs(ui, n, home ? null : 'regular') : [];
+      if (mode === 'windows' || mode === 'empty') {
         for (let i = 0; i < 3; i++) {
           const page = await openWindow();
-          group.push({ page, ids: await openTabs(page, perWindow, 'private-' + i) });
+          group.push({ page, ids: perWindow ? await openTabs(page, perWindow, 'private-' + i) : [] });
         }
       }
-      const expected = mode === 'home' ? 0 : n + perWindow * group.length;
+      const expected = home ? 0 : n + perWindow * group.length;
       await until(async () => (await count()).ready === expected, expected + ' fully loaded pages');
       await delay(450);
       await sample(cycle, 'loaded');
-      if (cycle === 1) {
+      if (cycle === 1 && mode !== 'empty') {
         // A bounded burst simulates extra input. Observe the count after going idle.
         await ui.evaluate(async () => {
           for (let i = 0; i < 16; i++) await window.browser.newTab();
         });
         await delay(400);
         const first = await uiCount();
+        report.afterBurst = first;
+        if (mode === 'limit') assert.equal(first, 100);
         await delay(800);
         assert.equal(await uiCount(), first);
         const extra = await ui.evaluate(() => Array.from(document.querySelectorAll('.tab'), t => t.dataset.tabId).slice(1));
@@ -190,7 +249,13 @@ async function stress() {
       } else await closeTabs(ui, primary);
       for (const { page, ids } of group.reverse()) {
         if (cycle % 2 === 0) await closeTabs(page, ids);
-        await closeWindow(page);
+        if (mode === 'empty') {
+          await app.evaluate(({ BrowserWindow }) => {
+            const target = BrowserWindow.getAllWindows().find(w => !w.getParentWindow() &&
+              globalThis.dinoProbe.windows.some(ref => ref.deref() === w));
+            target.close();
+          });
+        } else await closeWindow(page);
       }
       await until(async () => {
         const state = await count();
@@ -205,6 +270,14 @@ async function stress() {
     assert.deepEqual(browser.logs.rendererErrors, []);
     assert.doesNotMatch(browser.logs.mainStderr.join(''), /UnhandledPromiseRejection|Uncaught Exception|MaxListenersExceededWarning/);
     assert.deepEqual(report.samples.at(-1).faults, []);
+    if (home) {
+      const chunks = [];
+      cdp.on('HeapProfiler.addHeapSnapshotChunk', ({ chunk }) => chunks.push(chunk));
+      await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+      report.retention = await summarizeHeap(null, JSON.parse(chunks.join('')));
+    } else if (mode === 'empty' || mode === 'windows') {
+      report.retention = await app.evaluate(summarizeHeap);
+    }
     await cdp.detach();
     await browser.close();
     browser = null;
