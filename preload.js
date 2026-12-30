@@ -74,6 +74,10 @@ contextBridge.exposeInMainWorld('browser', {
   removeExtension: (key) => ipcRenderer.invoke('browser:remove-extension', key),
   disableExtensionSupport: () => ipcRenderer.invoke('browser:disable-extension-support'),
   restart: () => ipcRenderer.invoke('browser:restart'),
+  editShortcut: (change) => ipcRenderer.invoke('browser:edit-shortcut', change),
+  onShortcuts: (callback) => {
+    ipcRenderer.on('browser:shortcuts', (_event, data) => callback(data));
+  },
   updateStartPage: (patch) => ipcRenderer.invoke('browser:update-start-page', patch),
   saveNote: (notes) => ipcRenderer.invoke('browser:save-note', notes),
   pickWallpaper: () => ipcRenderer.invoke('browser:pick-wallpaper'),

@@ -46,22 +46,46 @@ async function fromReleases(current, signed, request = fetch) {
   }
 }
 
-async function latest(current, signed) {
+async function readPreviewFeed(current, request) {
+  const response = await request('https://raw.githubusercontent.com/' + repo + '/main/updates/macos-arm64.json',
+    { signal: AbortSignal.timeout(15000), redirect: 'error' });
+  if (!response.ok) throw new Error('Preview feed returned ' + response.status);
+  const { version, size, sha256 } = await response.json();
+  if (typeof version !== 'string' || !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version) || !/^[a-f0-9]{64}$/.test(sha256) ||
+      !Number.isSafeInteger(size) || size <= 0 || size > maxSize) throw new Error('Invalid preview metadata');
+  if (compare(version, current) <= 0) return null;
+  const name = 'Dino-Browser-' + version + '-macOS-arm64-preview.dmg';
+  const url = 'https://github.com/' + repo + '/releases/download/macos-v' + version + '-preview/' + name;
+  return { version, name, url, size, digest: sha256 };
+}
+
+async function latest(current, signed, cached = null, request = fetch) {
+  if (signed) return fromReleases(current, true, request);
+  let listed;
   try {
-    return await fromReleases(current, signed);
+    listed = await fromReleases(current, false, request);
   } catch (error) {
-    if (signed) throw error;
-    const response = await fetch('https://raw.githubusercontent.com/' + repo + '/main/updates/macos-arm64.json',
-      { signal: AbortSignal.timeout(15000), redirect: 'error' });
-    if (!response.ok) throw error;
-    const { version, size, sha256 } = await response.json();
-    if (!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version) || !/^[a-f0-9]{64}$/.test(sha256) ||
-        !Number.isSafeInteger(size) || size <= 0 || size > maxSize) throw new Error('Invalid preview metadata');
-    if (compare(version, current) <= 0) return null;
-    const name = 'Dino-Browser-' + version + '-macOS-arm64-preview.dmg';
-    const url = 'https://github.com/' + repo + '/releases/download/macos-v' + version + '-preview/' + name;
-    return { version, name, url, size, digest: sha256 };
+    // Keep the existing fallback for rate-limited GitHub API clients.
+    const feed = await readPreviewFeed(current, request);
+    if (cached && (!feed || compare(feed.version, cached.version) < 0)) throw error;
+    return feed;
   }
+  if (listed && (!cached || compare(listed.version, cached.version) >= 0)) return listed;
+
+  // A successful list response can be stale. Confirm the specific release
+  // before trusting a newer feed entry or discarding a verified installer.
+  const candidate = cached || await readPreviewFeed(current, request);
+  if (!candidate) return null;
+  const response = await request('https://api.github.com/repos/' + repo + '/releases/tags/macos-v' + candidate.version + '-preview',
+    { signal: AbortSignal.timeout(15000), redirect: 'error' });
+  if (response.status === 404) return listed;
+  if (!response.ok) throw new Error('Release lookup returned ' + response.status);
+  const match = selectUpdate([await response.json()], current);
+  if (!match || match.version !== candidate.version) return listed;
+  if (match.digest !== candidate.digest || match.size !== candidate.size) {
+    throw new Error('Conflicting Mac installer metadata');
+  }
+  return match;
 }
 
 async function verify(file, update) {

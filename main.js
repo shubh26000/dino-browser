@@ -257,19 +257,20 @@ function configureAutoUpdater() {
   }
   updateCheckTimer = setTimeout(() => {
     if (store?.state.settings.autoUpdateApp !== false) {
-      void checkForBrowserUpdates();
+      void checkForBrowserUpdates(true);
     }
   }, 15000);
   updateCheckTimer.unref?.();
   const interval = setInterval(() => {
     if (store?.state.settings.autoUpdateApp !== false) {
-      void checkForBrowserUpdates();
+      void checkForBrowserUpdates(true);
     }
   }, 60 * 60 * 1000);
   interval.unref?.();
 }
 
-async function checkForBrowserUpdates() {
+async function checkForBrowserUpdates(automatic = false) {
+  if (automatic && updateStatus.state === 'installer-ready') return updateStatus;
   if (!SUPPORTS_APP_UPDATES) return updateStatus;
   if (['checking', 'downloading', 'downloaded', 'installing'].includes(updateStatus.state)) return updateStatus;
 
@@ -277,7 +278,10 @@ async function checkForBrowserUpdates() {
   try {
     if (MAC_PREVIEW) {
       const mac = require('./mac-update');
-      const update = await mac.latest(app.getVersion(), MAC_SIGNED);
+      const update = await mac.latest(app.getVersion(), MAC_SIGNED, macInstaller?.update);
+      if (macInstaller && (!update || (update.version === macInstaller.update.version && update.digest !== macInstaller.update.digest))) {
+        macInstaller = undefined;
+      }
       if (!update) {
         setUpdateStatus('not-available', { availableVersion: null, percent: 0 });
       } else {
@@ -299,6 +303,16 @@ async function checkForBrowserUpdates() {
     }
   } catch (error) {
     console.error('Unable to check for Dino Browser updates:', error);
+    if (MAC_PREVIEW && !MAC_SIGNED && macInstaller) {
+      const { file, update } = macInstaller;
+      try {
+        await require('./mac-update').verify(file, update);
+        setUpdateStatus('installer-ready', { availableVersion: update.version, percent: 100, error: error.message });
+        return updateStatus;
+      } catch {
+        macInstaller = undefined;
+      }
+    }
     setUpdateStatus('error', { error: error.message || 'Update check failed.' });
   }
   return updateStatus;
@@ -1920,11 +1934,12 @@ function restoreWebContents(tab) {
 function restoreSerializedTab(savedTab, deferred = false) {
   if (!savedTab) return createTab();
   if (!Array.isArray(savedTab.entries) || savedTab.entries.length === 0) {
-    const id = createTab(savedTab.url, undefined, true);
-    Object.assign(tabs.get(id), readTabOrganization(savedTab));
-    orderTabs(tabs);
-    sendState();
-    return id;
+    // Older profiles stored URLs without a timeline. Defer them exactly
+    // like modern sessions so startup only allocates the selected view.
+    savedTab = {
+      ...savedTab, cursor: 0,
+      entries: [{ kind: 'web', url: savedTab.url, title: savedTab.title || savedTab.url, wcIndex: 0 }],
+    };
   }
   const id = String(nextTabId++);
   const nav = createNavState({ timeline: savedTab.entries, cursor: savedTab.cursor });
@@ -2078,23 +2093,23 @@ function switchTabByOffset(offset) {
   activateTab(ids.at(next));
 }
 
-function selectTabIndex(index) {
-  const ids = [...tabs.values()].filter((tab) => !tab.group?.collapsed).map((tab) => tab.id);
+function selectTabIndex(index, controller) {
+  const ids = [...(controller?.tabs || tabs).values()].filter((tab) => !tab.group?.collapsed).map((tab) => tab.id);
   if (!ids.length) return;
-  activateTab(ids[index < 0 ? ids.length - 1 : Math.min(index, ids.length - 1)]);
+  const id = ids.at(index < 0 ? -1 : Math.min(index, ids.length - 1));
+  if (controller) controller.activateTab(id);
+  else activateTab(id);
 }
 
 function restoreClosedTab(restoreId) {
   // Ctrl+Shift+T uses the latest tab. A stale row must never restore a different one.
   const index = restoreId === undefined ? 0 : recentlyClosedTabs.findIndex((tab) => tab.restoreId === restoreId);
   if (index < 0) return sendError('That tab is no longer available.');
+  if (!recentlyClosedTabs.length) return sendError('There are no recently closed tabs to restore.');
   if (!mayCreateTab(tabs.size)) return;
   const [closed] = recentlyClosedTabs.splice(index, 1);
-  if (closed) {
-    const group = closed.group && [...tabs.values()].find((tab) => tab.group?.id === closed.group.id)?.group;
-    restoreSerializedTab(group ? { ...closed, group } : closed);
-  }
-  else sendError('There are no recently closed tabs to restore.');
+  const group = closed.group && [...tabs.values()].find((tab) => tab.group?.id === closed.group.id)?.group;
+  restoreSerializedTab(group ? { ...closed, group } : closed);
 }
 
 function reorderTab(fromId, toId, priv) {
@@ -2982,8 +2997,22 @@ function handleShortcut(event, input, sourceContents, controller = null) {
     const tab = controller.getActiveTab();
     const wc = tab?.kind === 'web' ? tab.view?.webContents : null;
     if (shortcut.action === 'stop' && !controller.findBarOpen && !tab?.isLoading) return;
-    event.preventDefault();
     switch (shortcut.action) {
+      case 'selectTab': selectTabIndex(shortcut.index, controller); break;
+      case 'settings':
+      case 'history':
+      case 'bookmarks':
+      case 'downloads': controller.createInternalTab(shortcut.action); break;
+      case 'tabSearch': controller.createInternalTab('tab-search'); break;
+      case 'zoomIn': wc?.setZoomLevel(Math.min(8, wc.getZoomLevel() + 1)); break;
+      case 'zoomOut': wc?.setZoomLevel(Math.max(-7, wc.getZoomLevel() - 1)); break;
+      case 'zoomReset': wc?.setZoomLevel(0); break;
+      case 'focusCycle':
+        if (sourceContents !== controller.win.webContents) {
+          controller.win.webContents.focus();
+          controller.win.webContents.send('browser:focus-address');
+        } else controller.win.webContents.send('browser:cycle-focus', { reverse: shortcut.reverse });
+        break;
       case 'focusAddress':
         if (controller.win.isFullScreen()) controller.setFullscreenChromeVisible(true);
         controller.win.webContents.focus();
@@ -3023,8 +3052,9 @@ function handleShortcut(event, input, sourceContents, controller = null) {
       case 'privateWindow': openPrivateWindow(); break;
       case 'fullscreen': stability.toggleFullscreen(controller.win); break;
       case 'devTools': if (wc) wc.openDevTools({ mode: 'detach' }); break;
-      default: break;
+      default: return;
     }
+    event.preventDefault();
     return;
   }
   const activeTab = tabs.get(activeTabId);
@@ -3073,8 +3103,11 @@ function handleShortcut(event, input, sourceContents, controller = null) {
       break;
     case 'bookmark': toggleActiveBookmark().catch((error) => sendError(error.message)); break;
     case 'bookmarkAllTabs': {
-      for (const tab of tabs.values()) {
-        if (tab.kind === 'web') store.addBookmark(getTabState(tab).url, tab.title);
+      try {
+        store.bookmarkTabs([...tabs.values()].filter(tab => tab.kind === 'web').map(getTabState));
+      } catch (error) {
+        sendError(error.message);
+        break;
       }
       void persistAndSendLibrary({ errorMessage: 'Bookmarks could not be saved.' }).catch((error) => sendError(error.message));
       break;
@@ -3588,7 +3621,16 @@ ipcMain.handle('browser:install-update', async (event) => {
   assertTrustedUiSender(event);
   if (MAC_PREVIEW && !MAC_SIGNED && updateStatus.state === 'installer-ready' && macInstaller) {
     const { file, update } = macInstaller;
-    await require('./mac-update').verify(file, update);
+    try {
+      await require('./mac-update').verify(file, update);
+    } catch (error) {
+      if (macInstaller?.update === update) {
+        macInstaller = undefined;
+        setUpdateStatus('error', { availableVersion: null, percent: 0, error: error.message });
+      }
+      throw error;
+    }
+    if (macInstaller?.update !== update) throw new Error('The available installer changed. Check for updates again.');
     const error = await shell.openPath(file);
     if (error) throw new Error(error);
     return 'opened';
@@ -4069,7 +4111,7 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
   updateViewBounds();
   syncBackgroundColor();
   if (settings && Object.hasOwn(settings, 'autoUpdateApp') && store.state.settings.autoUpdateApp !== false) {
-    void checkForBrowserUpdates();
+    void checkForBrowserUpdates(true);
   }
   if (store.state.settings.swipeShowPreview === false) {
     snapshotStore.clearAll();
@@ -4112,9 +4154,24 @@ ipcMain.handle('browser:save-note', (event, notes) => {
     pendingNoteSave = { timer, resolve };
   });
 });
+function refreshPrivateShortcuts() {
+  const { shortcuts, showShortcuts } = store.state.startPage;
+  for (const { win } of privateWindowControllers.values()) {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('browser:shortcuts', { shortcuts, showShortcuts });
+    }
+  }
+}
+ipcMain.handle('browser:edit-shortcut', async (event, change) => {
+  assertTrustedUiSender(event);
+  store.editShortcut(change);
+  refreshPrivateShortcuts();
+  await persistAndSendLibrary({ errorMessage: 'The shortcut could not be saved.' });
+});
 ipcMain.handle('browser:update-start-page', async (event, patch) => {
   assertTrustedUiSender(event);
   store.updateStartPage(patch);
+  if (Object.hasOwn(patch, 'shortcuts') || Object.hasOwn(patch, 'showShortcuts')) refreshPrivateShortcuts();
   await persistAndSendLibrary({ errorMessage: 'Start page settings could not be saved.' });
   return getLibraryState().startPage;
 });

@@ -12,11 +12,24 @@ async function verify() {
   const start = folder => launchBrowser({ installedExecutable: path.join(root, folder, exe), userDataDir });
   const old = await start('old');
   assert.equal(await old.electronApp.evaluate(({ app }) => app.getName()), 'dino-browser');
-  let encrypted;
-  const dmg = path.join(userDataDir, 'MacUpdates', 'Dino-Browser-2.0.13-macOS-arm64-preview.dmg');
+  let encrypted, mount;
+  // DiskImageMounter can take several seconds after the button returns.
+  const mountedVolume = () => {
+    const images = execFileSync('hdiutil', ['info', '-plist']);
+    return execFileSync('python3', ['-c', `
+import os, plistlib, sys
+for image in plistlib.loads(sys.stdin.buffer.read())['images']:
+    if os.path.realpath(image.get('image-path', '')) == os.path.realpath(sys.argv[1]):
+        for entity in image.get('system-entities', []):
+            if entity.get('mount-point'):
+                print(entity['mount-point'])
+                sys.exit(0)
+`, dmg], { input: images, encoding: 'utf8' }).trim();
+  };
+  const dmg = path.join(userDataDir, 'MacUpdates', 'Dino-Browser-2.0.14-macOS-arm64-preview.dmg');
   try {
     const ui = old.uiPage;
-    assert.equal((await ui.evaluate(() => window.browser.getAbout())).version, '2.0.12');
+    assert.equal((await ui.evaluate(() => window.browser.getAbout())).version, '2.0.13');
     encrypted = await old.electronApp.evaluate(async ({ safeStorage }) =>
       (await safeStorage.encryptStringAsync('Dino migration fixture')).toString('base64'));
     await ui.evaluate(() => window.browser.updateSettings({ macGlass: 'clear' }));
@@ -36,19 +49,23 @@ async function verify() {
     }
     await ui.getByRole('button', { name: 'Open installer' }).waitFor({ timeout: 120000 });
     assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).state, 'installer-ready');
-    assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).availableVersion, '2.0.13');
+    assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).availableVersion, '2.0.14');
     execFileSync('hdiutil', ['verify', dmg]);
     assert.equal(execFileSync('shasum', ['-a', '256', dmg], { encoding: 'utf8' }).split(' ')[0],
-      '5ffe2a947414c5f869e7e687fe9c439fd149afa0d9c2eb444bafd37c83c0d1c2');
+      '0924efb41b7be397e9bed67515dce30fa8a5d9e03886676044cb1550a395576e');
     execFileSync('xattr', ['-p', 'com.apple.quarantine', dmg]);
-    console.log('Public 2.0.12 downloaded 2.0.13 and offered Open installer');
+    await ui.getByRole('button', { name: 'Open installer' }).click();
+    for (let attempt = 0; attempt < 60 && !mount; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      mount = mountedVolume();
+    }
+    assert.ok(mount?.startsWith('/Volumes/'), 'Open installer must mount the verified image');
+    console.log('Public 2.0.13 downloaded 2.0.14 and Open installer mounted the verified DMG');
   } finally {
     await old.electronApp.close();
   }
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
   await fs.rename(path.join(root, 'old/Dino Browser.app'), path.join(root, 'previous.app'));
-  const mount = path.join(root, 'image');
-  execFileSync('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, dmg]);
   try {
     execFileSync('ditto', [path.join(mount, 'Dino Browser.app'), path.join(root, 'old/Dino Browser.app')]);
   } finally {
@@ -59,7 +76,7 @@ async function verify() {
   assert.equal(identity('old'), identity('reference'), 'Installed image must match the reference app');
   const next = await start('old');
   try {
-    assert.equal((await next.uiPage.evaluate(() => window.browser.getAbout())).version, '2.0.13');
+    assert.equal((await next.uiPage.evaluate(() => window.browser.getAbout())).version, '2.0.14');
     const decrypted = await next.electronApp.evaluate(({ safeStorage }, data) =>
       safeStorage.decryptStringAsync(Buffer.from(data, 'base64')), encrypted);
     assert.equal(typeof decrypted === 'string' ? decrypted : decrypted.result, 'Dino migration fixture');
@@ -69,7 +86,7 @@ async function verify() {
     assert.equal(startPage.rotateWallpapers, false);
     assert.equal(startPage.notes, 'Mac upgrade fixture');
     console.log('PASS encrypted data, Liquid Glass, pinned wallpaper and Quick Notes');
-    console.log('Public 2.0.13 launched and retained 2.0.12 preferences');
+    console.log('Public 2.0.14 launched and retained 2.0.13 preferences');
   } finally {
     await next.electronApp.close();
   }

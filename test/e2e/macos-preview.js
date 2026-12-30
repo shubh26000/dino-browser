@@ -218,10 +218,15 @@ async function run() {
     const result = await page.evaluate(() => window.browser.checkForUpdates());
     assert.equal(result.state, 'installer-ready', result.error);
     await page.getByRole('button', { name: 'Open installer' }).waitFor();
+    const repeat = await page.evaluate(() => window.browser.checkForUpdates());
+    assert.equal(repeat.state, 'installer-ready', repeat.error);
+    assert.equal(repeat.availableVersion, result.availableVersion);
+    await page.getByRole('button', { name: 'Open installer' }).waitFor();
     const dmg = path.join(updateProfile, 'MacUpdates', 'Dino-Browser-' + result.availableVersion + '-macOS-arm64-preview.dmg');
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- Test harness fixture or artifact path.
     await fs.appendFile(dmg, 'tampered');
     await assert.rejects(page.evaluate(() => window.browser.installUpdate()), /Unexpected installer size/);
+    assert.equal((await page.evaluate(() => window.browser.getUpdateStatus())).state, 'error');
     console.log('Packaged updater verified a public preview and refused a modified disk image');
     console.log('PASS Mac packaged navigation, Command shortcut, Dock activation, and encrypted profile restore');
   } catch (error) {

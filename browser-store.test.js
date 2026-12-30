@@ -657,3 +657,29 @@ test('bookmark variants resolve to one entry', () => {
   assert.equal(store.addBookmark('https://example.org', 'Test'), false);
   assert.equal(store.toggleBookmark('https://example.org/'), false);
 });
+
+test('shortcut changes target stable IDs and keep intervening additions', () => {
+  const store = new BrowserStore('unused');
+  const add = title => store.editShortcut({ action: 'add', title, url: 'https://example.org/' + title });
+  add('Alpha');
+  const first = store.state.startPage.shortcuts[0];
+  add('Beta');
+  const second = store.state.startPage.shortcuts[1];
+  store.editShortcut({ action: 'edit', id: first.id, title: 'New', url: first.url });
+  store.editShortcut({ action: 'move', id: first.id, targetId: second.id });
+  assert.deepEqual(store.state.startPage.shortcuts.map(item => item.title), ['Beta', 'New']);
+  store.editShortcut({ action: 'remove', id: first.id });
+  assert.throws(() => store.editShortcut({ ...first, action: 'edit' }), /no longer available/);
+  assert.deepEqual(store.state.startPage.shortcuts, [second]);
+});
+
+test('bookmark batch rolls back overflow and counts distinct additions', () => {
+  const store = new BrowserStore('unused');
+  for (let i = 0; i < 499; i++) store.addBookmark('https://example.org/' + i, 'Saved');
+  const items = [{ url: 'https://example.org/a' }, { url: 'https://example.org/b' }];
+  const before = store.snapshot().bookmarks;
+  assert.throws(() => store.bookmarkTabs(items), /limit of 500/);
+  assert.deepEqual(store.state.bookmarks, before);
+  store.bookmarkTabs([items[0], items[0], before[0]]);
+  assert.equal(store.state.bookmarks.length, 500);
+});

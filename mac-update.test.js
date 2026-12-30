@@ -35,3 +35,35 @@ test('Mac discovery continues past a full page of other platforms', async () => 
   });
   assert.equal(found.version, '2.0.8');
 });
+
+test('stale Mac list checks the feed and validates the release before offering it', async () => {
+  const { latest } = require('./mac-update');
+  const feed = { version: '2.0.15', size: 32, sha256: 'a'.repeat(64) };
+  const listed = release('2.0.15');
+  const replies = [[], feed, listed];
+  const urls = [];
+  const request = url => {
+    urls.push(url);
+    return { ok: true, json: () => replies.shift() };
+  };
+  const found = await latest('2.0.14', false, null, request);
+  assert.equal(found.version, '2.0.15');
+  assert.match(urls[2], /releases\/tags\/macos-v2\.0\.15-preview$/);
+  replies.push([], listed);
+  assert.deepEqual(await latest('2.0.14', false, found, request), found);
+  replies.push([]);
+  assert.equal(await latest('2.0.14', false, found, url => url.includes('/tags/')
+    ? { ok: false, status: 404 } : request(url)), null);
+  replies.push([], { ...feed, sha256: 'c'.repeat(64) }, listed);
+  await assert.rejects(latest('2.0.14', false, null, request), /Conflicting/);
+  replies.push([], feed, { ...listed, draft: true });
+  assert.equal(await latest('2.0.14', false, null, request), null);
+});
+
+test('Mac fallback remains usable when rate limited and never replaces a signed feed', async () => {
+  const { latest } = require('./mac-update');
+  const request = url => url.includes('api.github.com') ? { ok: false, status: 403 }
+    : { ok: true, json: () => ({ version: '2.0.15', size: 32, sha256: 'a'.repeat(64) }) };
+  assert.equal((await latest('2.0.14', false, null, request)).version, '2.0.15');
+  await assert.rejects(latest('2.0.14', true, null, request), /403/);
+});

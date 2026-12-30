@@ -177,7 +177,9 @@ function renderUpdateStatus(status) {
   const percent = Number.isFinite(status.percent) ? ` (${status.percent}%)` : '';
   const labels = {
     idle: library.settings.autoUpdateApp === false ? 'Automatic checks are off.' : 'Updates are checked automatically. You can also check now.',
-    'installer-ready': `Dino${version} is verified. Open the disk image, quit Dino and drag the app to Applications.`,
+    'installer-ready': status.error
+      ? `The latest check failed. The verified Dino${version} installer is still available.`
+      : `Dino${version} is verified. Open the disk image, quit Dino and drag the app to Applications.`,
     checking: 'Checking for updates…',
     downloading: `Downloading update${version}${percent}…`,
     downloaded: `Update${version} will install in the background when you restart or close Dino Browser.`,
@@ -873,8 +875,7 @@ function buildShortcut(entry, faviconUrl) {
     remove.textContent = 'Remove';
     remove.setAttribute('aria-label', `Remove shortcut ${entry.title}`);
     remove.addEventListener('click', () => {
-      const shortcuts = startPageValues().shortcuts.filter((shortcut) => shortcut.id !== entry.id);
-      run(window.browser.updateStartPage({ shortcuts }));
+      run(window.browser.editShortcut({ action: 'remove', id: entry.id }));
     });
     actionList.append(edit, remove);
     actions.append(summary, actionList);
@@ -904,24 +905,18 @@ function buildShortcut(entry, faviconUrl) {
       const shortcuts = [...startPageValues().shortcuts];
       const index = shortcuts.findIndex((shortcut) => shortcut.id === shortcutId);
       const nextIndex = Math.max(0, Math.min(shortcuts.length - 1, index + (event.key === 'ArrowLeft' ? -1 : 1)));
-      if (nextIndex === index) return;
-      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
-      [shortcuts[index], shortcuts[nextIndex]] = [shortcuts[nextIndex], shortcuts[index]];
-      run(window.browser.updateStartPage({ shortcuts }).then(() => showToast(`Moved ${entry.title || 'shortcut'}.`)));
+      if (index < 0 || nextIndex === index) return;
+      run(window.browser.editShortcut({ action: 'move', id: shortcutId, targetId: shortcuts.at(nextIndex).id })
+        .then(() => showToast(`Moved ${entry.title || 'shortcut'}.`)));
     });
   }
   return tile;
 }
 
 function moveStartShortcut(sourceId, targetId) {
-  const shortcuts = [...startPageValues().shortcuts];
-  const sourceIndex = shortcuts.findIndex((shortcut) => shortcut.id === sourceId);
-  const targetIndex = shortcuts.findIndex((shortcut) => shortcut.id === targetId);
-  if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
-  const [moved] = shortcuts.splice(sourceIndex, 1);
-  shortcuts.splice(targetIndex, 0, moved);
-  run(window.browser.updateStartPage({ shortcuts }));
+  run(window.browser.editShortcut({ action: 'move', id: sourceId, targetId }));
 }
+
 
 function makeShortcutDialog() {
   const dialog = document.createElement('dialog');
@@ -973,23 +968,12 @@ function makeShortcutDialog() {
       showToast('You can save up to 20 custom shortcuts.');
       return;
     }
-    const shortcuts = [...startPageValues().shortcuts];
-    if (editingId) {
-      const index = shortcuts.findIndex((shortcut) => shortcut.id === editingId);
-      if (index < 0) {
-        showToast('That shortcut is no longer available.');
-        dialog.close();
-        return;
-      }
-      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
-      shortcuts[index] = { ...shortcuts[index], title, url: parsed.href };
-    } else {
-      shortcuts.push({ id: `shortcut-${Date.now()}-${++shortcutSequence}`, title, url: parsed.href });
-    }
-    window.browser.updateStartPage({ shortcuts }).then(() => {
+    if (save.disabled) return;
+    save.disabled = true;
+    window.browser.editShortcut({ action: editingId ? 'edit' : 'add', id: editingId, title, url: parsed.href }).then(() => {
       dialog.close();
       showToast(editingId ? 'Shortcut updated.' : 'Shortcut added.');
-    }, (error) => showToast(error.message || 'The shortcut could not be saved.'));
+    }, (error) => showToast(error.message || 'The shortcut could not be saved.')).finally(() => { save.disabled = false; });
   });
   dialog.append(form);
   return dialog;
@@ -4212,6 +4196,9 @@ window.browser.onState((state) => {
   });
 });
 window.browser.onLibrary(setLibrary);
+window.browser.onShortcuts((data) => {
+  setLibrary({ ...library, startPage: { ...library.startPage, ...data } });
+});
 window.browser.onError(showToast);
 window.browser.onUpdateStatus(renderUpdateStatus);
 window.browser.onDownloads((payload) => {
