@@ -238,13 +238,20 @@ async function stress() {
     assert.equal(idle.closedViews, 0, 'Destroyed web contents still retained');
     assert.ok(idle.weakSessions <= (mode === 'windows' ? 3 : 0), 'Private sessions growing');
     if (home) {
-      await ui.evaluate(() => {
-        if (document.querySelectorAll('#shortcut-dialog').length !== 1) throw new Error('Missing shortcut dialog');
-        const dialog = document.querySelector('#shortcut-dialog');
-        dialog.showModal();
-        dialog.querySelector('button[type=button]').click();
-        if (dialog.open) throw new Error('Could not cancel shortcut dialog');
-      });
+      // Exercise the real lookup used by Add and Edit, after measuring cleanup.
+      await ui.evaluate(() => window.browser.updateStartPage({ showShortcuts: true, layout: 'cards' }));
+      const dialog = ui.locator('#shortcut-dialog[open]');
+      await ui.locator('.start-shortcut-add').evaluate(button => button.click());
+      await dialog.locator('input[aria-label="Shortcut name"]').fill('Fixture');
+      await dialog.locator('input[type=url]').fill('https://example.org/');
+      await dialog.locator('button[type=submit]').click();
+      await ui.locator('.start-shortcut-actions:has(summary[aria-label="More options for Fixture"])')
+        .getByText('Edit', { exact: true }).evaluate(button => button.click());
+      assert.equal(await dialog.locator('input[aria-label="Shortcut name"]').inputValue(), 'Fixture');
+      await dialog.getByText('Cancel', { exact: true }).click();
+      assert.equal(await dialog.count(), 0);
+      assert.equal(await ui.locator('#shortcut-dialog').count(), 1);
+      console.log('PASS one reusable Add and Edit shortcut dialog');
     }
     await cdp.detach();
     await browser.close();

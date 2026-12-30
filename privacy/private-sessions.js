@@ -35,13 +35,18 @@ function privateSessions(create, inUse) {
         // Include pages already closing after tab removal or navigation.
         await Promise.all(pages.filter(page => !page.isDestroyed()).map(page =>
           new Promise(resolve => page.once('destroyed', resolve))));
-        await target.closeAllConnections();
-        await target.clearData();
-        await Promise.all([
-          target.clearStorageData(), target.clearAuthCache(), target.clearCache(),
-          target.clearHostResolverCache(), target.clearCodeCaches({}),
-        ]);
-        await target.closeAllConnections();
+        // Keep trying the independent wipes if one operation fails, but
+        // quarantine the partition on any failure.
+        let failed = false;
+        for (const clear of [
+          () => target.closeAllConnections(), () => target.clearData(),
+          () => target.clearStorageData(), () => target.clearAuthCache(),
+          () => target.clearCache(), () => target.clearHostResolverCache(),
+          () => target.clearCodeCaches({}), () => target.closeAllConnections(),
+        ]) {
+          try { await clear(); } catch { failed = true; }
+        }
+        if (failed) throw new Error('Private session cleanup failed');
         if (inUse(target) || Object.keys(target.serviceWorkers.getAllRunning()).length ||
           (await target.cookies.get({})).length) return;
         idle.push(target);
