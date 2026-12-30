@@ -27,7 +27,9 @@ jobs:
           target: default
           profile: pixel_6
           disable-animations: false
-          emulator-options: '-no-window -memory 3072 -gpu swangle -feature -Vulkan -no-snapshot -no-audio -no-boot-anim'
+          # The runner's resolver can return a host-only loopback address for
+          # api.github.com. Resolve public names in the isolated guest instead.
+          emulator-options: '-no-window -dns-server 1.1.1.1,1.0.0.1 -memory 3072 -gpu swangle -feature -Vulkan -no-snapshot -no-audio -no-boot-anim'
           script: python3 -u qa-upgrade.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
