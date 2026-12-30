@@ -49,7 +49,7 @@ async function summarizeHeap(electron, renderer) {
   for (let i = 0; i < nodes.length; i += width) {
     const name = label(i);
     const gone = detached >= 0 && nodes[i + detached] === 2;
-    if (gone || name.startsWith('Detached ') || /^(BrowserWindow|Session|WebContents|BaseWindow)$/.test(name)) {
+    if ((renderer && (name.startsWith('<') || /^(EventListener|V8EventListener|HTML.*Element|Text|Attr|CSSAnimation|Animation)$/.test(name))) || gone || name.startsWith('Detached ') || /^(BrowserWindow|Session|WebContents|BaseWindow)$/.test(name)) {
       if (!groups.has(name)) groups.set(name, []);
       groups.get(name).push(i);
     }
@@ -104,6 +104,11 @@ async function stress() {
   try {
     browser = await launchBrowser({ installedExecutable: process.env.DINO_TEST_EXE, logName: 'stress-' + mode });
     const { electronApp: app, uiPage: ui } = browser;
+    report.warnings = {};
+    ui.on('console', entry => {
+      const key = entry.type();
+      report.warnings[key] = (report.warnings[key] || 0) + 1;
+    });
     const pid = app.process().pid;
     const cdp = await ui.context().newCDPSession(ui);
     const about = await ui.evaluate(() => window.browser.getAbout());
@@ -249,13 +254,7 @@ async function stress() {
       } else await closeTabs(ui, primary);
       for (const { page, ids } of group.reverse()) {
         if (cycle % 2 === 0) await closeTabs(page, ids);
-        if (mode === 'empty') {
-          await app.evaluate(({ BrowserWindow }) => {
-            const target = BrowserWindow.getAllWindows().find(w => !w.getParentWindow() &&
-              globalThis.dinoProbe.windows.some(ref => ref.deref() === w));
-            target.close();
-          });
-        } else await closeWindow(page);
+        await closeWindow(page);
       }
       await until(async () => {
         const state = await count();
@@ -271,10 +270,28 @@ async function stress() {
     assert.doesNotMatch(browser.logs.mainStderr.join(''), /UnhandledPromiseRejection|Uncaught Exception|MaxListenersExceededWarning/);
     assert.deepEqual(report.samples.at(-1).faults, []);
     if (home) {
+      const inspect = async () => ({
+        ...await cdp.send('Memory.getDOMCounters'),
+        ...await ui.evaluate(() => ({
+          live: document.querySelectorAll('*').length,
+          forms: document.forms.length,
+          animations: document.getAnimations().length,
+          backgroundLayers: document.querySelectorAll('.start-wallpaper-layer').length,
+        })),
+      });
+      report.beforeSnapshot = await inspect();
       const chunks = [];
       cdp.on('HeapProfiler.addHeapSnapshotChunk', ({ chunk }) => chunks.push(chunk));
       await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
       report.retention = await summarizeHeap(null, JSON.parse(chunks.join('')));
+      report.afterSnapshot = await inspect();
+      await cdp.send('Runtime.discardConsoleEntries');
+      await cdp.send('HeapProfiler.collectGarbage');
+      report.afterDiscard = await inspect();
+      await ui.reload();
+      await delay(4000);
+      await cdp.send('HeapProfiler.collectGarbage');
+      report.afterReload = await inspect();
     } else if (mode === 'empty' || mode === 'windows') {
       report.retention = await app.evaluate(summarizeHeap);
     }
