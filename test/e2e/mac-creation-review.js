@@ -57,6 +57,7 @@ async function review() {
       }, { key, repeats, shift });
       await handle.dispose();
     };
+    const url = origin + '/normal';
     if (version === '2.0.16') {
       // A removed player can retain its entire parent subtree in the audio preload.
       await ui.evaluate(u => window.browser.navigate(u), url);
@@ -114,7 +115,6 @@ async function review() {
     await key('t', 3);
     await measure('cmdT+3repeats');
     await wait(3200);
-    const url = origin + '/normal';
     await ui.evaluate(u => window.browser.newTab(u), url);
     await ui.waitForFunction(url => document.querySelector('#address').value === url &&
       document.querySelector('#reload').getAttribute('aria-label') === 'Reload page', url);
