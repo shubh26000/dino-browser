@@ -142,6 +142,69 @@ async function review() {
     await measure('cleared-idle');
     for (const id of ids) await close(id);
     await measure('parked-tabs-closed');
+    // Sample real child windows while switching owners. Closing a panel can hide it
+    // for reuse. Closing the parent must release it.
+    await app.evaluate(({ app }) => {
+      const probe = globalThis.panelProbe = { windows: [], contents: [] };
+      app.on('browser-window-created', (_, win) => probe.windows.push(new WeakRef(win)));
+      app.on('web-contents-created', (_, wc) => probe.contents.push(new WeakRef(wc)));
+    });
+    const panels = async page => {
+      for (const action of ['showBrowserMenu', 'showShieldsMenu', 'soundPanel']) {
+        const toggle = open => page.evaluate(({ action, open }) => {
+          const opts = { x: 700, y: 90, right: 750, open, suppressReopen: !open };
+          if (action === 'soundPanel') return window.browser.soundPanel(opts);
+          if (action === 'showShieldsMenu') return window.browser.showShieldsMenu(opts);
+          return window.browser.showBrowserMenu(opts);
+        }, { action, open });
+        const shown = await toggle(true);
+        if (!(shown === true || shown?.open)) throw new Error('Did not open ' + action);
+        await wait(460);
+        await toggle(false);
+        await wait(120);
+      }
+    };
+    const inspect = async label => {
+      await wait(600);
+      for (let pass = 0; pass < 2; pass++) {
+        await app.evaluate(() => globalThis.collectDino());
+        await wait(250);
+      }
+      log(label, await app.evaluate(({ BrowserWindow }) => {
+        const { windows, contents } = globalThis.panelProbe;
+        const state = refs => {
+          const alive = refs.map(r => r.deref()).filter(Boolean);
+          return { created: refs.length, live: alive.filter(v => !v.isDestroyed()).length,
+            destroyedButHeld: alive.filter(v => v.isDestroyed()).length };
+        };
+        const open = BrowserWindow.getAllWindows();
+        const primary = open.find(w => w.webContents.getURL().endsWith('/index.html'));
+        return { windows: state(windows), contents: state(contents), total: open.length,
+          surfaces: open.map(w => w.webContents.getURL().startsWith('file:') ? w.webContents.getURL().split('/').pop() : 'other'),
+          listeners: ['blur', 'close', 'move', 'resize'].map(event => primary.listenerCount(event)) };
+      }));
+    };
+    await inspect('windows-before');
+    for (let i = 1; i <= 4; i++) {
+      const ready = app.waitForEvent('window', { timeout: 10000, predicate: async page => {
+        await page.waitForLoadState();
+        return page.url().endsWith('/index.html');
+      } });
+      await ui.evaluate(() => window.browser.newPrivateWindow());
+      const page = await ready;
+      await page.waitForSelector('#private-badge', { timeout: 7000 });
+      await panels(page);
+      const win = await app.browserWindow(page);
+      const closed = page.waitForEvent('close', { timeout: 10000 });
+      await win.evaluate(w => w.close());
+      await closed;
+      await win.dispose();
+      await inspect('private-closed-' + i);
+    }
+    for (let i = 1; i <= 4; i++) {
+      await panels(ui);
+      await inspect('regular-panels-' + i);
+    }
   } finally {
     await browser?.close();
     await fixture.close();
