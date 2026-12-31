@@ -1,0 +1,42 @@
+name: Mac window and tab lifecycle review
+on:
+  push:
+    branches: [test/mac-216-creation-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: macos-15
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['2.0.12', '2.0.16']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Verify published Apple Silicon package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP"
+          name="Dino-Browser-$VERSION-macOS-arm64-preview.zip"
+          gh release download "macos-v$VERSION-preview" --repo "$GITHUB_REPOSITORY" -p "$name"
+          case "$VERSION" in
+            2.0.12) sum=24b1c6bcd3ff4a4c6f0885d892c602ce5a8f1a7feb137c33897cf8d006371bcc ;;
+            2.0.16) sum=96790ae50d774e7669f2b807e167fa111407623a8a23bc404d1c362c06a58857 ;;
+          esac
+          echo "$sum  $name" | shasum -a 256 -c -
+          ditto -xk "$name" dino
+          codesign --verify --deep --strict "dino/Dino Browser.app"
+      - name: Measure creation and retention
+        run: |
+          export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
+          node test/e2e/mac-creation-review.js
