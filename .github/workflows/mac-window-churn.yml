@@ -1,0 +1,39 @@
+name: Mac 2.0.17 concurrent tab and window review
+on:
+  push:
+    branches: [test/mac-217-window-churn]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: macos-15
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        probe: [churn, launch, groups]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Verify published Apple Silicon package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 2.0.17
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP"
+          name="Dino-Browser-$VERSION-macOS-arm64-preview.zip"
+          gh release download "macos-v$VERSION-preview" --repo "$GITHUB_REPOSITORY" -p "$name"
+          sum=be51c991d50798675baa47216ffb565c9e5196717b14bf9b5125ae7fd595dcca
+          echo "$sum  $name" | shasum -a 256 -c -
+          ditto -xk "$name" dino
+          codesign --verify --deep --strict "dino/Dino Browser.app"
+      - name: Measure creation and retention
+        run: |
+          export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
+          node test/e2e/mac-window-churn.js ${{ matrix.probe }}
