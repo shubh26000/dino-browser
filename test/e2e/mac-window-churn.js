@@ -4,6 +4,8 @@ const { startFixtureServers } = require('./fixture-server');
 const { setTimeout: wait } = require('node:timers/promises');
 const { performance } = require('node:perf_hooks');
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 const mode = process.argv[2];
 const log = (name, data) => console.log('PROBE', name, JSON.stringify(data));
 
@@ -17,7 +19,7 @@ async function review() {
     ui.setDefaultTimeout(8500);
     await ui.evaluate(() => window.browser.updateSettings({ autoUpdateApp: false, startupBehavior: 'home' }));
     const version = await app.evaluate(({ app, BrowserWindow }) => {
-      const p = globalThis.probe = { watching: [], sessions: [], faults: [], binds: 0 };
+      const p = globalThis.probe = { seen: new Set(), watching: [], sessions: [], faults: [], binds: 0 };
       const inspector = new (process.getBuiltinModule('node:inspector').Session)();
       inspector.connect();
       p.gc = () => new Promise((resolve, reject) => inspector.post('HeapProfiler.collectGarbage',
@@ -51,12 +53,16 @@ async function review() {
         const ss = p.sessions.map(r => r.deref()).filter(Boolean);
         const all = BrowserWindow.getAllWindows();
         const metrics = app.getAppMetrics();
+        for (const w of webContents.getAllWebContents()) {
+          if (w.getURL().startsWith(base)) p.seen.add(w.getOSProcessId());
+        }
         const memory = process.memoryUsage();
         return { roots: all.filter(w => w.webContents.getURL().endsWith('/index.html')).length,
           all: all.length, pages: webContents.getAllWebContents().filter(w => w.getURL().startsWith(base)).length,
           weak: p.watching.length, retainedDestroyed: Object.fromEntries(dead),
           sessions: ss.length, sessionListeners: ss.map(s => s.eventNames().reduce((n,k) => n + s.listenerCount(k), 0)),
-          processes: metrics.length, mainHeapKiB: Math.round(memory.heapUsed / 1024),
+          processes: metrics.length, pool: metrics.map(m =>
+            [m.type, m.name || '', Math.round(m.memory.workingSetSize / 1024), p.seen.has(m.pid)]), mainHeapKiB: Math.round(memory.heapUsed / 1024),
           totalWorkingMiB: Math.round(metrics.reduce((sum,m) => sum + m.memory.workingSetSize, 0) / 1024),
           faults: p.faults };
       }, base);
@@ -108,7 +114,7 @@ async function review() {
           visible: document.querySelectorAll('.tab').length,
         })) });
       };
-      for (let cycle = 0; cycle < 8; cycle++) {
+      for (let cycle = 0; cycle < 12; cycle++) {
         const start = performance.now();
         const pages = [ui];
         for (let i = 0; i < 3; i++) pages.push(await openPrivate());
@@ -118,6 +124,7 @@ async function review() {
           { base, cycle, i })));
         assert.ok(rows.flat().every(Boolean));
         await wait(160);
+        if (!cycle || cycle === 5 || cycle === 11) await snap('during-' + (cycle + 1));
         if (!cycle) log('inflight', await app.evaluate(({ webContents }) =>
           webContents.getAllWebContents().filter(w => w.isLoadingMainFrame()).length));
         await Promise.all(pages.map(async (page, i) => {
@@ -132,6 +139,8 @@ async function review() {
       }
       await wait(8500);
       await sample('idle');
+      await wait(21000);
+      await sample('longIdle');
       await cdp.detach();
     }
     if (mode === 'groups') {
@@ -211,15 +220,40 @@ async function review() {
       log('earlyPrivateSettings', { ...await summary(priv), settings: await priv.locator('.tab-title[aria-label="Settings"]').count(),
         handled: await app.evaluate(() => globalThis.probe.binds) });
       await close(priv);
-      await wait(550);
+      await wait(700);
+      await app.evaluate(({ app }) => {
+        app.once('browser-window-created', (_, w) => {
+          w.webContents.once('did-start-loading', () => {
+            w.webContents.emit('before-input-event', { preventDefault() { globalThis.probe.binds++; } }, {
+              type: 'keyDown', key: 't', meta: true, isAutoRepeat: false,
+            });
+          });
+        });
+      });
+      const early = await openPrivate();
+      await wait(400);
+      log('earlyPrivateT', { ...await summary(early), handled: await app.evaluate(() => globalThis.probe.binds) });
+      await close(early);
+      await wait(850);
       await close(ui);
       await wait(850);
-      await app.evaluate(({ app, BrowserWindow }, base) => {
-        app.emit('open-url', { preventDefault() {} }, base + '/page2?cancelled');
-        const win = BrowserWindow.getAllWindows().find(w => !w.getParentWindow());
-        if (win) win.close();
-      }, base);
-      await wait(1300);
+      const trace = async label => {
+        await wait(500);
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Disposable profile, fixed file name.
+        const rows = JSON.parse(await fs.readFile(path.join(browser.profileDir, 'window-events.json'), 'utf8'));
+        log(label, rows.slice(-30).map(e => e.event + '/' + e.tabs));
+      };
+      for (let i = 0; i < 4; i++) {
+        const result = await app.evaluate(({ app, BrowserWindow }, u) => {
+          app.emit('open-url', { preventDefault() {} }, u);
+          const win = BrowserWindow.getAllWindows().find(w => !w.getParentWindow());
+          if (win) win.close();
+          return !!win;
+        }, base + '/page2?cancelled=' + i);
+        assert.ok(result);
+        await wait(550);
+      }
+      await trace('cancelHistory');
       await snap('beforeReopen');
       const active = newRoot();
       await app.evaluate(({ app }) => app.emit('activate'));
@@ -227,17 +261,26 @@ async function review() {
       await fresh.waitForSelector('.tab', { timeout: 6000 });
       await wait(800);
       log('afterCancelledLaunch', await summary(fresh));
-      const h = await app.browserWindow(fresh);
-      await h.evaluate(w => w.close());
-      await h.dispose();
-      await app.evaluate(({ app }, u) => app.emit('open-url', { preventDefault() {} }, u), base + '/normal?closing');
-      await wait(1400);
+      await trace('dockHistory');
+      await app.evaluate(({ app, BrowserWindow }, u) => {
+        const owner = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('/index.html'));
+        owner.close();
+        app.emit('open-url', { preventDefault() {} }, u);
+      }, base + '/normal?closing');
+      await wait(1800);
+      await trace('raceHistory');
       await snap('duringClose');
       const visible = app.windows().filter(w => !w.isClosed() && w.url().endsWith('/index.html'));
       for (const w of visible) log('afterRace', await summary(w));
       for (const w of visible) await close(w);
       await wait(750);
       await snap('end');
+      const clean = newRoot();
+      await app.evaluate(({ app }) => app.emit('activate'));
+      const again = await clean;
+      await again.waitForSelector('.tab', { timeout: 8000 });
+      await wait(400);
+      log('cleanDock', await summary(again));
     }
     log('errors', { renderer: browser.logs.rendererErrors.length,
       exceptions: browser.logs.mainStderr.join('').match(/UnhandledPromiseRejection|Uncaught Exception|MaxListenersExceededWarning|Object has been destroyed|Private session cleanup failed/g) || [] });

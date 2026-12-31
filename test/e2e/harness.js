@@ -62,7 +62,7 @@ async function launchBrowser({
   uiPage.on('pageerror', (err) => logs.rendererErrors.push(err.message));
 
   await uiPage.waitForFunction(() => Boolean(window.browser), { timeout: 10000 });
-  await uiPage.waitForSelector('.tab', { timeout: 10000 });
+  await (await uiPage.waitForSelector('.tab', { timeout: 10000 })).dispose();
 
   return {
     electronApp,
