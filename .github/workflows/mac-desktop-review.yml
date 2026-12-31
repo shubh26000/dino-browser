@@ -1,0 +1,31 @@
+name: Mac desktop observations
+on:
+  push:
+    branches: [test/mac-215-desktop-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  observe:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52909694248
+          name: mac-arm64-d330bcb26b1dd23855759a676afe0504877dd55d
+      - name: Collect observations from the verified test package
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          shasum -a 256 -c SHA256SUMS
+          ditto -xk Dino-Browser-*-macOS-arm64-preview.zip "$RUNNER_TEMP/dino"
+          codesign --verify --deep --strict "$RUNNER_TEMP/dino/Dino Browser.app"
+          npm ci --ignore-scripts
+          export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
+          node test/e2e/mac-desktop-review.js

@@ -1,0 +1,185 @@
+'use strict';
+// Diagnostic observations on a disposable profile. Only fixture URLs and synthetic cookies.
+const { launchBrowser } = require('./harness');
+const { startFixtureServers } = require('./fixture-server');
+const { setTimeout: wait } = require('node:timers/promises');
+const installedExecutable = process.env.DINO_TEST_EXE;
+const log = (label, result) => console.log('OBSERVE', label, JSON.stringify(result));
+const open = async (p, page) => {
+  const id = await p.evaluate(page => window.browser.openInternal(page), page);
+  await wait(400);
+  return id;
+};
+const close = async (p, id) => {
+  await p.evaluate(id => window.browser.closeTab(id), id);
+  await wait(350);
+};
+const key = async (app, page, key, shift = false) => {
+  const handle = await app.browserWindow(page);
+  await handle.evaluate((win, input) => {
+    win.focus();
+    win.webContents.emit('before-input-event', { preventDefault() {} }, input);
+  }, { type: 'keyDown', key, meta: true, shift });
+  await handle.dispose();
+  await wait(350);
+};
+const library = p => p.evaluate(() => window.browser.getLibrary());
+const sound = async p => {
+  await p.evaluate(() => window.browser.soundGet());
+  await wait(250);
+  return p.evaluate(() => {
+    const s = window.lastSound;
+    return { private: s.private, rules: s.sites.length, enabled: s.enabled, rule: s.site, origin: s.origin };
+  });
+};
+
+async function review() {
+  const fixture = await startFixtureServers();
+  const origin = fixture.httpUrl;
+  const navigate = async (page, route) => {
+    const url = origin + route;
+    await page.evaluate(url => window.browser.navigate(url), url);
+    await page.waitForFunction(url => document.querySelector('#address').value === url &&
+      document.querySelector('#reload').getAttribute('aria-label') === 'Reload page', url, { timeout: 8000 });
+    await wait(400);
+  };
+  let browser;
+  try {
+    browser = await launchBrowser({ installedExecutable, logName: 'desktop-review' });
+    const { electronApp: app, uiPage: ui } = browser;
+    const cookies = set => app.evaluate(async ({ webContents }, { origin, set }) => {
+      const out = {};
+      for (const c of webContents.getAllWebContents()) {
+        if (!c.getURL().startsWith(origin + '/')) continue;
+        const label = c.session.isPersistent() ? 'regular' : 'private';
+        if (set) await c.session.cookies.set({ url: origin, name: 'testOnly', value: label });
+        const observed = (await c.session.cookies.get({ url: origin, name: 'testOnly' })).map(t => t.value);
+        if (label === 'regular') out.regular = observed;
+        else out.private = observed;
+      }
+      return out;
+    }, { origin, set });
+    const views = () => app.evaluate(({ webContents }, origin) => webContents.getAllWebContents()
+      .filter(w => w.getURL().startsWith(origin)).map(w => ({
+        path: w.getURL().split('/').at(-1), persistent: w.session.isPersistent(),
+        zoom: w.getZoomLevel(), policy: w.getWebRTCIPHandlingPolicy(),
+      })), origin);
+    ui.setDefaultTimeout(7000);
+    await ui.evaluate(() => window.browser.updateSettings({ autoUpdateApp: false }));
+    await navigate(ui, '/normal');
+    await key(app, ui, 'f');
+    const field = ui.locator('#find-query');
+    const count = ui.locator('#find-count');
+    await field.fill('dino-fixture-ok');
+    await wait(600);
+    log('find initial', await count.textContent());
+    const tab = await open(ui, 'home');
+    await navigate(ui, '/page2');
+    log('find switched', [await field.isVisible(), await count.textContent()]);
+    await field.fill('');
+    await wait(600);
+    log('find empty', await count.textContent());
+    await ui.click('#find-close');
+    await close(ui, tab);
+    await ui.evaluate(origin => window.browser.soundSite({ action: 'allow', origin }), origin);
+    await wait(1300);
+    const ready = app.waitForEvent('window', { predicate: async p => {
+      await p.waitForLoadState();
+      return p.url().endsWith('/index.html');
+    }, timeout: 8000 });
+    await ui.evaluate(() => window.browser.newPrivateWindow());
+    const priv = await ready;
+    priv.setDefaultTimeout(7000);
+    await priv.waitForSelector('#private-badge');
+    for (const p of [ui, priv]) await p.evaluate(() => window.browser.onSoundState(s => { window.lastSound = s; }));
+    await open(priv, 'settings');
+    await priv.evaluate(() => document.querySelector('[data-theme-option="ember"]').click());
+    await wait(700);
+    const theme = p => p.evaluate(() => document.body.classList.contains('palette-ember'));
+    log('ember chosen in private', { saved: (await library(ui)).settings.theme, regular: await theme(ui), private: await theme(priv) });
+    log('private sound settings', await sound(priv));
+    await priv.evaluate(() => window.browser.soundUpdate({ enabled: false }));
+    log('global EQ after private disable', (await library(ui)).sound.enabled);
+    await open(priv, 'history');
+    const showsHistory = () => priv.evaluate(() => document.body.innerText.includes('Fixture Normal'));
+    log('history before', await showsHistory());
+    await ui.evaluate(() => window.browser.clearBrowsingData({ timeRange: 'all', history: true, websiteData: false, cache: false }));
+    await wait(700);
+    await open(priv, 'history');
+    log('history after', { saved: (await library(priv)).history.length, visible: await showsHistory() });
+    const first = await open(priv, 'home');
+    await navigate(priv, '/normal');
+    await priv.evaluate(() => window.browser.soundSite({ action: 'allow' }));
+    log('private EQ before', await sound(priv));
+    log('cookie before', await cookies(true));
+    await priv.evaluate(() => window.browser.clearBrowsingData({ timeRange: 'all', history: false, cache: false, websiteData: true }));
+    log('cookie after private clear', await cookies(false));
+    await key(app, priv, 'Backspace', true);
+    log('private clear dialog', await priv.locator('dialog[open]').count());
+    await key(app, ui, 'Backspace', true);
+    log('regular clear dialog', await ui.locator('dialog[open]').count());
+    await ui.keyboard.press('Escape');
+    const second = await open(priv, 'home');
+    await navigate(priv, '/page2');
+    log('geometry baseline views', await views());
+    await key(app, priv, '+');
+    await ui.evaluate(() => window.browser.updateSettings({ density: 'compact', webrtcPolicy: 'disable_non_proxied_udp' }));
+    await wait(600);
+    await priv.evaluate(id => window.browser.switchTab(id), first);
+    await wait(600);
+    log('after private zoom and global policy change', await views());
+    const handle = await app.browserWindow(priv);
+    log('private geometry', { view: await handle.evaluate(win => win.contentView.children.map(c => c.getBounds().y)),
+      chrome: await priv.locator('.browser-chrome').evaluate(el => el.getBoundingClientRect().bottom) });
+    await handle.dispose();
+    await close(priv, second);
+    await close(priv, first);
+    await ui.evaluate(() => window.browser.clearBrowsingData({ timeRange: 'all', history: true, cache: true, websiteData: true }));
+    await wait(500);
+    await open(priv, 'home');
+    await navigate(priv, '/page2');
+    log('private EQ after closing last website and clearing data', await sound(priv));
+    const privHandle = await app.browserWindow(priv);
+    const closed = priv.waitForEvent('close');
+    await privHandle.evaluate(w => w.close());
+    await closed;
+    await privHandle.dispose();
+    const parked = await open(ui, 'home');
+    await navigate(ui, '/normal');
+    await ui.evaluate(() => window.browser.back());
+    await wait(600);
+    await ui.evaluate(() => window.browser.clearBrowsingData({ history: true, cache: true, websiteData: true, timeRange: 'all' }));
+    log('after clearing parked page', { sound: await sound(ui), views: await views(), history: (await library(ui)).history.length });
+    await browser.evalInWebView('/normal', 'history.pushState({}, "", "/normal?tick=1")');
+    await wait(600);
+    log('parked page wrote history', (await library(ui)).history.map(h => h.url));
+    await close(ui, parked);
+    await ui.evaluate(() => window.browser.updateSettings({ forgetSitesOnClose: true }));
+    log('before closing owner', await cookies(true));
+    const owner = await app.browserWindow(ui);
+    const ended = ui.waitForEvent('close');
+    const session = await app.evaluateHandle(({ webContents }, origin) =>
+      webContents.getAllWebContents().find(c => c.getURL().startsWith(origin)).session, origin);
+    await owner.evaluate(w => w.close());
+    await ended;
+    await owner.dispose();
+    await wait(3500);
+    log('regular cookies after window close', await session.evaluate(async (s, url) =>
+      (await s.cookies.get({ url, name: 'testOnly' })).length, origin));
+    await session.dispose();
+    const reopened = app.waitForEvent('window', { predicate: async p => {
+      await p.waitForLoadState();
+      return p.url().endsWith('/index.html');
+    }, timeout: 8000 });
+    await app.evaluate(({ app }) => app.emit('activate'));
+    const next = await reopened;
+    await next.waitForSelector('#new-tab');
+    await next.evaluate(() => window.browser.clearBrowsingData({ timeRange: 'all' }));
+    log('site rows after clear', await next.evaluate(() => window.browser.listSiteData()));
+    log('renderer errors', browser.logs.rendererErrors);
+  } finally {
+    await browser?.close();
+    await fixture.close();
+  }
+}
+review().catch(e => { console.error(e); process.exitCode = 1; });
