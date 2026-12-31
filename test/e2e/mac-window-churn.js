@@ -58,7 +58,7 @@ async function review() {
         }
         const memory = process.memoryUsage();
         return { roots: all.filter(w => w.webContents.getURL().endsWith('/index.html')).length,
-          all: all.length, pages: webContents.getAllWebContents().filter(w => w.getURL().startsWith(base)).length,
+          windows: all.map(w => [w.id, w.webContents.getURL().split('/').pop().split('?')[0], w.isVisible(), w.getParentWindow()?.id]), all: all.length, pages: webContents.getAllWebContents().filter(w => w.getURL().startsWith(base)).length,
           weak: p.watching.length, retainedDestroyed: Object.fromEntries(dead),
           sessions: ss.length, sessionListeners: ss.map(s => s.eventNames().reduce((n,k) => n + s.listenerCount(k), 0)),
           processes: metrics.length, pool: metrics.map(m =>
@@ -112,9 +112,11 @@ async function review() {
         log(label + '-ui', { ...await cdp.send('Memory.getDOMCounters'), ...await ui.evaluate(() => ({
           old: window.oldTabs.length, detached: window.oldTabs.filter(r => r.deref()?.isConnected === false).length,
           visible: document.querySelectorAll('.tab').length,
+          containers: Array.from(document.querySelectorAll('body > *, main > *')).filter(el => el.childElementCount)
+            .map(el => [el.id || el.tagName, el.querySelectorAll('*').length]),
         })) });
       };
-      for (let cycle = 0; cycle < 12; cycle++) {
+      for (let cycle = 0; cycle < 15; cycle++) {
         const start = performance.now();
         const pages = [ui];
         for (let i = 0; i < 3; i++) pages.push(await openPrivate());
@@ -139,9 +141,12 @@ async function review() {
       }
       await wait(8500);
       await sample('idle');
-      await wait(21000);
+      await wait(11000);
       await sample('longIdle');
       await cdp.detach();
+      await close(ui);
+      await wait(3000);
+      await snap('allClosed');
     }
     if (mode === 'groups') {
       // Invoke the actual native menu item with no interactive popup.
