@@ -1,3 +1,4 @@
+const { setImmediate } = require('node:timers');
 const stability = require('./mac-stability');
 const path = require('node:path');
 const fsSync = require('node:fs');
@@ -140,19 +141,22 @@ const ANCHORED_PANEL_BLUR_GUARD_MS = 100;
 let browserWindow;
 let primaryReady = false;
 const pendingLinks = [];
+// Links received *after* close begins belong to the next window. Keep
+// the previous queue intact until we know whether close was vetoed.
+let closingLinks = null;
 const windowLog = IS_MAC && hasSingleInstanceLock && !SHOW_THEME_GALLERY
   ? require('./mac-lifecycle').lifecycleLog(app.getPath('userData')) : null;
 function traceWindow(event) {
   windowLog?.record(event, tabs.size, privateWindowControllers.size + (browserWindow && !browserWindow.isDestroyed() ? 1 : 0));
 }
 
-function queueLaunch(url) {
+function queueLaunch(url, target = pendingLinks) {
   if (!url) return;
-  if (pendingLinks.length >= 12) {
+  if (target.length >= 12) {
     traceWindow('queue-full');
     return;
   }
-  pendingLinks.push(url);
+  target.push(url);
   traceWindow('queued');
 }
 let toastWindow;
@@ -2074,7 +2078,7 @@ function restoreSerializedTab(savedTab, deferred = false) {
     }
   }
   orderTabs(tabs);
-  if (!deferred) activateTab(id, { expandGroup: false });
+  if (!deferred) activateTab(id);
   return id;
 }
 
@@ -4672,11 +4676,23 @@ function openPrimaryWindow() {
       gestureController.navigateFromPlatformCommand(tab, 'forward');
     }
   });
-  browserWindow.on('close', () => {
+  const owner = browserWindow;
+  owner.on('close', event => {
+    if (IS_MAC && !closingLinks && browserWindow === owner) {
+      const arrivals = [];
+      closingLinks = arrivals;
+      setImmediate(() => {
+        if (!event.defaultPrevented || browserWindow !== owner || closingLinks !== arrivals) return;
+        closingLinks = null;
+        for (const url of arrivals) {
+          if (primaryReady) createTab(url);
+          else queueLaunch(url);
+        }
+      });
+    }
     captureLastSession();
     if (IS_MAC && quitPhase === 'idle' && storeReady) scheduleLibrarySave();
   });
-  const owner = browserWindow;
   traceWindow('window-open');
   browserWindow.on('closed', () => {
     if (browserWindow !== owner) return;
@@ -4688,6 +4704,18 @@ function openPrimaryWindow() {
     const openTabs = [...tabs.values()];
     browserWindow = undefined;
     primaryReady = false;
+    if (IS_MAC) {
+      pendingLinks.length = 0;
+      if (quitPhase === 'idle' && closingLinks?.length) {
+        pendingLinks.push(...closingLinks);
+        // Leave native teardown before opening a replacement. A concurrent
+        // activation may already have claimed these links.
+        setImmediate(() => {
+          if (quitPhase === 'idle' && !browserWindow && pendingLinks.length) createWindow();
+        });
+      }
+      closingLinks = null;
+    }
     tabs.clear();
     traceWindow('window-close');
     activeTabId = undefined;
@@ -4795,6 +4823,7 @@ if (hasSingleInstanceLock) {
   const receiveLaunch = url => {
     if (quitPhase !== 'idle') return;
     traceWindow(url ? 'link' : 'secondary');
+    if (closingLinks) return queueLaunch(url, closingLinks);
     if (!browserWindow || browserWindow.isDestroyed()) {
       if (!url) return;
       if (!storeReady || creatingPrimaryWindow) queueLaunch(url);

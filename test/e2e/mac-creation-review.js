@@ -79,7 +79,7 @@ async function review() {
       await handle.dispose();
     };
     const url = origin + '/normal';
-    assert.equal(version, '2.0.17');
+    assert.equal(version, '2.0.18');
     {
       // A removed player can retain its entire parent subtree in the audio preload.
       await ui.evaluate(u => window.browser.navigate(u), url);

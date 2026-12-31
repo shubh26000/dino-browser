@@ -89,15 +89,15 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = arm64
           cd "$RUNNER_TEMP"
-          for v in 2.0.15 2.0.16; do
+          for v in 2.0.16 2.0.17; do
             gh release download "macos-v$v-preview" --repo "$GITHUB_REPOSITORY" -p '*.zip'
           done
           shasum -a 256 -c <<'SUMS'
-          201ee6fae39669cb73d320d5c7c2cb735942bd3a1444e5abc4358c394e25c748  Dino-Browser-2.0.15-macOS-arm64-preview.zip
           96790ae50d774e7669f2b807e167fa111407623a8a23bc404d1c362c06a58857  Dino-Browser-2.0.16-macOS-arm64-preview.zip
+          be51c991d50798675baa47216ffb565c9e5196717b14bf9b5125ae7fd595dcca  Dino-Browser-2.0.17-macOS-arm64-preview.zip
           SUMS
-          ditto -xk Dino-Browser-2.0.15-macOS-arm64-preview.zip old
-          ditto -xk Dino-Browser-2.0.16-macOS-arm64-preview.zip reference
+          ditto -xk Dino-Browser-2.0.16-macOS-arm64-preview.zip old
+          ditto -xk Dino-Browser-2.0.17-macOS-arm64-preview.zip reference
           for dir in old reference; do
             codesign --verify --deep --strict "$dir/Dino Browser.app"
           done
@@ -112,7 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        load: [home, tabs, windows, empty, limit, memory, desktop, creation]
+        load: [home, tabs, windows, empty, limit, memory, desktop, creation, launch, groups, churn]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -131,13 +131,14 @@ jobs:
           npm ci --ignore-scripts
           export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
           case "${{ matrix.load }}" in
+            launch|groups|churn) node test/e2e/mac-window-churn.js ${{ matrix.load }} ;;
             desktop|memory|creation) node test/e2e/mac-${{ matrix.load }}-review.js ;;
             *) node test/e2e/mac-stress.js ${{ matrix.load }} ;;
           esac
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: always() && matrix.load != 'memory' && matrix.load != 'desktop' && matrix.load != 'creation'
+        if: always() && contains(fromJSON('["home","tabs","windows","empty","limit"]'), matrix.load)
         with:
-          name: mac-217-${{ matrix.load }}
+          name: mac-218-${{ matrix.load }}
           path: mac-stress-*.json
 
   # Check the exact archive from this run, with no checkout or build scripts.

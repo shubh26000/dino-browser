@@ -811,7 +811,10 @@ function createPrivateWindowController(deps) {
   });
   win.webContents.once('did-finish-load', () => {
     win.webContents.send('browser:library', privateLibrary());
-    createInternalTab('home');
+    // A shortcut during startup may already have selected a tab before
+    // the renderer subscribed to state updates.
+    if (tabs.size) sendState();
+    else createInternalTab('home');
   });
 
   void nativeTheme;
