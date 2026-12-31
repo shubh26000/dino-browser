@@ -132,8 +132,12 @@ async function review() {
     log('private geometry', { view: await handle.evaluate(win => win.contentView.children.map(c => c.getBounds().y)),
       chrome: await priv.locator('.browser-chrome').evaluate(el => el.getBoundingClientRect().bottom) });
     await handle.dispose();
+    await priv.evaluate(() => window.browser.soundSite({ action: 'allow' }));
+    log('private rule before last site closes', await sound(priv));
     await close(priv, second);
     await close(priv, first);
+    await wait(1300);
+    await ui.evaluate(() => window.browser.updateSettings({ forgetSitesOnClose: false }));
     await ui.evaluate(() => window.browser.clearBrowsingData({ timeRange: 'all', history: true, cache: true, websiteData: true }));
     await wait(500);
     await open(priv, 'home');
@@ -154,6 +158,9 @@ async function review() {
     await wait(600);
     log('parked page wrote history', (await library(ui)).history.map(h => h.url));
     await close(ui, parked);
+    log('site rows before full clear', await ui.evaluate(() => window.browser.listSiteData()));
+    await ui.evaluate(() => window.browser.clearBrowsingData({ timeRange: 'all' }));
+    log('site rows after full clear', await ui.evaluate(() => window.browser.listSiteData()));
     await ui.evaluate(() => window.browser.updateSettings({ forgetSitesOnClose: true }));
     log('before closing owner', await cookies(true));
     const owner = await app.browserWindow(ui);
@@ -177,6 +184,31 @@ async function review() {
     await next.evaluate(() => window.browser.clearBrowsingData({ timeRange: 'all' }));
     log('site rows after clear', await next.evaluate(() => window.browser.listSiteData()));
     log('renderer errors', browser.logs.rendererErrors);
+    await next.evaluate(() => window.browser.updateSettings({ forgetSitesOnClose: false }));
+    await wait(600);
+    const lone = await open(next, 'home');
+    await navigate(next, '/normal');
+    await close(next, lone);
+    await next.evaluate(() => window.browser.clearBrowsingData({ timeRange: 'all' }));
+    log('ordinary site list after all data clear', await next.evaluate(() => window.browser.listSiteData()));
+    await next.evaluate(() => window.browser.updateSettings({ startupBehavior: 'continue', clearHistoryOnExit: true }));
+    await navigate(next, '/normal');
+    await navigate(next, '/page2');
+    await wait(1500);
+    const profile = browser.profileDir;
+    await browser.close({ keepProfile: true });
+    browser = null;
+    browser = await launchBrowser({ installedExecutable, userDataDir: profile, logName: 'desktop-review-restart' });
+    const after = browser.uiPage;
+    await after.waitForFunction(url => document.querySelector('#address').value === url, origin + '/page2', { timeout: 8000 });
+    await wait(1000);
+    const data = await library(after);
+    log('restart', { clear: data.settings.clearHistoryOnExit, history: data.history.map(h => h.url),
+      session: data.lastSession.tabs.map(t => t.entries.map(e => e.url)), backDisabled: await after.locator('#back').isDisabled() });
+    await after.evaluate(() => window.browser.back());
+    await wait(1100);
+    log('previous page after restart', await after.locator('#address').inputValue());
+
   } finally {
     await browser?.close();
     await fixture.close();
