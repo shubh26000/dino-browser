@@ -112,6 +112,18 @@ async function legacySession() {
     await ui.waitForFunction(url => document.querySelector('#address').value === url &&
       document.querySelector('#reload').getAttribute('aria-label') === 'Reload page', urls[0]);
     assert.deepEqual((await loaded()).sort(), [urls[0], urls[8]]);
+    // Selecting a background tab to keep must not briefly activate every
+    // intervening lazy tab as its neighbours close.
+    await app.evaluate(({ Menu, app: application }) => {
+      globalThis.discardedLoads = 0;
+      application.on('web-contents-created', () => { globalThis.discardedLoads++; });
+      Menu.prototype.popup = function() { this.items.find(item => item.label === 'Close other tabs').click(); };
+    });
+    const survivor = await ui.locator('.tab').nth(8).getAttribute('data-tab-id');
+    await ui.evaluate(id => window.browser.showTabContextMenu(id), survivor);
+    await ui.waitForFunction(() => document.querySelectorAll('.tab').length === 1);
+    assert.equal(await app.evaluate(() => globalThis.discardedLoads), 0);
+    console.log('PASS Close other tabs created no discarded page views');
     console.log('PASS 20 URL-only records load one page initially, two after selection. Bookmark All kept all 499 unchanged.');
   } finally {
     await browser?.close();

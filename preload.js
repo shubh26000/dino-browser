@@ -75,6 +75,9 @@ contextBridge.exposeInMainWorld('browser', {
   disableExtensionSupport: () => ipcRenderer.invoke('browser:disable-extension-support'),
   restart: () => ipcRenderer.invoke('browser:restart'),
   editShortcut: (change) => ipcRenderer.invoke('browser:edit-shortcut', change),
+  onBookmarkState: (callback) => {
+    ipcRenderer.on('browser:bookmark-state', (_event, data) => callback(data));
+  },
   onShortcuts: (callback) => {
     ipcRenderer.on('browser:shortcuts', (_event, data) => callback(data));
   },

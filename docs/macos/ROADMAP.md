@@ -37,8 +37,33 @@ npm run package:mac:preview
 
 The build checks the executable architecture and code signature, then runs the packaged browser with a temporary profile. It exercises navigation, Command+[ history, Dock reopening, encrypted session and bookmark recovery, file downloads and private browsing history isolation. It creates and verifies a disk image and ZIP in `dist/mac-preview` and writes SHA256SUMS.
 
+## Developer ID packaging
+
+The public preview remains ad hoc signed. Publishing an Apple-notarized build requires
+[Apple Developer Program membership](https://developer.apple.com/help/account/basics/about-your-developer-account)
+and a [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
+with its private key in the build Mac's login Keychain. Use a trusted Apple Silicon Mac.
+Run `xcrun notarytool store-credentials dino-notary` interactively to store the
+notarization credentials in Keychain. Keep private keys and passwords out of Git.
+
+After installing dependencies, run the following with the actual ten-character Team ID.
+This command sends the signed app archive and signed disk image to Apple for review.
+
+```sh
+DINO_MAC_TEAM_ID=YOURTEAMID DINO_MAC_NOTARY_PROFILE=dino-notary npm run package:mac:preview
+```
+
+Both variables must be present together. With neither set, previews continue to
+use ad hoc signing and no submissions occur. The Developer ID path enables hardened
+runtime, verifies the team, certificate and timestamp, then runs the packaged tests.
+After Apple accepts the app, the script staples its ticket and checks Gatekeeper.
+It packages that app into a ZIP and disk image and separately signs, submits, staples
+and checks the disk image. Publish only the top-level files from a successful
+clean build. Confirm first launch and Keychain continuity on a separate Mac before
+releasing. This path keeps manual DMG replacement until signed updates are tested.
+
 ## Checks for a stable release
 
 - Check full screen, Retina scaling, trackpad direction and cancelled swipes on physical Apple Silicon hardware.
 - Test microphone and camera consent, equalizer output and device switching with real equipment.
-- Configure Developer ID signing, hardened runtime and Apple notarization. Verify a clean install, update and Keychain continuity before enabling automatic installation.
+- Test Developer ID signing, hardened runtime and Apple notarization with live credentials. Verify a clean install, update and Keychain continuity before enabling automatic installation.

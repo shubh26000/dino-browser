@@ -214,6 +214,11 @@ function setUpdateStatus(state, details = {}) {
   if (browserWindow && !browserWindow.isDestroyed() && !browserWindow.webContents.isDestroyed()) {
     browserWindow.webContents.send('browser:update-status', updateStatus);
   }
+  for (const { win } of privateWindowControllers.values()) {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('browser:update-status', updateStatus);
+    }
+  }
 }
 
 function configureWindowsUpdater() {
@@ -965,11 +970,32 @@ function parseBookmarkImport(contents, extension) {
   return entries;
 }
 
+// Only synchronize explicitly shared bookmark data. Keep each window's history,
+// recently closed tabs and site settings out of these notifications.
+const lastBookmarkState = new WeakMap();
+function refreshPrivateBookmarks() {
+  if (!privateWindowControllers.size) return;
+  const { bookmarks, settings } = store.state;
+  const current = { bookmarks, showBookmarksBar: settings.showBookmarksBar };
+  let snapshot;
+  for (const controller of privateWindowControllers.values()) {
+    const { win } = controller;
+    if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
+    if (require('node:util').isDeepStrictEqual(lastBookmarkState.get(controller), current)) continue;
+    snapshot ??= { ...current, bookmarks: bookmarks.map(item => ({ ...item })) };
+    lastBookmarkState.set(controller, snapshot);
+    win.webContents.send('browser:bookmark-state', snapshot);
+    controller.updateViewBounds();
+    controller.sendState();
+  }
+}
+
 function sendLibrary() {
   if (perfProbeState) perfProbeState.ipcCounts.sendLibrary += 1;
   if (browserWindow && !browserWindow.isDestroyed()) {
     browserWindow.webContents.send('browser:library', getLibraryState());
   }
+  refreshPrivateBookmarks();
 }
 
 function sendError(message) {
@@ -2244,8 +2270,10 @@ function showTabContextMenu(id, priv) {
     { label: 'Close tab', click: () => close(id) },
     { label: 'Close other tabs', click: () => {
       if (!ownerTabs.has(id)) return;
-      for (const tabId of [...ownerTabs.keys()]) if (tabId !== id) close(tabId);
+      // Select the survivor first. Closing the active tab would otherwise
+      // activate and load a deferred neighbour just before closing it.
       activate(id);
+      for (const tabId of [...ownerTabs.keys()]) if (tabId !== id) close(tabId);
     } },
   ]).popup({ window: priv?.win || browserWindow });
 }
@@ -2259,11 +2287,7 @@ function showBookmarkContextMenu(id, priv) {
     { label: 'Remove bookmark', click: async () => {
       store.removeBookmark(id);
       await persistAndSendLibrary();
-      if (priv && !priv.win.isDestroyed()) {
-        priv.win.webContents.send('browser:library', { ...getLibraryState(), isPrivate: true });
-        priv.updateViewBounds();
-        priv.sendState();
-      }
+      updateViewBounds();
     } },
   ]).popup({ window: priv?.win || browserWindow });
 }
@@ -2777,9 +2801,9 @@ async function showBookmarkToolbarMenu(position, priv) {
   return openCustomToolbarPanel('bookmark', position, owner);
 }
 
-async function toggleActiveBookmark() {
-  const tab = tabs.get(activeTabId);
-  if (tab?.kind !== 'web') {
+async function toggleActiveBookmark(controller) {
+  const tab = controller ? controller.getActiveTab() : tabs.get(activeTabId);
+  if (tab?.kind !== 'web' || tab.error || !tab.view || tab.view.webContents.isDestroyed()) {
     throw new Error('Only web pages can be bookmarked.');
   }
   const contents = tab.view.webContents;
@@ -2998,6 +3022,9 @@ function handleShortcut(event, input, sourceContents, controller = null) {
     const wc = tab?.kind === 'web' ? tab.view?.webContents : null;
     if (shortcut.action === 'stop' && !controller.findBarOpen && !tab?.isLoading) return;
     switch (shortcut.action) {
+      case 'bookmark':
+        void toggleActiveBookmark(controller).catch(error => controller.sendError(error.message));
+        break;
       case 'selectTab': selectTabIndex(shortcut.index, controller); break;
       case 'settings':
       case 'history':
@@ -3576,8 +3603,7 @@ ipcMain.handle('browser:new-private-window', (event) => {
   return true;
 });
 ipcMain.handle('browser:toggle-bookmark', (event) => {
-  assertTrustedUiSender(event);
-  return toggleActiveBookmark();
+  return toggleActiveBookmark(assertTrustedUiSender(event));
 });
 ipcMain.handle('browser:update-bookmark', async (event, payload) => {
   assertTrustedUiSender(event);

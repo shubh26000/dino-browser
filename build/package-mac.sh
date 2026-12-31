@@ -14,14 +14,27 @@ if [[ -n "${DINO_MAC_TEAM_ID:-}" ]]; then
   signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
   grep -Fx "TeamIdentifier=$DINO_MAC_TEAM_ID" <<< "$signature"
   grep -F 'Authority=Developer ID Application:' <<< "$signature"
+  grep -E '^CodeDirectory .*flags=.*runtime' <<< "$signature"
+  grep -q '^Timestamp=' <<< "$signature"
+  identity="$(sed -n 's/^Authority=\(Developer ID Application: .*\)$/\1/p' <<< "$signature")"
 fi
 node test/e2e/macos-preview.js "$exe"
-stage="$(mktemp -d "$out/image.XXXXXX")"
+work="$(mktemp -d "$out/package.XXXXXX")"
+stage="$work/image"
+mkdir "$stage"
+if [[ -n "${DINO_MAC_TEAM_ID:-}" ]]; then
+  node build/mac-notary.js app "$app" "$work/submission.zip"
+fi
 ditto "$app" "$stage/Dino Browser.app"
 ln -s /Applications "$stage/Applications"
-hdiutil create -ov -volname 'Dino Browser' -srcfolder "$stage" -format UDZO "$out/$name.dmg"
-hdiutil verify "$out/$name.dmg"
-ditto -c -k --keepParent "$app" "$out/$name.zip"
-unzip -tq "$out/$name.zip"
+hdiutil create -ov -volname 'Dino Browser' -srcfolder "$stage" -format UDZO "$work/$name.dmg"
+if [[ -n "${DINO_MAC_TEAM_ID:-}" ]]; then
+  DINO_MAC_DMG_IDENTITY="$identity" node build/mac-notary.js dmg "$app" "$work/$name.dmg"
+fi
+hdiutil verify "$work/$name.dmg"
+# Recreate the ZIP after stapling so it contains the same app as the DMG.
+ditto -c -k --keepParent "$app" "$work/$name.zip"
+unzip -tq "$work/$name.zip"
+mv "$work/$name.dmg" "$work/$name.zip" "$out/"
 cd "$out"
 shasum -a 256 "$name.dmg" "$name.zip" > SHA256SUMS

@@ -2800,7 +2800,10 @@ function openSiteDataDialog() {
   checkUpdateButton.addEventListener('click', () => {
     checkUpdateButton.disabled = true;
     updateStatusLine.textContent = 'Checking for updates…';
-    run(window.browser.checkForUpdates());
+    run(window.browser.checkForUpdates().then(renderUpdateStatus).catch(error => {
+      renderUpdateStatus({ state: 'error' });
+      throw error;
+    }));
   });
   restartUpdateButton = document.createElement('button');
   restartUpdateButton.className = 'primary-button';
@@ -4196,6 +4199,9 @@ window.browser.onState((state) => {
   });
 });
 window.browser.onLibrary(setLibrary);
+window.browser.onBookmarkState(({ bookmarks, showBookmarksBar }) => {
+  setLibrary({ ...library, bookmarks, settings: { ...library.settings, showBookmarksBar } });
+});
 window.browser.onShortcuts((data) => {
   setLibrary({ ...library, startPage: { ...library.startPage, ...data } });
 });

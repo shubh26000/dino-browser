@@ -215,7 +215,18 @@ async function run() {
     await browser.electronApp.evaluate(({ app }) => { app.getVersion = () => '2.0.4'; });
     await page.evaluate(() => window.browser.openInternal('settings'));
     await page.locator('.update-status').waitFor({ state: 'attached' });
-    const result = await page.evaluate(() => window.browser.checkForUpdates());
+    const updateWindowReady = browser.electronApp.waitForEvent('window', {
+      predicate: async p => { await p.waitForLoadState(); return p.url().endsWith('/index.html'); },
+      timeout: 10000,
+    });
+    await page.evaluate(() => window.browser.newPrivateWindow());
+    const updateWindow = await updateWindowReady;
+    await updateWindow.locator('#private-badge').waitFor();
+    await updateWindow.evaluate(() => window.browser.openInternal('settings'));
+    await updateWindow.locator('.update-status').waitFor({ state: 'attached' });
+    const result = await updateWindow.evaluate(() => window.browser.checkForUpdates());
+    await updateWindow.getByRole('button', { name: 'Open installer' }).waitFor();
+    console.log('PASS update check in private Settings reflects installer status');
     assert.equal(result.state, 'installer-ready', result.error);
     await page.getByRole('button', { name: 'Open installer' }).waitFor();
     const repeat = await page.evaluate(() => window.browser.checkForUpdates());
@@ -227,6 +238,7 @@ async function run() {
     await fs.appendFile(dmg, 'tampered');
     await assert.rejects(page.evaluate(() => window.browser.installUpdate()), /Unexpected installer size/);
     assert.equal((await page.evaluate(() => window.browser.getUpdateStatus())).state, 'error');
+    await updateWindow.locator('.update-status').filter({ hasText: 'Could not check' }).waitFor({ state: 'attached' });
     console.log('Packaged updater verified a public preview and refused a modified disk image');
     console.log('PASS Mac packaged navigation, Command shortcut, Dock activation, and encrypted profile restore');
   } catch (error) {

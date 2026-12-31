@@ -1,8 +1,7 @@
 'use strict';
 
 const { build, version } = require('../package.json');
-const team = process.env.DINO_MAC_TEAM_ID;
-if (team && !/^[A-Z0-9]{10}$/.test(team)) throw new Error('Invalid Apple Developer Team ID');
+const team = require('./mac-notary').signingOptions(process.env)?.team;
 
 module.exports = {
   appId: build.appId,
@@ -21,6 +20,7 @@ module.exports = {
     icon: 'assets/browser-icon.png',
     identity: team || '-',
     hardenedRuntime: Boolean(team),
+    // package-mac.sh submits the tested app and final DMG separately.
     notarize: false,
     extendInfo: {
       NSCameraUsageDescription: 'Dino uses your camera when you allow a website to request it.',
