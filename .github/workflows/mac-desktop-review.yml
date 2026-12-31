@@ -28,4 +28,4 @@ jobs:
           codesign --verify --deep --strict "$RUNNER_TEMP/dino/Dino Browser.app"
           npm ci --ignore-scripts
           export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
-          node test/e2e/mac-desktop-review.js
+          node test/e2e/mac-memory-review.js

@@ -1,0 +1,150 @@
+'use strict';
+// Read aggregate counts on an isolated profile. Keep only weak handles to measured nodes.
+const { launchBrowser } = require('./harness');
+const { startFixtureServers } = require('./fixture-server');
+const { setTimeout: wait } = require('node:timers/promises');
+const log = (label, value) => console.log('MEMORY', label, JSON.stringify(value));
+
+async function review() {
+  const fixture = await startFixtureServers();
+  let browser;
+  try {
+    browser = await launchBrowser({ installedExecutable: process.env.DINO_TEST_EXE, logName: 'mac-memory' });
+    const { electronApp: app, uiPage: ui } = browser;
+    const cdp = await ui.context().newCDPSession(ui);
+    const origin = fixture.httpUrl;
+    await ui.evaluate(() => {
+      window.testShells = [];
+      window.testTiles = [];
+      return window.browser.updateSettings({ autoUpdateApp: false, reduceMotion: true });
+    });
+    await app.evaluate(() => {
+      const inspector = process.getBuiltinModule('node:inspector');
+      const session = new inspector.Session();
+      session.connect();
+      globalThis.collectDino = () => new Promise((resolve, reject) =>
+        session.post('HeapProfiler.collectGarbage', e => e ? reject(e) : resolve()));
+    });
+    const measure = async label => {
+      await wait(550);
+      for (let pass = 0; pass < 2; pass++) {
+        await app.evaluate(() => globalThis.collectDino());
+        await cdp.send('HeapProfiler.collectGarbage');
+        await wait(150);
+      }
+      const { nodes, jsEventListeners } = await cdp.send('Memory.getDOMCounters');
+      const { usedSize } = await cdp.send('Runtime.getHeapUsage');
+      const views = await app.evaluate(({ webContents }, origin) => webContents.getAllWebContents()
+        .filter(wc => wc.getURL().startsWith(origin + '/')).length, origin);
+      const probe = await cdp.send('Runtime.evaluate', { expression: `(() => {
+        const shells = window.testShells.map(ref => ref.deref()).filter(Boolean);
+        const ids = new Set(browserState.tabs.map(t => t.id));
+        return {tabs: ids.size, shells: shells.length, detached: shells.filter(s => !s.isConnected).length,
+          settingsElements: shells.reduce((n, s) => n + s.querySelectorAll('*').length, 0),
+          retainedByUpdate: Boolean(updateStatusLine && shells.some(s => s.contains(updateStatusLine))),
+          retainedByDownloads: Boolean(downloadFolderLine && shells.some(s => s.contains(downloadFolderLine))),
+          detachedTiles: window.testTiles.filter(ref => ref.deref()?.isConnected === false).length,
+          photoIds: tabPhotos.size, staleIds: [...tabPhotos.keys()].filter(id => !ids.has(id)).length,
+          loadingTimers: loadingTimers.size};
+      })()`, returnByValue: true });
+      if (probe.exceptionDetails) throw new Error(probe.result.description);
+      log(label, { ...probe.result.value, views, nodes, jsEventListeners, heapKiB: Math.round(usedSize / 1024) });
+    };
+    const active = id => ui.waitForFunction(id => document.querySelector('.tab.active')?.dataset.tabId === id,
+      id, { timeout: 7000 });
+    const open = async page => {
+      const id = await ui.evaluate(p => window.browser.openInternal(p), page);
+      if (!id) throw new Error('No tab created');
+      await active(id);
+      return id;
+    };
+    const close = async id => {
+      await ui.evaluate(id => window.browser.closeTab(id), id);
+      await ui.waitForFunction(id => ![...document.querySelectorAll('.tab')].some(t => t.dataset.tabId === id),
+        id, { timeout: 7000 });
+    };
+    await measure('initial');
+    for (let i = 1; i <= 12; i++) {
+      const id = await open('settings');
+      await ui.evaluate(() => {
+        window.testShells.push(new WeakRef(document.querySelector('.settings-shell')));
+        window.testTiles.push(new WeakRef(document.querySelector('.tab.active')));
+      });
+      await close(id);
+      if ([1, 6, 12].includes(i)) await measure('closed-settings-' + i);
+    }
+    await close(await open('history'));
+    await wait(3200);
+    await measure('after-history');
+    let current = await open('home');
+    for (let i = 1; i <= 18; i++) {
+      current = await ui.evaluate(async id => {
+        window.testTiles.push(new WeakRef(document.querySelector('.tab.active')));
+        const [, next] = await Promise.all([window.browser.closeTab(id), window.browser.openInternal('home')]);
+        return next;
+      }, current);
+      if (!current) throw new Error('Replacement tab was rate limited');
+      await active(current);
+      if (i % 9 === 0) {
+        await measure('replacements-' + i);
+        await wait(3200);
+      }
+    }
+    await measure('idle');
+    await close(current);
+    await measure('count-decreased');
+
+    const home = await open('home');
+    const handle = await app.browserWindow(ui);
+    const history = () => ui.evaluate(async () => {
+      const back = await window.browser.getNavEntries('back');
+      return { back: back.length, home: back.filter(e => e.page === 'home').length };
+    });
+    log('before-home', await history());
+    for (let i = 1; i <= 3; i++) {
+      await handle.evaluate(win => {
+        for (let j = 0; j < 25; j++) win.webContents.emit('before-input-event',
+          { preventDefault() {} }, { type: 'keyDown', key: 'Home', alt: true });
+      });
+      await wait(300);
+      log('home-' + i * 25, await history());
+    }
+    await handle.dispose();
+    await close(home);
+    await ui.evaluate(() => window.browser.restoreClosedTab());
+    await wait(600);
+    log('reopened-home', await history());
+    const ids = [];
+    for (let i = 0; i < 5; i++) {
+      ids.push(await open('home'));
+      const url = origin + '/normal?i=' + i;
+      await ui.evaluate(url => window.browser.navigate(url), url);
+      await ui.waitForFunction(url => document.querySelector('#address').value === url &&
+        document.querySelector('#reload').getAttribute('aria-label') === 'Reload page', url, { timeout: 8000 });
+      await wait(300);
+      await ui.evaluate(() => window.browser.back());
+      await ui.waitForFunction(() => Boolean(document.querySelector('#internal-page:not([hidden]) #start-page')),
+        null, { timeout: 7000 });
+    }
+    await measure('parked');
+    await ui.evaluate(() => window.browser.clearBrowsingData({
+      timeRange: 'all', history: true, websiteData: true, cache: true,
+    }));
+    let forward = 0;
+    for (const id of ids) {
+      await ui.evaluate(id => window.browser.switchTab(id), id);
+      await active(id);
+      forward += await ui.evaluate(async () => (await window.browser.getNavEntries('forward')).length);
+    }
+    log('accessible-forward', forward);
+    await measure('cleared');
+    await wait(3000);
+    await measure('cleared-idle');
+    for (const id of ids) await close(id);
+    await measure('parked-tabs-closed');
+  } finally {
+    await browser?.close();
+    await fixture.close();
+  }
+}
+review().catch(e => { console.error(e); process.exitCode = 1; });
