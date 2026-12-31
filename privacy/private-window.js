@@ -4,7 +4,7 @@ const IS_MAC = process.platform === 'darwin';
 const stability = require('../mac-stability');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
-const { readTabOrganization, updateTabGroup } = require('../tab-organization');
+const { readTabOrganization, updateTabGroup, neighbourOnClose, settingsTab } = require('../tab-organization');
 const { BrowserWindow, WebContentsView, session, webContents, nativeTheme } = require('electron');
 const { attachSessionPipeline } = require('./request-pipeline');
 const { NavigationService } = require('../navigation-gestures/navigation-service');
@@ -240,6 +240,12 @@ function createPrivateWindowController(deps) {
   }
 
   const navigationService = new NavigationService({
+    focusExistingSettings(tab) {
+      const existing = settingsTab(tabs);
+      if (!existing || existing === tab) return false;
+      activateTab(existing.id);
+      return true;
+    },
     showInternalEntry(tab) {
       if (tab.view && activeTabId === tab.id && !win.isDestroyed()) {
         win.contentView.removeChildView(tab.view);
@@ -296,7 +302,7 @@ function createPrivateWindowController(deps) {
   const mayCreateTab = stability.tabLimit(sendError);
   function createInternalTab(page) {
     if (page === 'settings') {
-      const existing = [...tabs.values()].find(item => item.kind === 'internal' && item.page === page);
+      const existing = settingsTab(tabs);
       if (existing) {
         activateTab(existing.id);
         return existing.id;
@@ -337,6 +343,7 @@ function createPrivateWindowController(deps) {
     const tab = tabs.get(id);
     if (!tab) return;
     const wasActive = activeTabId === id;
+    const next = wasActive && neighbourOnClose(tabs, id);
     if (wasActive && tab.view && !win.isDestroyed()) {
       win.contentView.removeChildView(tab.view);
     }
@@ -352,10 +359,7 @@ function createPrivateWindowController(deps) {
       if (!win.isDestroyed()) win.close();
       return;
     }
-    if (wasActive) {
-      const remaining = [...tabs.values()];
-      if (remaining.length) activateTab(remaining[remaining.length - 1].id);
-    }
+    if (next) return activateTab(next.id);
     sendState();
   }
 

@@ -40,6 +40,10 @@ jobs:
         timeout-minutes: 4
         run: DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser" node test/e2e/mac-stability.js
 
+      - name: Verify Mac window counts when opening Settings and creating and closing tabs
+        timeout-minutes: 2
+        run: DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser" node test/e2e/mac-tab-windows.js
+
       - name: Exercise search, settings and encrypted transfers on Apple Silicon
         timeout-minutes: 3
         run: |

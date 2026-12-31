@@ -44,7 +44,7 @@ async function approveExtension(extension) {
 }
 
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
-const { cleanGroupName, orderTabs, readTabOrganization, updateTabGroup } = require('./tab-organization');
+const { cleanGroupName, orderTabs, readTabOrganization, updateTabGroup, neighbourOnClose, settingsTab } = require('./tab-organization');
 const { cleanTrackingParameters, downloadWarning, sanitizeUserAgentString } = require('./shields');
 const { PrivacyFilterEngine } = require('./privacy/filter-engine');
 const { ListsManager } = require('./privacy/lists-manager');
@@ -1041,6 +1041,12 @@ async function persistAndSendLibrary({ errorMessage } = {}) {
 const snapshotStore = new SnapshotStore();
 
 const navigationService = new NavigationService({
+  focusExistingSettings(tab) {
+    const existing = settingsTab(tabs);
+    if (!existing || existing === tab) return false;
+    activateTab(existing.id);
+    return true;
+  },
   showInternalEntry(tab) {
     if (tab.view && activeTabId === tab.id && browserWindow && !browserWindow.isDestroyed()) {
       browserWindow.contentView.removeChildView(tab.view);
@@ -1177,6 +1183,7 @@ function createToastWindow() {
     closable: IS_MAC,
     focusable: false,
     skipTaskbar: true,
+    hiddenInMissionControl: IS_MAC,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'toast-preload.js'),
@@ -1308,6 +1315,7 @@ function createShieldsPanelWindow(owner) {
     minimizable: false,
     maximizable: false,
     skipTaskbar: true,
+    hiddenInMissionControl: IS_MAC,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'shields-panel-preload.js'),
@@ -1907,7 +1915,7 @@ function createTab(address, existingId, restoring = false) {
 const mayCreateTab = stability.tabLimit(sendError);
 function createInternalTab(page) {
   if (page === 'settings') {
-    const existing = [...tabs.values()].find(item => item.kind === 'internal' && item.page === page);
+    const existing = settingsTab(tabs);
     if (existing) {
       activateTab(existing.id);
       return existing.id;
@@ -1967,8 +1975,15 @@ function restoreSerializedTab(savedTab, deferred = false) {
       entries: [{ kind: 'web', url: savedTab.url, title: savedTab.title || savedTab.url, wcIndex: 0 }],
     };
   }
-  const id = String(nextTabId++);
   const nav = createNavState({ timeline: savedTab.entries, cursor: savedTab.cursor });
+  const current = nav.timeline.at(nav.cursor);
+  if (current.kind === 'internal' && current.page === 'settings' && settingsTab(tabs)) {
+    // Reopening a closed Settings tab should still recover its web history.
+    const adjacent = nav.timeline.findIndex(entry => entry.page !== 'settings');
+    if (adjacent < 0) return createInternalTab('settings');
+    nav.cursor = adjacent;
+  }
+  const id = String(nextTabId++);
   const activeEntry = nav.timeline[nav.cursor];
   const tab = {
     id,
@@ -2080,6 +2095,7 @@ function closeTab(id) {
   const prevKey = tab.activeSiteKey;
   const prevOrigin = tab.activeOrigin;
   const wasActive = activeTabId === id;
+  const next = wasActive && neighbourOnClose(tabs, id);
   if (wasActive && tab.view) {
     browserWindow.contentView.removeChildView(tab.view);
   }
@@ -2102,12 +2118,7 @@ function closeTab(id) {
     return;
   }
 
-  if (wasActive) {
-    const remaining = [...tabs.values()];
-    if (remaining.length) {
-      activateTab(remaining[remaining.length - 1].id);
-    }
-  }
+  if (next) return activateTab(next.id);
   sendState();
 }
 
@@ -2437,6 +2448,7 @@ function createToolbarPanelWindow(owner) {
     minimizable: false,
     maximizable: false,
     skipTaskbar: true,
+    hiddenInMissionControl: IS_MAC,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'toolbar-panel-preload.js'),
@@ -2630,8 +2642,11 @@ ipcMain.handle('toolbar-panel:restart', (event) => {
   assertTrustedToolbarPanelSender(event);
   restartBrowser();
 });
-ipcMain.handle('toolbar-panel:action', async (event, { name, payload } = {}) => {
+ipcMain.handle('toolbar-panel:action', async (event, { name, payload, openId } = {}) => {
   const owner = assertTrustedToolbarPanelSender(event);
+  // The menu renderer is reused. Queued clicks from a dismissed menu must
+  // never create a tab/window or act on a later opening.
+  if (openId !== toolbarPanelOpenId || toolbarPanelOpening || !panelIsVisible(toolbarPanelWindow, owner)) return false;
   const priv = getPrivateController(owner);
   const activeTab = priv ? priv.getActiveTab() : tabs.get(activeTabId);
   const contents = activeTab?.kind === 'web' && !activeTab.error ? activeTab.view.webContents : null;

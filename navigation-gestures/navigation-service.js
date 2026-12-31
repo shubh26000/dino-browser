@@ -241,6 +241,11 @@ class NavigationService {
     }
 
     const target = timeline.at(targetIndex);
+    // A tab can have Settings in its history while a different tab shows it.
+    // Switch before changing this tab's cursor so its web page remains intact.
+    if (target.kind === 'internal' && target.page === 'settings' && this.hooks.focusExistingSettings?.(tab)) {
+      return true;
+    }
     tab.nav.cursor = targetIndex;
     tab.nav.targetRevision += 1;
     tab.nav.reconcileAttempts = 0;
