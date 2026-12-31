@@ -36,7 +36,7 @@ function cleanStatus(raw) {
   };
 }
 
-function createSoundManager({ getStore, save, getWindowForUi }) {
+function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, allWindows }) {
   const records = new Map();
   const windows = new WeakMap();
   const privateSites = new WeakMap();
@@ -131,13 +131,13 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
       panel: state.panel,
       audible: Boolean(record?.audible),
       title: record ? record.contents.getTitle().slice(0, 150) : '',
-      origin, enabled: record?.private ? Boolean(state.privateEnabled) : sound.enabled, site: rule || null,
+      origin, enabled: isPrivateWindow(win) ? Boolean(state.privateEnabled) : sound.enabled, site: rule || null,
       profile: sound.profile, effectiveProfile: profile, eq: sound.profiles[sound.profile], effectiveEq: eq,
       capsule: sound.capsule, shortcut: sound.shortcut, spatial: sound.spatial, width: sound.width, crossfeed: sound.crossfeed, layout: sound.layout,
       spectrum: status.spectrum || null, peak: status.peak ?? null,
       reason: record?.failure || status.reason || 'direct', routed: status.routed || false,
       muted: Boolean(record?.contents.isAudioMuted()),
-      private: Boolean(record?.private),
+      private: isPrivateWindow(win),
       appearance: state.panel ? {
         theme: getStore()?.state.settings?.theme,
         highContrast: Boolean(getStore()?.state.settings?.highContrast),
@@ -146,7 +146,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
       } : null,
       capability: spatialControls({ destinationMaxChannels: status.channels, sampleRate: status.rate }, { sourceChannels: status.sourceChannels, profile }),
       codecs: status.codecSupport || null,
-      sites: record?.private ? [] : Object.entries(sound.sites).map(([key, value]) => ({ origin: key, allowed: value.allow, profile: value.profile })),
+      sites: isPrivateWindow(win) ? [] : Object.entries(sound.sites).map(([key, value]) => ({ origin: key, allowed: value.allow, profile: value.profile })),
     };
     const key = JSON.stringify(payload);
     if (key !== state.sent) {
@@ -158,7 +158,7 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
   }
 
   function refreshAll() {
-    for (const win of new Set([...records.values()].map(({ win }) => win))) refresh(win);
+    for (const win of allWindows()) refresh(win);
   }
 
   function attach(contents, win, active, isWeb, privateWindow = false) {
@@ -254,10 +254,10 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     ipcMain.handle(name, (event, value) => fn(getWindowForUi(event), value));
   }
   ipc('browser:sound-get', ({ win }) => { windowState(win).sent = ''; refresh(win); });
-  ipc('browser:sound-update', ({ win }, value) => {
+  ipc('browser:sound-update', ({ win, privateWindow }, value) => {
     const store = getStore();
     if (!store) return false;
-    if (windowState(win).target?.private && typeof value?.enabled === 'boolean') {
+    if (privateWindow && typeof value?.enabled === 'boolean') {
       windowState(win).privateEnabled = value.enabled;
       refresh(win);
       return true;
@@ -359,9 +359,14 @@ function createSoundManager({ getStore, save, getWindowForUi }) {
     ].join('\n'));
   });
 
-  function clearSites() {
+  function clearSites(privateOwner) {
+    if (privateOwner) {
+      privateSites.delete(privateOwner);
+      refresh(privateOwner);
+      return;
+    }
     if (getStore()) getStore().state.sound.sites = Object.create(null);
-    for (const win of new Set([...records.values()].map(({ win }) => win))) privateSites.delete(win);
+    for (const win of allWindows()) privateSites.delete(win);
     refreshAll();
   }
   return { attach, refresh, clearSites, panel, panelOpen: (win) => Boolean(win && windowState(win).panel) };

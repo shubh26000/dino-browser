@@ -236,7 +236,9 @@ function openFindBar() {
   findQuery.select();
 }
 
+let pendingFind;
 function closeFindBar(returnFocus = true) {
+  pendingFind = undefined;
   findBar.hidden = true;
   document.body.classList.remove('find-open');
   findCount.textContent = '0 of 0';
@@ -246,8 +248,15 @@ function closeFindBar(returnFocus = true) {
 }
 
 function submitFind(forward = true, findNext = true) {
+  if (!findQuery.value) {
+    pendingFind = undefined;
+    findCount.textContent = '0 of 0';
+    run(window.browser.stopFind());
+    return;
+  }
   findCount.textContent = 'Searching…';
-  run(window.browser.findPage(findQuery.value, { forward, findNext, matchCase: findMatchCase.checked }));
+  pendingFind = window.browser.findPage(findQuery.value, { forward, findNext, matchCase: findMatchCase.checked });
+  run(pendingFind);
 }
 
 function cycleChromeFocus(reverse = false) {
@@ -2060,9 +2069,11 @@ function confirmClearData() {
   const form = document.createElement('form');
   form.method = 'dialog';
   const heading = document.createElement('h2');
-  heading.textContent = 'Clear browsing data';
+  heading.textContent = isPrivateWindow ? 'Clear this private window' : 'Clear browsing data';
   const summary = document.createElement('p');
-  summary.textContent = 'The time range covers visits and tabs closed during that period. Selected site data and cache are cleared for all time. Bookmarks stay. Clearing history or site data also removes all saved audio site rules.';
+  summary.textContent = isPrivateWindow
+    ? 'Only this private window is affected. Clearing navigation history or site data also removes its audio rules. Other windows keep their data.'
+    : 'The time range applies to regular visits and closed tabs. Site data and cache cover all time in regular windows. Clearing history or site data resets audio site rules in every window. Bookmarks stay.';
   const rangeLabel = document.createElement('label');
   rangeLabel.textContent = 'Time range';
   const range = document.createElement('select');
@@ -2074,10 +2085,14 @@ function confirmClearData() {
     range.append(option);
   }
   rangeLabel.append(range);
+  if (isPrivateWindow) {
+    range.value = 'all';
+    rangeLabel.hidden = true;
+  }
   const options = document.createElement('div');
   options.className = 'clear-data-options';
   const checks = [];
-  for (const [key, label] of [['history', 'Browsing history'], ['websiteData', 'Cookies and site data'], ['cache', 'Cached files and images']]) {
+  for (const [key, label] of [['history', isPrivateWindow ? 'Back and Forward history' : 'Browsing history'], ['websiteData', 'Cookies and site data'], ['cache', 'Cached files and images']]) {
     const item = document.createElement('label');
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -2432,7 +2447,7 @@ function renderSettingsPage() {
     (value) => saveSetting({ startupBehavior: value }),
   );
   startupBehavior.dataset.settingKey = 'startupBehavior';
-  addSetting('Startup behavior', 'Choose whether to open the start page or restore your previous web tabs.', startupBehavior);
+  addSetting('Startup behavior', 'Open the start page or restore up to 20 tabs. The active tab and pinned tabs take priority.', startupBehavior);
 
   section('appearance', 'Appearance', 'Set the browser frame and start page look.');
   const themePicker = document.createElement('div');
@@ -2701,7 +2716,7 @@ function openSiteDataDialog() {
   toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
   buttonSetting('Manage cookies and site data', 'Inspect stored cookies by site and clear individual domains.', 'Manage site data…', () => openSiteDataDialog());
-  toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Clears local visit history automatically when Dino Browser closes.');
+  toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Removes visits and Back and Forward history on quit. Restored tabs keep only their current page. Choose the start page and unpin or ungroup tabs to skip restoring them.');
   toggleSetting('clearCookiesOnExit', 'Clear cookies and site data on exit', Boolean(library.settings.clearCookiesOnExit), 'Clears session cookies and site storage on exit (useful when extensions enable persistence).');
   toggleSetting('clearCacheOnExit', 'Clear cached files on exit', Boolean(library.settings.clearCacheOnExit), 'Removes HTTP cache files when Dino Browser closes.');
   toggleSetting('persistentHttpCache', 'Keep HTTP & script cache across restarts', Boolean(library.settings.persistentHttpCache), 'Stores HTTP and compiled JS caches on disk (requires restart) for faster repeat page loads while keeping cookies, Service Workers, and site storage temporary in memory unless extensions are enabled.');
@@ -2812,14 +2827,16 @@ function openSiteDataDialog() {
   restartUpdateButton.hidden = true;
   restartUpdateButton.addEventListener('click', () => {
     restartUpdateButton.disabled = true;
+    const button = restartUpdateButton;
     run(window.browser.installUpdate().then((result) => {
+      if (button !== restartUpdateButton) return;
       if (result === 'opened') {
         restartUpdateButton.disabled = false;
         return;
       }
       updateStatusLine.textContent = 'Saving your session before restarting…';
     }).catch((error) => {
-      restartUpdateButton.disabled = false;
+      if (button === restartUpdateButton) button.disabled = false;
       throw error;
     }));
   });
@@ -3331,9 +3348,17 @@ function renderShieldsSettingsPage() {
   internalPage.append(reset);
 }
 
-function renderInternalPage(page, preserveSearch = false) {
-  settingsPageEvents?.abort();
+function disposeSettings() {
+  if (!settingsPageEvents) return;
+  settingsPageEvents.abort();
   settingsPageEvents = undefined;
+  downloadFolderLine = resetDownloadFolderButton = undefined;
+  updateStatusLine = checkUpdateButton = restartUpdateButton = undefined;
+  window.DinoSoundUi?.unmountSettings();
+}
+
+function renderInternalPage(page, preserveSearch = false) {
+  disposeSettings();
   const previousSearch = preserveSearch ? internalPage.querySelector('.page-search') : null;
   const searchQuery = previousSearch?.value || '';
   const onlyDuplicates = previousSearch?.dataset.duplicates === 'yes';
@@ -3812,9 +3837,19 @@ function renderWindowControls() {
 
 function renderState(state) {
   const previousInternalPage = browserState.internalPage;
+  if (!findBar.hidden) {
+    const before = browserState.tabs.find(t => t.id === browserState.activeTabId);
+    const after = state.tabs.find(t => t.id === state.activeTabId);
+    if (before?.id !== after?.id || before?.url !== after?.url || state.internalPage !== previousInternalPage
+        || (after?.isLoading && !before?.isLoading)) {
+      pendingFind = undefined;
+      findCount.textContent = '0 of 0';
+      run(window.browser.stopFind());
+    }
+  }
   const switchedHome = desktopTabs && previousInternalPage === 'home'
     && state.internalPage === 'home' && browserState.activeTabId !== state.activeTabId;
-  if (tabPhotos.size && state.tabs.length < browserState.tabs.length) {
+  if (tabPhotos.size) {
     const openTabs = new Set(state.tabs.map((tab) => tab.id));
     for (const id of tabPhotos.keys()) if (!openTabs.has(id)) tabPhotos.delete(id);
   }
@@ -3841,12 +3876,12 @@ function renderState(state) {
   }
   backButton.disabled = !state.canGoBack;
   forwardButton.disabled = !state.canGoForward;
-  backButton.title = 'Back · Alt+Left';
+  backButton.title = isMac ? 'Back · ⌘[' : 'Back · Alt+Left';
   backButton.setAttribute('aria-label', 'Go back');
-  backButton.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft');
-  forwardButton.title = 'Forward · Alt+Right';
+  backButton.setAttribute('aria-keyshortcuts', isMac ? 'Meta+[' : 'Alt+ArrowLeft');
+  forwardButton.title = isMac ? 'Forward · ⌘]' : 'Forward · Alt+Right';
   forwardButton.setAttribute('aria-label', 'Go forward');
-  forwardButton.setAttribute('aria-keyshortcuts', 'Alt+ArrowRight');
+  forwardButton.setAttribute('aria-keyshortcuts', isMac ? 'Meta+]' : 'Alt+ArrowRight');
   const reloadButton = document.querySelector('#reload');
   const canStop = Boolean(activeTab?.isLoading && !activeTab.internalPage);
   setIcon(reloadButton, canStop ? 'stop' : 'reload');
@@ -3881,8 +3916,8 @@ function renderState(state) {
   }
   internalPage.hidden = !state.internalPage;
   if (!state.internalPage && settingsPageEvents) {
-    settingsPageEvents.abort();
-    settingsPageEvents = undefined;
+    disposeSettings();
+    internalPage.replaceChildren();
   }
   if (switchedHome) renderStartPageContent(true);
   const tabSearchChanged = state.internalPage === 'tab-search'
@@ -4199,8 +4234,8 @@ window.browser.onState((state) => {
   });
 });
 window.browser.onLibrary(setLibrary);
-window.browser.onBookmarkState(({ bookmarks, showBookmarksBar }) => {
-  setLibrary({ ...library, bookmarks, settings: { ...library.settings, showBookmarksBar } });
+window.browser.onBookmarkState(({ bookmarks, settings }) => {
+  setLibrary({ ...library, bookmarks, settings });
 });
 window.browser.onShortcuts((data) => {
   setLibrary({ ...library, startPage: { ...library.startPage, ...data } });
@@ -4238,10 +4273,13 @@ window.browser.onFocusAddress(() => {
 window.browser.onFocusBookmarks(() => bookmarksBar.querySelector('button')?.focus());
 window.browser.onShowFind(() => openFindBar());
 window.browser.onFindNext((options) => submitFind(options?.reverse !== true, false));
-window.browser.onFindResult((result) => {
+window.browser.onFindResult(async (result) => {
+  const request = pendingFind;
+  if (!request || await request.catch(() => null) !== result.requestId || request !== pendingFind || findBar.hidden) return;
   findCount.textContent = `${result.activeMatchOrdinal || 0} of ${result.matchCount || 0}`;
 });
 window.browser.onFindClosed(() => {
+  pendingFind = undefined;
   findBar.hidden = true;
   document.body.classList.remove('find-open');
   findCount.textContent = '0 of 0';

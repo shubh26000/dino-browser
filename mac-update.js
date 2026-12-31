@@ -70,18 +70,27 @@ async function latest(current, signed, cached = null, request = fetch) {
     if (cached && (!feed || compare(feed.version, cached.version) < 0)) throw error;
     return feed;
   }
-  if (listed && (!cached || compare(listed.version, cached.version) >= 0)) return listed;
+  // A successful list can lag the feed. Confirm newer hints against their
+  // release, and check cached installers independently of the listing.
+  let feed;
+  try { feed = await readPreviewFeed(current, request); }
+  catch (error) { if (!listed && !cached) throw error; }
+  const candidates = [feed, cached].filter(Boolean).sort((a, b) => compare(b.version, a.version));
+  for (const candidate of candidates) {
+    if (listed && compare(listed.version, candidate.version) >= 0) return listed;
+    const confirmed = await confirmCandidate(candidate, current, request);
+    if (confirmed) return confirmed;
+  }
+  return listed;
+}
 
-  // A successful list response can be stale. Confirm the specific release
-  // before trusting a newer feed entry or discarding a verified installer.
-  const candidate = cached || await readPreviewFeed(current, request);
-  if (!candidate) return null;
+async function confirmCandidate(candidate, current, request) {
   const response = await request('https://api.github.com/repos/' + repo + '/releases/tags/macos-v' + candidate.version + '-preview',
     { signal: AbortSignal.timeout(15000), redirect: 'error' });
-  if (response.status === 404) return listed;
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error('Release lookup returned ' + response.status);
   const match = selectUpdate([await response.json()], current);
-  if (!match || match.version !== candidate.version) return listed;
+  if (!match || match.version !== candidate.version) return null;
   if (match.digest !== candidate.digest || match.size !== candidate.size) {
     throw new Error('Conflicting Mac installer metadata');
   }
@@ -138,4 +147,21 @@ async function download(directory, update, progress) {
     await fs.promises.rm(temp, { recursive: true, force: true });
   }
 }
-module.exports = { fromReleases, latest, selectUpdate, download, verify };
+// Only prune completed, older Dino downloads after starting the upgraded
+// app. Leave the newest rollback image, current and future installers alone.
+async function pruneInstallers(directory, current) {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Fixed profile cache.
+  const stat = await fs.promises.lstat(directory).catch(() => null);
+  if (!stat?.isDirectory()) return;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Fixed profile cache.
+  const files = await fs.promises.readdir(directory, { withFileTypes: true });
+  const older = files.filter(item => item.isFile()).map(item =>
+    /^Dino-Browser-(\d{1,6}\.\d{1,6}\.\d{1,6})-macOS-arm64-preview\.dmg$/.exec(item.name))
+    .filter(match => match && compare(match[1], current) < 0)
+    .sort((a, b) => compare(b[1], a[1]));
+  for (const [name] of older.slice(1)) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Strict filename allowlist above.
+    await fs.promises.unlink(path.join(directory, name));
+  }
+}
+module.exports = { pruneInstallers, fromReleases, latest, selectUpdate, download, verify };

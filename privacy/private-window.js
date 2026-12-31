@@ -41,6 +41,7 @@ function createPrivateWindowController(deps) {
     malwareGuard,
     getPrimaryLocale,
     registerPrivacyPreload,
+    privateLibrary, rememberOrigin,
     soundManager,
     configurePermissionPolicy,
     handleShortcut,
@@ -366,7 +367,7 @@ function createPrivateWindowController(deps) {
   function sendFindResult(_event, result) {
     if (findBarOpen && !win.isDestroyed()) {
       win.webContents.send('browser:find-result', {
-        matchCount: result.matches,
+        requestId: result.requestId, matchCount: result.matches,
         activeMatchOrdinal: result.activeMatchOrdinal,
       });
     }
@@ -394,6 +395,12 @@ function createPrivateWindowController(deps) {
     tab.error = null;
     const contents = view.webContents;
     pages.add(contents);
+    contents.setZoomMode('isolated');
+    contents.on('did-finish-load', () => {
+      if (tab.view !== view || contents.isDestroyed()) return;
+      contents.setZoomMode('isolated');
+      void contents.setVisualZoomLevelLimits(1, 3).catch(() => {});
+    });
     if (typeof contents.setWebRTCIPHandlingPolicy === 'function') {
       const policy = getEffectiveSitePolicy(initialTargetUrl, getShieldsSettings());
       contents.setWebRTCIPHandlingPolicy(policy.webrtcPolicy);
@@ -414,6 +421,7 @@ function createPrivateWindowController(deps) {
       if (!isAllowedNavigation(url) && !isAllowedViewSource(url)) event.preventDefault();
     });
     contents.on('page-title-updated', (_e, title) => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (tab.kind !== 'web') return;
       tab.title = title || 'Private tab';
       navigationService.syncEntryMetadata(tab, { title: tab.title });
@@ -426,6 +434,7 @@ function createPrivateWindowController(deps) {
       sendState();
     });
     contents.on('did-start-loading', () => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 1500) return;
       if (tab.kind !== 'web') return;
       tab.malwareBlocked = null;
@@ -455,6 +464,7 @@ function createPrivateWindowController(deps) {
       sendState();
     });
     contents.on('did-start-navigation', (_e, navUrl, isInPlace, isMainFrame) => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (!isMainFrame) return;
       tab.topLevelUrl = navUrl;
       tab.blockedRequestCount = 0;
@@ -472,13 +482,16 @@ function createPrivateWindowController(deps) {
       sendState();
     });
     contents.on('did-navigate', () => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       tab.loadingPhase = tab.isLoading ? 'loading' : null;
       tab.topLevelUrl = contents.getURL();
+      if (URL.canParse(tab.topLevelUrl)) rememberOrigin(controller.origins, new URL(tab.topLevelUrl));
       tab.pendingHttpFallback = null;
       navigationService.syncOnDidNavigate(tab, contents);
       sendState();
     });
     contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (!isMainFrame) return;
       tab.topLevelUrl = contents.getURL();
       tab.isLoading = false;
@@ -489,6 +502,7 @@ function createPrivateWindowController(deps) {
       sendState();
     });
     contents.on('did-fail-load', (_e, errorCode, errorDesc, failingUrl, isMainFrame) => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (isMainFrame && errorCode === -20 && tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 2000) return;
       if (isMainFrame && errorCode !== -3) {
         tab.failedNavigation = true;
@@ -662,6 +676,7 @@ function createPrivateWindowController(deps) {
     lock,
     isPrivate: true,
     win,
+    origins: new Map(),
     get session() { return browsingSession(); },
     farbleSecret,
     tabs,
@@ -793,7 +808,7 @@ function createPrivateWindowController(deps) {
     console.error('Could not load private window UI:', error);
   });
   win.webContents.once('did-finish-load', () => {
-    win.webContents.send('browser:library', { ...store.snapshot(), isPrivate: true });
+    win.webContents.send('browser:library', privateLibrary());
     createInternalTab('home');
   });
 

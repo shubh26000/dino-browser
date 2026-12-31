@@ -569,6 +569,9 @@
   window.addEventListener('blur', () => { if (comparing) { comparing = false; run(api.soundCompare(false)); } });
   api.onSoundState((next) => { state = next; repaint(); });
   window.DinoSoundUi = {
+    unmountSettings() {
+      settingsMount = settingsEditor = undefined;
+    },
     mountSettings(root) {
       settingsMount = root;
       settingsEditor = buildEditor(root, true);

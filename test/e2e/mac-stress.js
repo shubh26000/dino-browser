@@ -51,7 +51,7 @@ async function stress() {
     const pid = app.process().pid;
     const cdp = await ui.context().newCDPSession(ui);
     const about = await ui.evaluate(() => window.browser.getAbout());
-    assert.equal(about.version, '2.0.15');
+    assert.equal(about.version, '2.0.16');
     report.version = about.version;
     await app.evaluate(({ app, BrowserWindow }) => {
       const probe = globalThis.dinoProbe = { faults: [], sessions: [], views: [], windows: [] };

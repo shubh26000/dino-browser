@@ -188,3 +188,22 @@ test('Phase 2 BrowserStore persists and validates multi-entry lastSession histor
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('repeated Home preserves Forward, all-history clear closes unreachable contents exactly once', () => {
+  const nav = new NavigationService();
+  let closed = 0;
+  const contents = { close: () => { closed++; }, isDestroyed: () => false };
+  const tab = { view: { webContents: contents }, kind: 'web', nav: createNavState({
+    timeline: [{ kind: 'internal', page: 'home' }, { kind: 'web', url: 'https://example.org/' }],
+  }) };
+  nav.goBack(tab);
+  for (let i = 0; i < 75; i++) nav.pushInternalPage(tab, 'home');
+  assert.equal(nav.canGoForward(tab), true);
+  assert.equal(nav.canGoBack(tab), false);
+  assert.equal(closed, 0);
+  nav.clearTabHistory(tab);
+  nav.clearTabHistory(tab);
+  assert.equal(tab.view, null);
+  assert.equal(closed, 1);
+  assert.equal(nav.canGoForward(tab), false);
+});

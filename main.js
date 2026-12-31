@@ -178,6 +178,8 @@ let privacyMalwareGuard = null;
 let privacyBreakageReporter = null;
 const privateWindowControllers = new Map();
 const soundManager = createSoundManager({
+  isPrivateWindow: win => win !== browserWindow,
+  allWindows: () => [browserWindow, ...Array.from(privateWindowControllers.values(), c => c.win)].filter(Boolean),
   getStore: () => store,
   save: () => persistAndSendLibrary({ errorMessage: 'Sound settings could not be saved.' }),
   getWindowForUi: (event) => {
@@ -262,20 +264,19 @@ function configureAutoUpdater() {
   }
   updateCheckTimer = setTimeout(() => {
     if (store?.state.settings.autoUpdateApp !== false) {
-      void checkForBrowserUpdates(true);
+      void checkForBrowserUpdates();
     }
   }, 15000);
   updateCheckTimer.unref?.();
   const interval = setInterval(() => {
     if (store?.state.settings.autoUpdateApp !== false) {
-      void checkForBrowserUpdates(true);
+      void checkForBrowserUpdates();
     }
   }, 60 * 60 * 1000);
   interval.unref?.();
 }
 
-async function checkForBrowserUpdates(automatic = false) {
-  if (automatic && updateStatus.state === 'installer-ready') return updateStatus;
+async function checkForBrowserUpdates() {
   if (!SUPPORTS_APP_UPDATES) return updateStatus;
   if (['checking', 'downloading', 'downloaded', 'installing'].includes(updateStatus.state)) return updateStatus;
 
@@ -590,6 +591,7 @@ function findTabByOrigin(origin) {
   if (!origin) return undefined;
   return [...tabs.values()].find((candidate) => (
     candidate.kind === 'web'
+    && candidate.view && !candidate.view.webContents.isDestroyed()
     && resolveOrigin(candidate.topLevelUrl || candidate.view.webContents.getURL()) === origin
   ));
 }
@@ -609,15 +611,20 @@ function getPrimaryLocale() {
   return raw.includes('-') ? raw : `${raw}-US`;
 }
 
-function applyWebRtcPolicy(contents, targetUrl) {
+function applyWebRtcPolicy(contents, targetUrl, settings = store?.state.settings) {
   if (!contents || contents.isDestroyed() || !store) return;
-  const policy = getEffectiveSitePolicy(targetUrl || contents.getURL(), store.state.settings);
+  const policy = getEffectiveSitePolicy(targetUrl || contents.getURL(), settings);
   if (typeof contents.setWebRTCIPHandlingPolicy === 'function') {
     contents.setWebRTCIPHandlingPolicy(policy.webrtcPolicy);
   }
 }
 
 function applyWebRtcPoliciesToAllTabs() {
+  for (const controller of privateWindowControllers.values()) {
+    for (const tab of controller.tabs.values()) {
+      applyWebRtcPolicy(tab.view?.webContents, tab.topLevelUrl, controller.getShieldsSettings());
+    }
+  }
   for (const tab of tabs.values()) {
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       applyWebRtcPolicy(tab.view.webContents, tab.topLevelUrl || tab.view.webContents.getURL());
@@ -685,17 +692,25 @@ function recordTabSiteOrigin(tab, rawUrl) {
       clearTimeout(pending.timer);
       pendingForgetTimers.delete(siteKey);
     }
-    let set = trackedOriginsBySiteKey.get(siteKey);
-    if (!set) {
-      set = new Set();
-      trackedOriginsBySiteKey.set(siteKey, set);
-    }
-    set.add(origin);
+    rememberOrigin(trackedOriginsBySiteKey, parsed);
     tab.activeSiteKey = siteKey;
     tab.activeOrigin = origin;
   } catch {
     // Ignore invalid URLs.
   }
+}
+
+function rememberOrigin(registry, url) {
+  if (!['https:', 'http:'].includes(url.protocol)) return;
+  const key = getSiteKey(url.href);
+  if (!key) return;
+  const origins = registry.get(key) || new Set();
+  registry.delete(key);
+  origins.delete(url.origin);
+  origins.add(url.origin);
+  if (origins.size > 64) origins.delete(origins.values().next().value);
+  registry.set(key, origins);
+  if (registry.size > 1024) registry.delete(registry.keys().next().value);
 }
 
 function hasOtherTabForSiteKey(siteKey, excludeTabId) {
@@ -707,9 +722,9 @@ function hasOtherTabForSiteKey(siteKey, excludeTabId) {
   return false;
 }
 
-async function forgetSiteStorageNow(siteKey, origins) {
+async function forgetSiteStorageNow(siteKey, origins, target) {
   try {
-    const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+    const browserSession = target || session.fromPartition(BROWSER_SESSION_PARTITION);
     const storages = ['cookies', 'filesystem', 'indexdb', 'localstorage', 'shadercache', 'websql', 'serviceworkers', 'cachestorage'];
     for (const origin of origins) {
       await browserSession.clearStorageData({ origin, storages });
@@ -722,10 +737,11 @@ async function forgetSiteStorageNow(siteKey, origins) {
         await browserSession.cookies.remove(cookieUrl, cookie.name).catch(() => {});
       }
     }
-    if (!hasOtherTabForSiteKey(siteKey, null)) {
+    if (!target && !hasOtherTabForSiteKey(siteKey, null)) {
       trackedOriginsBySiteKey.delete(siteKey);
     }
   } catch (error) {
+    if (target) throw error;
     console.error('Unable to clear site storage on close:', error);
   }
 }
@@ -970,19 +986,23 @@ function parseBookmarkImport(contents, extension) {
   return entries;
 }
 
-// Only synchronize explicitly shared bookmark data. Keep each window's history,
-// recently closed tabs and site settings out of these notifications.
+function privateLibrary() {
+  const data = getLibraryState();
+  return { ...data, isPrivate: true, history: [], lastSession: { tabs: [], activeIndex: 0 } };
+}
+
+// Only send shared preferences and bookmarks on preference changes.
 const lastBookmarkState = new WeakMap();
 function refreshPrivateBookmarks() {
   if (!privateWindowControllers.size) return;
   const { bookmarks, settings } = store.state;
-  const current = { bookmarks, showBookmarksBar: settings.showBookmarksBar };
+  const current = { bookmarks, settings };
   let snapshot;
   for (const controller of privateWindowControllers.values()) {
     const { win } = controller;
     if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
     if (require('node:util').isDeepStrictEqual(lastBookmarkState.get(controller), current)) continue;
-    snapshot ??= { ...current, bookmarks: bookmarks.map(item => ({ ...item })) };
+    snapshot ??= globalThis.structuredClone(current);
     lastBookmarkState.set(controller, snapshot);
     win.webContents.send('browser:bookmark-state', snapshot);
     controller.updateViewBounds();
@@ -1588,7 +1608,8 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
   contents.on('before-input-event', (event, input) => handleShortcut(event, input, contents));
   contents.setZoomMode('isolated');
   contents.on('did-finish-load', () => {
-    if (contents.isDestroyed()) return;
+    if (contents.isDestroyed() || tab.view !== view) return;
+    contents.setZoomMode('isolated');
     void contents.setVisualZoomLevelLimits(1, 3).catch((error) => {
       if (!/disposed/i.test(error?.message || '')) {
         console.warn('Pinch zoom is unavailable:', error);
@@ -1625,13 +1646,14 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('page-favicon-updated', (_event, favicons) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     void updateTabFaviconFromPage(tab, favicons);
   });
   contents.on('context-menu', (_event, params) => showPageContextMenu(contents, params));
   contents.on('found-in-page', (_event, result) => {
-    if (browserWindow && !browserWindow.isDestroyed()) {
+    if (activeTabId === tab.id && tab.view === view && tab.kind === 'web' && !tab.error && browserWindow && !browserWindow.isDestroyed()) {
       browserWindow.webContents.send('browser:find-result', {
-        matchCount: result.matches,
+        requestId: result.requestId, matchCount: result.matches,
         activeMatchOrdinal: result.activeMatchOrdinal,
       });
     }
@@ -1652,6 +1674,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     }
   });
   contents.on('page-title-updated', (_event, title) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (tab.kind !== 'web') return;
     tab.title = title || 'New tab';
     navigationService.syncEntryMetadata(tab, { title: tab.title });
@@ -1662,6 +1685,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-start-loading', () => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 1500) {
       return;
     }
@@ -1706,6 +1730,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-start-navigation', (_event, navigationUrl, isInPlace, isMainFrame) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (!isMainFrame) return;
     const prevKey = tab.activeSiteKey;
     const prevOrigin = tab.activeOrigin;
@@ -1751,6 +1776,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-navigate', () => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     tab.loadingPhase = tab.isLoading ? 'loading' : null;
     tab.topLevelUrl = contents.getURL();
     tab.pendingHttpFallback = null;
@@ -1763,6 +1789,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (!isMainFrame) return;
     const currentUrl = contents.getURL();
     tab.topLevelUrl = currentUrl;
@@ -1784,6 +1811,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-fail-load', (_event, errorCode, errorDescription, failingUrl, isMainFrame) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (isMainFrame && errorCode === -20 && tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 2000) {
       return;
     }
@@ -2972,6 +3000,7 @@ function openPrivateWindow(protectedSession = false) {
   if (!storeReady || !mayCreateWindow(privateWindowControllers.size)) return null;
   return createPrivateWindowController({
     protectedSession: protectedSession === true,
+    privateLibrary, rememberOrigin,
     app,
     store,
     UI_URL,
@@ -3037,6 +3066,7 @@ function handleShortcut(event, input, sourceContents, controller = null) {
     const wc = tab?.kind === 'web' ? tab.view?.webContents : null;
     if (shortcut.action === 'stop' && !controller.findBarOpen && !tab?.isLoading) return;
     switch (shortcut.action) {
+      case 'clearBrowsingData': controller.win.webContents.send('browser:clear-data'); break;
       case 'bookmark':
         void toggleActiveBookmark(controller).catch(error => controller.sendError(error.message));
         break;
@@ -3639,8 +3669,7 @@ ipcMain.handle('browser:remove-bookmark', async (event, id) => {
   updateViewBounds();
 });
 ipcMain.handle('browser:get-library', (event) => {
-  assertTrustedUiSender(event);
-  return getLibraryState();
+  return assertTrustedUiSender(event) ? privateLibrary() : getLibraryState();
 });
 ipcMain.handle('browser:get-about', (event) => {
   assertTrustedUiSender(event);
@@ -3963,8 +3992,8 @@ ipcMain.handle('perf:stop-artifacts', async (event) => {
   return out;
 });
 ipcMain.handle('privacy:list-site-data', async (event) => {
-  assertTrustedUiSender(event);
-  const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+  const priv = assertTrustedUiSender(event);
+  const browserSession = priv ? priv.session : session.fromPartition(BROWSER_SESSION_PARTITION);
   const cookies = await browserSession.cookies.get({});
   const bySite = new Map();
   for (const cookie of cookies) {
@@ -3979,7 +4008,7 @@ ipcMain.handle('privacy:list-site-data', async (event) => {
     entry.cookieCount += 1;
     entry.origins.add(`${cookie.secure ? 'https' : 'http'}://${cleanHost}`);
   }
-  for (const [siteKey, origins] of trackedOriginsBySiteKey.entries()) {
+  for (const [siteKey, origins] of (priv?.origins || trackedOriginsBySiteKey).entries()) {
     let entry = bySite.get(siteKey);
     if (!entry) {
       entry = { siteKey, cookieCount: 0, origins: new Set() };
@@ -3992,14 +4021,15 @@ ipcMain.handle('privacy:list-site-data', async (event) => {
     .sort((a, b) => b.cookieCount - a.cookieCount || a.siteKey.localeCompare(b.siteKey));
 });
 ipcMain.handle('privacy:clear-site-data', async (event, siteKey) => {
-  assertTrustedUiSender(event);
+  const priv = assertTrustedUiSender(event);
+  const registry = priv?.origins || trackedOriginsBySiteKey;
   const cleanKey = getHostname(siteKey);
   if (!cleanKey) throw new TypeError('Invalid site domain.');
-  const origins = new Set(trackedOriginsBySiteKey.get(cleanKey) || []);
+  const origins = new Set(registry.get(cleanKey) || []);
   origins.add(`https://${cleanKey}`);
   origins.add(`http://${cleanKey}`);
-  await forgetSiteStorageNow(cleanKey, origins);
-  trackedOriginsBySiteKey.delete(cleanKey);
+  await forgetSiteStorageNow(cleanKey, origins, priv ? priv.session : session.fromPartition(BROWSER_SESSION_PARTITION));
+  registry.delete(cleanKey);
   return true;
 });
 ipcMain.handle('privacy:report-breakage', (event, payload) => {
@@ -4152,7 +4182,7 @@ ipcMain.handle('browser:update-settings', async (event, settings) => {
   updateViewBounds();
   syncBackgroundColor();
   if (settings && Object.hasOwn(settings, 'autoUpdateApp') && store.state.settings.autoUpdateApp !== false) {
-    void checkForBrowserUpdates(true);
+    void checkForBrowserUpdates();
   }
   if (store.state.settings.swipeShowPreview === false) {
     snapshotStore.clearAll();
@@ -4341,8 +4371,7 @@ ipcMain.handle('browser:pick-wallpaper', async (event) => {
   return getLibraryState().startPage;
 });
 ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
-  assertTrustedUiSender(event);
-  permissionEvents.length = 0;
+  const priv = assertTrustedUiSender(event);
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     throw new TypeError('Clear data options must be an object.');
   }
@@ -4353,8 +4382,22 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
     cache: options.cache !== false,
   };
   if (!Object.values(selected).some(Boolean)) throw new TypeError('Select at least one type of browsing data to clear.');
+  if (priv) {
+    priv.gestureController.clearPreviews();
+    if (selected.history || selected.websiteData) soundManager.clearSites(priv.win);
+    if (selected.history) {
+      for (const tab of priv.tabs.values()) priv.navigationService.clearTabHistory(tab);
+      priv.sendState();
+    }
+    if (selected.websiteData) {
+      await priv.session.clearStorageData();
+      priv.origins.clear();
+    }
+    if (selected.cache) await priv.session.clearCache();
+    return true;
+  }
+  permissionEvents.length = 0;
   gestureController.clearPreviews();
-  for (const controller of privateWindowControllers.values()) controller.gestureController.clearPreviews();
   if (selected.history || selected.websiteData) soundManager.clearSites();
   if (selected.history) {
     const durations = { hour: 60 * 60 * 1000, day: 24 * 60 * 60 * 1000, week: 7 * 24 * 60 * 60 * 1000, month: 30 * 24 * 60 * 60 * 1000 };
@@ -4364,10 +4407,6 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
       recentlyClosedTabs.length = 0;
       for (const tab of tabs.values()) navigationService.clearTabHistory(tab);
       sendState();
-      for (const controller of privateWindowControllers.values()) {
-        for (const tab of controller.tabs.values()) controller.navigationService.clearTabHistory(tab);
-        controller.sendState();
-      }
     } else {
       const cutoff = Date.now() - Object.getOwnPropertyDescriptor(durations, timeRange).value;
       store.clearHistorySince(cutoff);
@@ -4380,7 +4419,10 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
   if (!saved) return false;
   try {
     const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
-    if (selected.websiteData) await browserSession.clearStorageData();
+    if (selected.websiteData) {
+      await browserSession.clearStorageData();
+      trackedOriginsBySiteKey.clear();
+    }
     if (selected.cache) await browserSession.clearCache();
   } catch (error) {
     console.error('Unable to clear site data:', error);
@@ -4445,6 +4487,11 @@ function captureLastSession() {
   if (!storeReady) return;
   const restorableTabs = [...tabs.values()].flatMap((tab) => {
     const serialized = navigationService.serializeTabHistory(tab);
+    if (serialized && store.state.settings.clearHistoryOnExit) {
+      const current = serialized.entries.at(serialized.cursor);
+      serialized.entries = current ? [current] : [];
+      serialized.cursor = 0;
+    }
     return serialized && shouldSaveTab(tab, serialized) ? [{ id: tab.id, ...serialized, ...readTabOrganization(tab) }] : [];
   });
   const activeIndex = restorableTabs.findIndex((tab) => tab.id === activeTabId);
@@ -4533,7 +4580,7 @@ function openPrimaryWindow(launchUrl) {
   browserWindow.webContents.on('context-menu', (_event, params) => showPageContextMenu(browserWindow.webContents, params));
   browserWindow.webContents.on('found-in-page', (_event, result) => {
     browserWindow.webContents.send('browser:find-result', {
-      matchCount: result.matches,
+      requestId: result.requestId, matchCount: result.matches,
       activeMatchOrdinal: result.activeMatchOrdinal,
     });
   });
@@ -4603,6 +4650,10 @@ function openPrimaryWindow(launchUrl) {
   });
   browserWindow.webContents.once('did-finish-load', () => {
     if (browserWindow !== owner || SHOW_THEME_GALLERY) return;
+    if (MAC_PREVIEW) {
+      void require('./mac-update').pruneInstallers(path.join(app.getPath('userData'), 'MacUpdates'), app.getVersion())
+        .catch(error => console.warn('Unable to prune old preview installers', error.message));
+    }
     sendLibrary();
     const savedSession = store.state.lastSession;
     const afterUpdate = savedSession.resumeAfterUpdateFrom && savedSession.resumeAfterUpdateFrom !== app.getVersion();
@@ -4808,6 +4859,10 @@ app.on('before-quit', (event) => {
   const s = store.state.settings;
   if (s.clearHistoryOnExit) {
     store.clearHistory();
+    // The last window may have closed before Quit.
+    const saved = store.state.lastSession;
+    store.setLastSession(saved.tabs.map(tab => tab.entries
+      ? { ...tab, entries: [tab.entries.at(tab.cursor)], cursor: 0 } : tab), saved.activeIndex, saved.resumeAfterUpdateFrom);
   }
   const savingProfile = persistStore();
   flushTasks.push(savingProfile);
