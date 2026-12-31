@@ -174,6 +174,78 @@ async function review() {
       for (let i = 0; i < 3; i++) app.emit('second-instance', {}, [process.execPath, u]);
     }, url);
     await measure('threeExplicitUrlLaunches');
+    // Use genuine launches against the disposable profile as well as deterministic events.
+    const runFile = require('node:util').promisify(require('node:child_process').execFile);
+    const launch = async suffix => {
+      await runFile(process.env.DINO_TEST_EXE, ['--user-data-dir=' + browser.profileDir, url + suffix],
+        { timeout: 10000 });
+      await measure('executable' + suffix);
+    };
+    await app.evaluate(({ app }) => {
+      globalThis.inputs = 0;
+      app.on('second-instance', () => { globalThis.inputs++; });
+    });
+    await launch('?visible');
+    await closeOwner();
+    await launch('?closed');
+    log('realSecondInstances', await app.evaluate(() => globalThis.inputs));
+    await reopen(null);
+    await wait(3200);
+    // Run Dino's real context menu handler without leaving an OS menu open in CI.
+    const choose = async (action, id) => {
+      await app.evaluate(({ Menu }, action) => {
+        const popup = Menu.prototype.popup;
+        Menu.prototype.popup = function () {
+          Menu.prototype.popup = popup;
+          const item = this.items.find(item => item.label === action);
+          if (action === 'Add tab to group') item.submenu.items[0].click();
+          else item.click();
+        };
+      }, action);
+      await ui.evaluate(id => window.browser.showTabContextMenu(id), id);
+    };
+    const first = await ui.locator('.tab.active').getAttribute('data-tab-id');
+    await choose('Pin tab', first);
+    await wait(350);
+    const burst = () => ui.evaluate(() => Promise.all(Array.from({ length: 14 }, () => window.browser.newTab())));
+    log('rapidNewTab', (await burst()).filter(Boolean).length);
+    await closeOwner();
+    await reopen(null);
+    await measure('pinnedDuringCooldown');
+    const selection = async label => log(label, await ui.evaluate(() => ({
+      active: document.querySelectorAll('.tab.active').length, groups: document.querySelectorAll('.tab-group-button').length,
+      tabs: document.querySelectorAll('.tab').length, address: document.querySelector('#address').value,
+    })));
+    await selection('pinnedSelection');
+    await wait(3500);
+    await selection('pinnedAfterCooldown');
+    const pinned = await ui.locator('.tab').first().getAttribute('data-tab-id');
+    await choose('Unpin tab', pinned);
+    await choose('Close other tabs', pinned);
+    await choose('Add tab to group', pinned);
+    await wait(400);
+    await selection('groupBefore');
+    const created = (await burst()).filter(Boolean);
+    await ui.evaluate(ids => Promise.all(ids.map(id => window.browser.closeTab(id))), created);
+    await ui.locator('.tab-group-button').first().click();
+    await wait(450);
+    await selection('groupDuringCooldown');
+    await wait(3300);
+    await selection('groupAfterCooldown');
+    await closeOwner();
+    await reopen(null);
+    await ui.evaluate(() => window.browser.updateSettings({ reduceMotion: false }));
+    await wait(3300);
+    const plus = await ui.locator('#new-tab').boundingBox();
+    await measure('beforeFastPointer');
+    for (let i = 0; i < 8; i++) await ui.mouse.click(plus.x + plus.width / 2, plus.y + plus.height / 2);
+    await wait(2000);
+    await measure('afterFastPointer8');
+    await wait(3200);
+    await measure('afterFastPointerIdle');
+    await closeOwner();
+    await gc('extraGC');
+    await reopen(null);
     log('errors', browser.logs.rendererErrors.length);
   } finally {
     await browser?.close();
