@@ -1,0 +1,36 @@
+name: Stage verified Mac 2.0.16 preview
+on:
+  push:
+    branches: [test/mac-216-stage]
+permissions:
+  actions: read
+  attestations: read
+  contents: write
+jobs:
+  stage:
+    if: github.repository == 'shubh26000/dino-browser'
+    timeout-minutes: 8
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52915766706
+          name: mac-arm64-48afeb96c5f109c7ca0d0b9d5c8cd1fa9a8fc78c
+      - name: Verify provenance of all three files and upload to a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: shubh26000/dino-browser
+        run: |
+          set -euo pipefail
+          sha=48afeb96c5f109c7ca0d0b9d5c8cd1fa9a8fc78c
+          tag=macos-v2.0.16-preview
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$sha"
+          test "$(gh run view 52915766706 --json conclusion --jq .conclusion)" = success
+          files=(Dino-Browser-2.0.16-macOS-arm64-preview.{dmg,zip})
+          sha256sum -- "${files[@]}" | cmp - SHA256SUMS
+          for f in "${files[@]}" SHA256SUMS; do
+            gh attestation verify "$f" -R "$GH_REPO" --source-ref "refs/tags/$tag" --source-digest "$sha" --signer-workflow "$GH_REPO/.github/workflows/macos-preview.yml"
+          done
+          cat SHA256SUMS
+          gh release create "$tag" --draft --prerelease --verify-tag --title "Dino Browser 2.0.16 for macOS (Apple Silicon Preview)" --notes "Apple Silicon preview, ad hoc signed and not notarized." "${files[@]}" SHA256SUMS
