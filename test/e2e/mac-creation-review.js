@@ -57,6 +57,51 @@ async function review() {
       }, { key, repeats, shift });
       await handle.dispose();
     };
+    if (version === '2.0.16') {
+      // A removed player can retain its entire parent subtree in the audio preload.
+      await ui.evaluate(u => window.browser.navigate(u), url);
+      await ui.waitForFunction(u => document.querySelector('#address').value === u &&
+        document.querySelector('#reload').getAttribute('aria-label') === 'Reload page', url);
+      await wait(500);
+      const mediaGc = async (label, count = 0) => {
+        if (count) await browser.evalInWebView('/normal', `(() => {
+          const block = document.createElement('section');
+          const media = document.createElement('video');
+          block.append(media);
+          for (let i = 0; i < ${count}; i++) block.append(document.createElement('span'));
+          document.body.append(block);
+          media.volume = 0.6;
+          media.dispatchEvent(new Event('volumechange'));
+          block.remove();
+        })()`);
+        await wait(650);
+        log('media-' + label, await app.evaluate(async ({ webContents }, url) => {
+          const wc = webContents.getAllWebContents().find(w => w.getURL() === url);
+          const client = wc.debugger;
+          client.attach('1.3');
+          try {
+            for (let i = 0; i < 3; i++) await client.sendCommand('HeapProfiler.collectGarbage');
+            return await client.sendCommand('Memory.getDOMCounters');
+          } finally { client.detach(); }
+        }, url));
+      };
+      await mediaGc('baseline');
+      await mediaGc('off', 1000);
+      log('soundAllow', await ui.evaluate(() => window.browser.soundSite({ action: 'allow' })));
+      await wait(500);
+      await mediaGc('on', 1000);
+      await mediaGc('replace', 2000);
+      await ui.evaluate(() => window.browser.soundUpdate({ enabled: false }));
+      await wait(3000);
+      await mediaGc('disabled');
+      await ui.evaluate(() => window.browser.soundSite({ action: 'allow' }));
+      await wait(350);
+      await mediaGc('tinyReplacement', 1);
+      const audioTab = await ui.locator('.tab.active').getAttribute('data-tab-id');
+      await ui.evaluate(() => window.browser.newTab());
+      await ui.evaluate(id => window.browser.closeTab(id), audioTab);
+      await wait(800);
+    }
     await measure(version);
     for (let i = 1; i <= 3; i++) {
       await ui.click('#new-tab');
@@ -118,7 +163,7 @@ async function review() {
           listeners: [app, session.defaultSession].map(e => e.eventNames().reduce((n, k) => n + e.listenerCount(k), 0)) };
       }));
     };
-    const reopen = async launch => {
+    const reopen = async (launch, expectTabs = true) => {
       const ready = app.waitForEvent('window', { predicate: async p => {
         await p.waitForLoadState();
         return p.url().endsWith('/index.html');
@@ -133,7 +178,8 @@ async function review() {
       }, launch);
       ui = await ready;
       ui.setDefaultTimeout(8000);
-      await ui.waitForSelector('.tab');
+      if (expectTabs) await ui.waitForSelector('.tab');
+      else await ui.waitForSelector('#new-tab');
     };
     await ui.evaluate(() => window.browser.updateSettings({ startupBehavior: 'home' }));
     await closeOwner();
@@ -210,7 +256,7 @@ async function review() {
     const burst = () => ui.evaluate(() => Promise.all(Array.from({ length: 14 }, () => window.browser.newTab())));
     log('rapidNewTab', (await burst()).filter(Boolean).length);
     await closeOwner();
-    await reopen(null);
+    await reopen(null, false);
     await measure('pinnedDuringCooldown');
     const selection = async label => log(label, await ui.evaluate(() => ({
       active: document.querySelectorAll('.tab.active').length, groups: document.querySelectorAll('.tab-group-button').length,
@@ -219,8 +265,13 @@ async function review() {
     await selection('pinnedSelection');
     await wait(3500);
     await selection('pinnedAfterCooldown');
+    if (!await ui.locator('.tab').count()) {
+      await ui.click('#new-tab');
+      await wait(450);
+      await selection('pinnedAfterManualNewTab');
+    }
     const pinned = await ui.locator('.tab').first().getAttribute('data-tab-id');
-    await choose('Unpin tab', pinned);
+    if (await ui.locator('.pinned-tab').count()) await choose('Unpin tab', pinned);
     await choose('Close other tabs', pinned);
     await choose('Add tab to group', pinned);
     await wait(400);
