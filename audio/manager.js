@@ -39,7 +39,6 @@ function cleanStatus(raw) {
 function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, allWindows }) {
   const records = new Map();
   const windows = new WeakMap();
-  const privateSites = new WeakMap();
   let tick;
   let saveTimer;
   function scheduleSave() {
@@ -53,10 +52,14 @@ function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, a
     return windows.get(win);
   }
 
-  function config() { return getStore()?.state.sound || normalizeSound(); }
-  function siteRules(record, origin) {
-    // eslint-disable-next-line security/detect-object-injection -- Site dictionary keyed by URL origin.
-    return record.private ? privateSites.get(record.win)?.get(origin) : config().sites[origin];
+  // A private window inherits the initial curve, never regular site rules.
+  // Keep its edits in the existing weakly owned window state.
+  function config(win) {
+    const shared = getStore()?.state.sound || normalizeSound();
+    if (!win || !isPrivateWindow(win)) return shared;
+    const state = windowState(win);
+    state.sound ??= normalizeSound({ ...shared, enabled: false, sites: {} });
+    return state.sound;
   }
 
   function attached(win, base = [...records.values()]) {
@@ -69,10 +72,11 @@ function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, a
       || matching.find((record) => record.active());
   }
 
-  function descriptor(record) {
-    const sound = config();
+  function descriptor(record, win = record?.win) {
+    const sound = config(win);
     const origin = record ? soundSite(record.contents.getURL()) : '';
-    const rule = origin && record ? siteRules(record, origin) : null;
+    // eslint-disable-next-line security/detect-object-injection -- Normalized origins in a null-prototype site dictionary.
+    const rule = origin && record ? sound.sites[origin] : null;
     const profile = rule?.profile || sound.profile;
     // eslint-disable-next-line security/detect-object-injection -- Known audio profile or codec name.
     const eq = rule?.eq || sound.profiles[profile];
@@ -91,7 +95,7 @@ function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, a
     const spatialAllowed = (sound.spatial !== 'virtual' || (caps.virtualSurroundAllowed && !battery))
       && (sound.spatial !== 'wide' || caps.showStereoWidth);
     const policy = {
-      enabled: (record.private ? winState.privateEnabled : sound.enabled) && Boolean(origin) && rule?.allow === true && record.isWeb() && !record.bypass && !record.contents.isAudioMuted(),
+      enabled: sound.enabled && Boolean(origin) && rule?.allow === true && record.isWeb() && !record.bypass && !record.contents.isAudioMuted(),
       eq,
       width: sound.width,
       spatial: spatialAllowed ? sound.spatial : 'off',
@@ -124,14 +128,14 @@ function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, a
     const choice = choose(matching);
     state.target = state.panel && matching.includes(state.target) ? state.target : choice;
     const record = state.target;
-    const { sound, origin, rule, profile, eq } = descriptor(record);
+    const { sound, origin, rule, profile, eq } = descriptor(record, win);
     const status = record?.status || {};
     const payload = {
       visible: sound.capsule === 'always' || (sound.capsule === 'audio' && state.visible),
       panel: state.panel,
       audible: Boolean(record?.audible),
       title: record ? record.contents.getTitle().slice(0, 150) : '',
-      origin, enabled: isPrivateWindow(win) ? Boolean(state.privateEnabled) : sound.enabled, site: rule || null,
+      origin, enabled: sound.enabled, site: rule || null,
       profile: sound.profile, effectiveProfile: profile, eq: sound.profiles[sound.profile], effectiveEq: eq,
       capsule: sound.capsule, shortcut: sound.shortcut, spatial: sound.spatial, width: sound.width, crossfeed: sound.crossfeed, layout: sound.layout,
       spectrum: status.spectrum || null, peak: status.peak ?? null,
@@ -235,8 +239,8 @@ function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, a
       record.failure = 'silent';
       const { sound, origin, rule } = descriptor(record);
       if (origin && rule?.allow) {
-        if (record.private) privateSites.get(record.win)?.set(origin, { allow: false, profile: null });
-        else { setSoundSite(sound, origin, 'block'); void save(); }
+        setSoundSite(sound, origin, 'block');
+        if (!record.private) void save();
       }
     }
     refresh(record.win);
@@ -257,8 +261,8 @@ function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, a
   ipc('browser:sound-update', ({ win, privateWindow }, value) => {
     const store = getStore();
     if (!store) return false;
-    if (privateWindow && typeof value?.enabled === 'boolean') {
-      windowState(win).privateEnabled = value.enabled;
+    if (privateWindow) {
+      windowState(win).sound = patchSound(config(win), value);
       refresh(win);
       return true;
     }
@@ -294,11 +298,10 @@ function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, a
     if (record && action === 'allow') record.bypass = false;
     if (record && ['allow', 'remember', 'remove'].includes(action)) record.failure = null;
     if (privateWindow) {
-      if (action === 'allow') windowState(win).privateEnabled = true;
-      if (!privateSites.has(win)) privateSites.set(win, new Map());
-      const site = privateSites.get(win);
-      if (action === 'remove') site.delete(origin);
-      else site.set(origin, { allow: action !== 'block', profile: null });
+      if (action === 'remember') return false;
+      const sound = config(win);
+      if (action === 'allow') sound.enabled = true;
+      setSoundSite(sound, origin, action);
     } else {
       const sound = config();
       if (action === 'allow') sound.enabled = true;
@@ -339,7 +342,7 @@ function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, a
       },
       {
         label: 'Hide Sound while this tab plays',
-        enabled: Boolean(record?.audible && config().capsule === 'audio'),
+        enabled: Boolean(record?.audible && config(win).capsule === 'audio'),
         click: () => { record.hidden = true; windowState(win).visible = false; refresh(win); },
       },
       { label: 'Open Sound settings', click: () => sendSoundMessage(win, 'browser:sound-settings') },
@@ -361,15 +364,17 @@ function createSoundManager({ getStore, save, getWindowForUi, isPrivateWindow, a
 
   function clearSites(privateOwner) {
     if (privateOwner) {
-      privateSites.delete(privateOwner);
+      config(privateOwner).sites = Object.create(null);
       refresh(privateOwner);
       return;
     }
     if (getStore()) getStore().state.sound.sites = Object.create(null);
-    for (const win of allWindows()) privateSites.delete(win);
+    for (const win of allWindows()) {
+      if (isPrivateWindow(win) && windows.get(win)?.sound) windows.get(win).sound.sites = Object.create(null);
+    }
     refreshAll();
   }
-  return { attach, refresh, clearSites, panel, panelOpen: (win) => Boolean(win && windowState(win).panel) };
+  return { attach, refresh, clearSites, shortcut: win => config(win).shortcut, panel, panelOpen: (win) => Boolean(win && windowState(win).panel) };
 }
 
 module.exports = { capsuleVisibility, cleanStatus, createSoundManager };

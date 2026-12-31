@@ -988,7 +988,7 @@ function parseBookmarkImport(contents, extension) {
 
 function privateLibrary() {
   const data = getLibraryState();
-  return { ...data, isPrivate: true, history: [], lastSession: { tabs: [], activeIndex: 0 } };
+  return { ...data, sound: normalizeSound(), isPrivate: true, history: [], lastSession: { tabs: [], activeIndex: 0 } };
 }
 
 // Only send shared preferences and bookmarks on preference changes.
@@ -3043,7 +3043,7 @@ function handleShortcut(event, input, sourceContents, controller = null) {
     return;
   }
   if (input.type === 'keyDown' && !input.isAutoRepeat && input.alt && input.shift && !input.control && !input.meta
-    && input.code === (store?.state.sound?.shortcut ?? 'KeyS')) {
+    && input.code === soundManager.shortcut(controller?.win || browserWindow)) {
     const win = controller?.win || browserWindow;
     if (win && !win.isDestroyed()) {
       event.preventDefault();

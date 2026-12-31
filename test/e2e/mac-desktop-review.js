@@ -137,7 +137,11 @@ async function review() {
     const theme = p => p.evaluate(() => document.body.classList.contains('palette-ember'));
     log('ember chosen in private', { saved: (await library(ui)).settings.theme, regular: await theme(ui), private: await theme(priv) });
     log('private sound settings', await sound(priv));
-    await priv.evaluate(() => window.browser.soundUpdate({ enabled: false }));
+    const oldProfile = (await library(ui)).sound.profile;
+    assert.deepEqual(Object.keys((await library(priv)).sound.sites), []);
+    await priv.evaluate(profile => window.browser.soundUpdate({ enabled: false, profile }),
+      oldProfile === 'speakers' ? 'headphones' : 'speakers');
+    assert.equal((await library(ui)).sound.profile, oldProfile);
     log('global EQ after private disable', (await library(ui)).sound.enabled);
     await open(priv, 'history');
     const showsHistory = () => priv.evaluate(() => document.body.innerText.includes('Fixture Normal'));
@@ -151,6 +155,12 @@ async function review() {
     await priv.evaluate(() => window.browser.soundSite({ action: 'allow' }));
     log('private EQ before', await sound(priv));
     log('cookie before', await cookies(true));
+    const sites = await priv.evaluate(() => window.browser.listSiteData());
+    const site = sites.find(s => s.cookieCount > 0 && s.origins.includes(origin));
+    assert.ok(site, 'Private origin is present in its own site list');
+    await priv.evaluate(key => window.browser.clearSiteData(key), site.siteKey);
+    assert.deepEqual(await cookies(false), { private: [], regular: ['regular'] });
+    await cookies(true);
     await priv.evaluate(() => window.browser.clearBrowsingData({ timeRange: 'all', history: false, cache: false, websiteData: true }));
     log('cookie after private clear', await cookies(false));
     await key(app, priv, process.platform === 'darwin' ? 'Backspace' : 'Delete', true);
@@ -246,6 +256,25 @@ async function review() {
     await after.evaluate(() => window.browser.back());
     await wait(1100);
     log('previous page after restart', await after.locator('#address').inputValue());
+    // Cross the restore boundary using one new page and twenty lightweight
+    // local fixtures. Last selected must survive even beyond position 20.
+    await after.evaluate(() => window.browser.updateSettings({ clearHistoryOnExit: false }));
+    for (let i = 0; i < 20; i++) {
+      if (i === 10) await wait(3300);
+      const id = await after.evaluate(url => window.browser.newTab(url), origin + '/normal?restore=' + i);
+      assert.ok(id);
+    }
+    const selected = origin + '/normal?restore=19';
+    await after.waitForFunction(url => document.querySelectorAll('.tab').length === 21 &&
+      document.querySelector('#address').value === url &&
+      document.querySelector('#reload').getAttribute('aria-label') === 'Reload page', selected, { timeout: 20000 });
+    await wait(1400);
+    await browser.close({ keepProfile: true });
+    browser = null;
+    browser = await launchBrowser({ installedExecutable, userDataDir: profile, logName: 'desktop-review-limit' });
+    await browser.uiPage.waitForFunction(url => document.querySelectorAll('.tab').length === 20 &&
+      document.querySelector('#address').value === url, selected, { timeout: 12000 });
+    log('restore cap with active tab 21', (await library(browser.uiPage)).lastSession.tabs.length);
 
   } finally {
     await browser?.close();
