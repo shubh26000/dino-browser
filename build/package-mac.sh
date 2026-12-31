@@ -31,7 +31,17 @@ hdiutil create -ov -volname 'Dino Browser' -srcfolder "$stage" -format UDZO "$wo
 if [[ -n "${DINO_MAC_TEAM_ID:-}" ]]; then
   DINO_MAC_DMG_IDENTITY="$identity" node build/mac-notary.js dmg "$app" "$work/$name.dmg"
 fi
-hdiutil verify "$work/$name.dmg"
+# The indexing service can briefly hold a just-created image on hosted Macs.
+for attempt in 1 2 3 4; do
+  if hdiutil verify "$work/$name.dmg" 2>"$work/verify.log"; then
+    break
+  fi
+  cat "$work/verify.log" >&2
+  if [[ "$attempt" == 4 ]] || ! grep -Fq 'Resource temporarily unavailable' "$work/verify.log"; then
+    exit 1
+  fi
+  sleep "$((attempt * 2))"
+done
 # Recreate the ZIP after stapling so it contains the same app as the DMG.
 ditto -c -k --keepParent "$app" "$work/$name.zip"
 unzip -tq "$work/$name.zip"

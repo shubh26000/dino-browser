@@ -6,7 +6,7 @@ const path = require('node:path');
 // Only fixed event names and aggregate counts are allowed on disk. No page,
 // profile, key text, user-controlled strings or private tab details.
 const events = new Set([
-  'start', 'activate', 'secondary', 'link', 'queued', 'queue-full', 'window-open', 'window-close',
+  'start', 'activate', 'open-url', 'secondary', 'link', 'queued', 'queue-full', 'window-open', 'window-close',
   'window-limit', 'pointer', 'middle', 'shortcut', 'repeat-blocked', 'menu', 'internal',
   'page', 'restore', 'tab-open', 'tab-close', 'tab-limit', 'group-rollback', 'ready', 'quit',
 ]);

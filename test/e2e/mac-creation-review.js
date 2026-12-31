@@ -242,6 +242,17 @@ async function review() {
       for (let i = 0; i < 3; i++) app.emit('second-instance', {}, [process.execPath, u]);
     }, url);
     await measure('threeExplicitUrlLaunches');
+    const nativeUrl = url + '?native';
+    const handled = await app.evaluate(({ app }, u) => {
+      let accepted = 0;
+      const event = { preventDefault() { accepted++; } };
+      app.emit('open-url', event, 'about:blank');
+      app.emit('open-url', event, u);
+      return accepted;
+    }, nativeUrl);
+    assert.equal(handled, 1);
+    await ui.waitForFunction(u => document.querySelector('#address').value === u, nativeUrl);
+    assert.equal(await ui.locator('.tab').count(), 5);
     // Use genuine launches against the disposable profile as well as deterministic events.
     const runFile = require('node:util').promisify(require('node:child_process').execFile);
     const launch = async suffix => {

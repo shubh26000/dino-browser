@@ -63,6 +63,10 @@ Dino Browser performs **no background telemetry, analytics, or crash-report uplo
 
 ---
 
+### Local window diagnostics on Mac
+
+Dino keeps up to 256 recent window and tab events in `window-events.json` in its local profile and keeps one previous run in `window-events.previous.json`. The files contain event categories, timestamps, a process ID, the regular tab count and a combined window count. They exclude URLs, page titles, keystrokes and private tab details. Dino never uploads these logs. You can delete them after quitting Dino.
+
 ### Sound processing
 
 Sound processing is off by default and requires the site to be allowed. Supported audio remains in its page renderer. Dino does not request microphone access, record media or send audio over the network. When the Sound interface is visible, the renderer can send 24 coarse frequency levels and a quantized peak to the browser UI. Diagnostics copied by the user contain capabilities and routing status, without site addresses or device names.

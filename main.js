@@ -4792,9 +4792,8 @@ async function loadBrowserStore() {
 
 if (hasSingleInstanceLock) {
   traceWindow('start');
-  app.on('second-instance', (_event, argv) => {
+  const receiveLaunch = url => {
     if (quitPhase !== 'idle') return;
-    const url = extractLaunchUrl(argv);
     traceWindow(url ? 'link' : 'secondary');
     if (!browserWindow || browserWindow.isDestroyed()) {
       if (!url) return;
@@ -4806,7 +4805,17 @@ if (hasSingleInstanceLock) {
     browserWindow.focus();
     if (url && primaryReady) createTab(url);
     else queueLaunch(url);
-  });
+  };
+  app.on('second-instance', (_event, argv) => receiveLaunch(extractLaunchUrl(argv)));
+  if (IS_MAC) {
+    // Launch Services may send a URL before the encrypted profile is ready.
+    app.on('open-url', (event, url) => {
+      if (typeof url !== 'string' || !isAllowedNavigation(url)) return;
+      event.preventDefault();
+      traceWindow('open-url');
+      receiveLaunch(url);
+    });
+  }
 
   const disableNetPredictionFlagPath = path.join(app.getPath('userData'), 'disable-net-prediction.flag');
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- Fixed flag in the user profile.
