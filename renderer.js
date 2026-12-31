@@ -88,7 +88,7 @@ newTabButton.append(makeIcon('add'));
 newTabButton.setAttribute('aria-label', 'New tab');
 newTabButton.setAttribute('aria-keyshortcuts', isMac ? 'Meta+T' : 'Control+T');
 newTabButton.title = 'New tab';
-newTabButton.addEventListener('click', () => run(window.browser.newTab()));
+newTabButton.addEventListener('click', event => run(window.browser.newTab(undefined, event.detail ? 'pointer' : 'shortcut')));
 // The Mac frame supplies its own drag area. Keep the plus outside the moving,
 // scrollable strip so it stays mounted across tab title and loading changes.
 if (isMac) {
@@ -4515,7 +4515,7 @@ tabsElement.addEventListener('wheel', (event) => {
 newTabButton.addEventListener('auxclick', (event) => {
   if (event.button === 1) {
     event.preventDefault();
-    run(window.browser.newTab());
+    run(window.browser.newTab(undefined, 'middle'));
   }
 });
 let pendingSearch;

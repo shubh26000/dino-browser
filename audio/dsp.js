@@ -504,14 +504,15 @@
         roots = roots.slice(0, 16);
       }
       const found = media.find((element) => !inspect(element)) || media.find((element) => !element.paused);
-      if (found) selected = found;
-      void start(selected);
+      const candidate = found || selected?.deref();
+      selected = candidate?.isConnected ? new WeakRef(candidate) : null;
+      void start(selected?.deref());
     }
 
     function setPolicy(_event, next) {
       policy = next || {};
       clearTimeout(scanTimer);
-      if (!policy.enabled) { stop('direct'); return; }
+      if (!policy.enabled) { selected = null; stop('direct'); return; }
       if (route) {
         try {
           updateLayout(context, policy.spatial === 'virtual' ? 2 : route.channels);
@@ -544,12 +545,13 @@
     for (const event of ['playing', 'seeked', 'volumechange']) {
       document.addEventListener(event, ({ target }) => {
         if (!policy.enabled || policy.compare || route || !['AUDIO', 'VIDEO'].includes(target.tagName)) return;
-        selected = target;
+        selected = new WeakRef(target);
         void start(target);
       }, listen);
     }
     window.addEventListener('pointerup', () => { if (policy.enabled && !route && !policy.compare) scan(); }, listen);
     window.addEventListener('pagehide', () => {
+      selected = null;
       stop('direct');
       clearTimeout(scanTimer);
       clearTimeout(deviceTimer);

@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('browser', {
   platform: process.platform,
   navigate: (address) => ipcRenderer.invoke('browser:navigate', address),
-  newTab: (address) => ipcRenderer.invoke('browser:new-tab', address),
+  newTab: (address, source) => ipcRenderer.invoke('browser:new-tab', address, source),
   reorderTab: (fromId, toId) => ipcRenderer.invoke('browser:reorder-tab', fromId, toId),
   showTabContextMenu: (id) => ipcRenderer.invoke('browser:show-tab-menu', id),
   updateTabGroup: (id, action, value) => ipcRenderer.invoke('browser:tab-group', id, action, value),

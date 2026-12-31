@@ -742,6 +742,7 @@ function createPrivateWindowController(deps) {
 
   const privWinWcId = win.webContents.id;
   privateWindowControllers.set(privWinWcId, controller);
+  deps.traceWindow?.('window-open');
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => {
@@ -789,6 +790,7 @@ function createPrivateWindowController(deps) {
     gestureController.cancelActive('window-closed');
     gestureOverlayManager.destroy();
     privateWindowControllers.delete(privWinWcId);
+    deps.traceWindow?.('window-close');
     const openTabs = [...tabs.values()];
     tabs.clear();
     tabsByWebContentsId.clear();

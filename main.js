@@ -138,6 +138,23 @@ let activeToolbarMenu = null;
 let lastClosedToolbarMenu = { kind: null, at: 0 };
 const ANCHORED_PANEL_BLUR_GUARD_MS = 100;
 let browserWindow;
+let primaryReady = false;
+const pendingLinks = [];
+const windowLog = IS_MAC && hasSingleInstanceLock && !SHOW_THEME_GALLERY
+  ? require('./mac-lifecycle').lifecycleLog(app.getPath('userData')) : null;
+function traceWindow(event) {
+  windowLog?.record(event, tabs.size, privateWindowControllers.size + (browserWindow && !browserWindow.isDestroyed() ? 1 : 0));
+}
+
+function queueLaunch(url) {
+  if (!url) return;
+  if (pendingLinks.length >= 12) {
+    traceWindow('queue-full');
+    return;
+  }
+  pendingLinks.push(url);
+  traceWindow('queued');
+}
 let toastWindow;
 let shieldsPanelWindow;
 let shieldsPanelReady = false;
@@ -1661,7 +1678,10 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
   stability.handlePageOpens(contents, () => (
     browserWindow && !browserWindow.isDestroyed() && browserWindow.isFocused() && activeTabId === tab.id
     && tab.view === view && tab.kind === 'web' && !tab.error
-  ), isAllowedNavigation, createTab);
+  ), isAllowedNavigation, url => {
+    traceWindow('page');
+    createTab(url);
+  });
   contents.on('will-navigate', (event, url) => {
     if (!isAllowedNavigation(url) && !isAllowedViewSource(url)) {
       event.preventDefault();
@@ -1935,12 +1955,16 @@ function createTab(address, existingId, restoring = false) {
   };
   navigationService.ensureNav(tab, { initialUrl: targetUrl, initialTitle: 'Loading…' });
   tabs.set(id, tab);
+  traceWindow('tab-open');
   attachWebViewToTab(tab, targetUrl);
   activateTab(id);
   return id;
 }
 
-const mayCreateTab = stability.tabLimit(sendError);
+const mayCreateTab = stability.tabLimit(message => {
+  traceWindow('tab-limit');
+  sendError(message);
+});
 function createInternalTab(page) {
   if (page === 'settings') {
     const existing = settingsTab(tabs);
@@ -1979,6 +2003,7 @@ function createInternalTab(page) {
   };
   navigationService.ensureNav(tab, { initialInternalPage: page });
   tabs.set(id, tab);
+  traceWindow('tab-open');
   activateTab(id);
   return id;
 }
@@ -2038,6 +2063,7 @@ function restoreSerializedTab(savedTab, deferred = false) {
     nav,
   };
   tabs.set(id, tab);
+  traceWindow('tab-open');
   if (activeEntry.kind === 'web') {
     if (deferred) {
       tab.pendingRestore = true;
@@ -2131,6 +2157,7 @@ function closeTab(id) {
   tab.view = null;
   snapshotStore.clearTab(id);
   tabs.delete(id);
+  traceWindow('tab-close');
   if (prevKey) {
     scheduleForgetSiteIfNeeded(prevKey, prevOrigin, id);
   }
@@ -2701,7 +2728,10 @@ ipcMain.handle('toolbar-panel:action', async (event, { name, payload, openId } =
     return getToolbarPanelPayload();
   }
   hideToolbarPanel();
-  if (name === 'newTab') (priv?.createTab || createTab)();
+  if (name === 'newTab') {
+    if (!priv) traceWindow('menu');
+    (priv?.createTab || createTab)();
+  }
   else if (name === 'newPrivateWindow') openPrivateWindow();
   else if (name === 'toggleFullscreen') {
     stability.toggleFullscreen(owner);
@@ -2997,9 +3027,13 @@ const mayCreateWindow = stability.creationLimit(5, 3, full => sendError(full
   ? 'Close a private window before opening another.'
   : 'Dino paused rapid window creation. Try again in a few seconds.'));
 function openPrivateWindow(protectedSession = false) {
-  if (!storeReady || !mayCreateWindow(privateWindowControllers.size)) return null;
+  if (!storeReady || !mayCreateWindow(privateWindowControllers.size)) {
+    traceWindow('window-limit');
+    return null;
+  }
   return createPrivateWindowController({
     protectedSession: protectedSession === true,
+    traceWindow,
     privateLibrary, rememberOrigin,
     app,
     store,
@@ -3057,6 +3091,9 @@ function handleShortcut(event, input, sourceContents, controller = null) {
   }
   const shortcut = resolveBrowserShortcut(input);
   if (!shortcut) return;
+  if (!controller && ['newTab', 'privateWindow', 'restoreClosedTab', 'settings'].includes(shortcut.action)) {
+    traceWindow(input.isAutoRepeat ? 'repeat-blocked' : 'shortcut');
+  }
   if (input.isAutoRepeat && !['zoomIn', 'zoomOut', 'nextTab', 'previousTab', 'findNext'].includes(shortcut.action)) {
     event.preventDefault();
     return;
@@ -3308,13 +3345,14 @@ ipcMain.handle('browser:navigate', (event, address) => {
   if (priv) return priv.navigateActiveTab(address);
   return navigateActiveTab(address);
 });
-ipcMain.handle('browser:new-tab', (event, address) => {
+ipcMain.handle('browser:new-tab', (event, address, source) => {
   const priv = assertTrustedUiSender(event);
   if (priv) {
     if (address === undefined || address === '') return priv.createTab();
     if (typeof address === 'string') return priv.createTab(address);
     throw new TypeError('New tab address must be text.');
   }
+  traceWindow(['pointer', 'middle', 'shortcut'].includes(source) ? source : 'internal');
   if (address === undefined || address === '') return createTab();
   if (typeof address === 'string') return createTab(address);
   throw new TypeError('New tab address must be text.');
@@ -3343,7 +3381,13 @@ ipcMain.handle('browser:tab-group', (event, id, action, value) => {
     if (collapsed && members.some((tab) => tab.id === ownerActive)) {
       const next = [...ownerTabs.values()].find((tab) => tab.group?.id !== id && !tab.group?.collapsed);
       if (next) (priv?.activateTab || activateTab)(next.id);
-      else (priv?.createTab || createTab)();
+      else if (!(priv?.createTab || createTab)()) {
+        // Never leave a collapsed group with its active member still visible.
+        updateTabGroup(ownerTabs, id, { collapsed: false });
+        (priv?.sendState || sendState)();
+        if (!priv) traceWindow('group-rollback');
+        return false;
+      }
     }
   } else {
     return false;
@@ -4522,16 +4566,18 @@ function captureLastSession() {
 // Native window creation can itself trigger another macOS activation.
 let creatingPrimaryWindow = false;
 function createWindow(launchUrl = null) {
+  queueLaunch(launchUrl);
   if (creatingPrimaryWindow || (browserWindow && !browserWindow.isDestroyed())) return;
   creatingPrimaryWindow = true;
   try {
-    openPrimaryWindow(launchUrl);
+    openPrimaryWindow();
   } finally {
     creatingPrimaryWindow = false;
   }
 }
 
-function openPrimaryWindow(launchUrl) {
+function openPrimaryWindow() {
+  primaryReady = false;
   findBarOpen = false;
   fullscreenChromeVisible = false;
   browserWindow = new BrowserWindow({
@@ -4631,6 +4677,7 @@ function openPrimaryWindow(launchUrl) {
     if (IS_MAC && quitPhase === 'idle' && storeReady) scheduleLibrarySave();
   });
   const owner = browserWindow;
+  traceWindow('window-open');
   browserWindow.on('closed', () => {
     if (browserWindow !== owner) return;
     clearTimeout(toastTimer);
@@ -4640,7 +4687,9 @@ function openPrimaryWindow(launchUrl) {
     toastWindow = undefined;
     const openTabs = [...tabs.values()];
     browserWindow = undefined;
+    primaryReady = false;
     tabs.clear();
+    traceWindow('window-close');
     activeTabId = undefined;
     for (const tab of openTabs) {
       if (tab.view && !tab.view.webContents.isDestroyed()) {
@@ -4661,15 +4710,22 @@ function openPrimaryWindow(launchUrl) {
       delete savedSession.resumeAfterUpdateFrom;
       scheduleLibrarySave();
     }
-    if ((afterUpdate || store.state.settings.startupBehavior === 'continue') && savedSession.tabs.length) {
-      const restored = savedSession.tabs.slice(0, 20).map((tab) => restoreSerializedTab(tab, true));
-      activateTab(restored[Math.min(savedSession.activeIndex, restored.length - 1)]);
-      if (launchUrl) createTab(launchUrl);
-    } else {
-      for (const tab of savedSession.tabs.filter((item) => item.pinned || item.group).slice(0, 20)) restoreSerializedTab(tab, true);
-      if (launchUrl) createTab(launchUrl);
+    const resume = (afterUpdate || store.state.settings.startupBehavior === 'continue') && savedSession.tabs.length;
+    const initial = resume ? savedSession.tabs : savedSession.tabs.filter(item => item.pinned || item.group);
+    if (initial.length) traceWindow('restore');
+    const restored = initial.slice(0, 20).map(tab => restoreSerializedTab(tab, true));
+    // Consume incoming links only after restore. Do not cover one with Home.
+    const links = pendingLinks.splice(0);
+    for (const url of links) createTab(url);
+    if (!activeTabId && !resume && !links.length) createInternalTab('home');
+    if (!activeTabId) {
+      // A cooldown can reject Home after restoring pinned or grouped tabs.
+      const preferred = restored.at(resume ? savedSession.activeIndex : 0);
+      if (tabs.size) activateTab(tabs.has(preferred) ? preferred : tabs.keys().next().value);
       else createInternalTab('home');
     }
+    primaryReady = true;
+    traceWindow('ready');
   });
 }
 
@@ -4735,12 +4791,21 @@ async function loadBrowserStore() {
 }
 
 if (hasSingleInstanceLock) {
+  traceWindow('start');
   app.on('second-instance', (_event, argv) => {
-    if (!browserWindow || browserWindow.isDestroyed()) return;
+    if (quitPhase !== 'idle') return;
+    const url = extractLaunchUrl(argv);
+    traceWindow(url ? 'link' : 'secondary');
+    if (!browserWindow || browserWindow.isDestroyed()) {
+      if (!url) return;
+      if (!storeReady || creatingPrimaryWindow) queueLaunch(url);
+      else createWindow(url);
+      return;
+    }
     if (browserWindow.isMinimized()) browserWindow.restore();
     browserWindow.focus();
-    const launchUrl = extractLaunchUrl(argv);
-    if (launchUrl) createTab(launchUrl);
+    if (url && primaryReady) createTab(url);
+    else queueLaunch(url);
   });
 
   const disableNetPredictionFlagPath = path.join(app.getPath('userData'), 'disable-net-prediction.flag');
@@ -4817,6 +4882,7 @@ nativeTheme.on('updated', () => {
   }
 });
 app.on('activate', () => {
+  traceWindow('activate');
   if (hasSingleInstanceLock && IS_MAC && storeReady && !privateWindowControllers.size && quitPhase === 'idle' && (!browserWindow || browserWindow.isDestroyed())) {
     createWindow();
   }
@@ -4841,6 +4907,8 @@ app.on('before-quit', (event) => {
   clearTimeout(librarySaveTimer);
   clearInterval(listUpdateTimer);
   const flushTasks = [];
+  traceWindow('quit');
+  if (windowLog) flushTasks.push(windowLog.flush());
   for (const [siteKey, pending] of pendingForgetTimers.entries()) {
     clearTimeout(pending.timer);
     pendingForgetTimers.delete(siteKey);

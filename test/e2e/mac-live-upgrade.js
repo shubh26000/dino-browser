@@ -26,10 +26,10 @@ for image in plistlib.loads(sys.stdin.buffer.read())['images']:
                 sys.exit(0)
 `, dmg], { input: images, encoding: 'utf8' }).trim();
   };
-  const dmg = path.join(userDataDir, 'MacUpdates', 'Dino-Browser-2.0.15-macOS-arm64-preview.dmg');
+  const dmg = path.join(userDataDir, 'MacUpdates', 'Dino-Browser-2.0.16-macOS-arm64-preview.dmg');
   try {
     const ui = old.uiPage;
-    assert.equal((await ui.evaluate(() => window.browser.getAbout())).version, '2.0.14');
+    assert.equal((await ui.evaluate(() => window.browser.getAbout())).version, '2.0.15');
     encrypted = await old.electronApp.evaluate(async ({ safeStorage }) =>
       (await safeStorage.encryptStringAsync('Dino migration fixture')).toString('base64'));
     await ui.evaluate(() => window.browser.updateSettings({ macGlass: 'clear' }));
@@ -52,10 +52,10 @@ for image in plistlib.loads(sys.stdin.buffer.read())['images']:
     }
     await ui.getByRole('button', { name: 'Open installer' }).waitFor({ timeout: 120000 });
     assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).state, 'installer-ready');
-    assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).availableVersion, '2.0.15');
+    assert.equal((await ui.evaluate(() => window.browser.getUpdateStatus())).availableVersion, '2.0.16');
     execFileSync('hdiutil', ['verify', dmg]);
     assert.equal(execFileSync('shasum', ['-a', '256', dmg], { encoding: 'utf8' }).split(' ')[0],
-      'c8ea4e85f89c2323582b5d7ec17a34ff4076f7a0d0076460c58070df571dd3c1');
+      '208ea17404883bc4aebf3534115d1a28fdbef9b8717d4a486fa29f29648965ea');
     execFileSync('xattr', ['-p', 'com.apple.quarantine', dmg]);
     await ui.getByRole('button', { name: 'Open installer' }).click();
     for (let attempt = 0; attempt < 60 && !mount; attempt++) {
@@ -63,7 +63,7 @@ for image in plistlib.loads(sys.stdin.buffer.read())['images']:
       mount = mountedVolume();
     }
     assert.ok(mount?.startsWith('/Volumes/'), 'Open installer must mount the verified image');
-    console.log('Public 2.0.14 downloaded 2.0.15 and Open installer mounted the verified DMG');
+    console.log('Public 2.0.15 downloaded 2.0.16 and Open installer mounted the verified DMG');
   } finally {
     await old.electronApp.close();
   }
@@ -79,7 +79,7 @@ for image in plistlib.loads(sys.stdin.buffer.read())['images']:
   assert.equal(identity('old'), identity('reference'), 'Installed image must match the reference app');
   const next = await start('old');
   try {
-    assert.equal((await next.uiPage.evaluate(() => window.browser.getAbout())).version, '2.0.15');
+    assert.equal((await next.uiPage.evaluate(() => window.browser.getAbout())).version, '2.0.16');
     const decrypted = await next.electronApp.evaluate(({ safeStorage }, data) =>
       safeStorage.decryptStringAsync(Buffer.from(data, 'base64')), encrypted);
     assert.equal(typeof decrypted === 'string' ? decrypted : decrypted.result, 'Dino migration fixture');
@@ -90,7 +90,7 @@ for image in plistlib.loads(sys.stdin.buffer.read())['images']:
     assert.equal(startPage.notes, 'Mac upgrade fixture');
     assert.deepEqual(startPage.shortcuts, [{ id: 'fixture', title: 'Saved link', url: 'https://example.org/' }]);
     console.log('PASS encrypted data, Liquid Glass, pinned wallpaper, shortcuts and Quick Notes');
-    console.log('Public 2.0.15 launched and retained 2.0.14 preferences');
+    console.log('Public 2.0.16 launched and retained 2.0.15 preferences');
   } finally {
     await next.electronApp.close();
   }
