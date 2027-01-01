@@ -1,6 +1,6 @@
 package com.shubh26000.dinobrowser.browser
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -34,7 +35,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -109,23 +112,24 @@ internal fun BrowserStart(
     ) {
         val shortScreen = maxHeight < 485.dp
         Box(engine?.source(Modifier.matchParentSize()) ?: Modifier.matchParentSize()) {
-            Crossfade(
-                targetState = wallpaperBitmap,
-                modifier = Modifier.matchParentSize(),
-                animationSpec = tween(DinoMotion.duration(motion, 235, 90), easing = DinoMotion.standard),
-                label = "start wallpaper"
-            ) { photo ->
-                Box(Modifier.fillMaxSize()) {
-                    if (photo == null) {
-                        Box(
-                            Modifier.matchParentSize().background(
-                                Brush.verticalGradient(listOf(Color(palette.raised), Color(palette.background)))
-                            )
-                        )
-                    } else {
-                        Image(photo, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                    }
+            // Only fade a freshly decoded photo. Two translucent full-screen layers
+            // would double the blending work at high resolutions.
+            val opacity = remember(photo) { Animatable(if (wallpaperBitmap == null) 0f else 1f) }
+            LaunchedEffect(wallpaperBitmap, motion) {
+                if (wallpaperBitmap != null && opacity.value < 1f) {
+                    opacity.animateTo(1f, tween(DinoMotion.duration(motion, 235, 90), easing = DinoMotion.standard))
                 }
+            }
+            if (wallpaperBitmap != null) {
+                Image(
+                    wallpaperBitmap,
+                    contentDescription = null,
+                    modifier = Modifier.matchParentSize().graphicsLayer {
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        alpha = opacity.value
+                    },
+                    contentScale = ContentScale.Crop
+                )
             }
             Box(
                 Modifier.matchParentSize().background(

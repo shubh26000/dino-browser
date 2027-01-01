@@ -79,17 +79,20 @@ internal fun HomeSweep(tabId: String, modifier: Modifier) {
     if (LocalDinoMotion.current != MotionMode.System) return
     val phase = remember(tabId) { Animatable(0f) }
     LaunchedEffect(phase) { phase.animateTo(1f, tween(420)) }
-    Canvas(modifier) {
-        if (phase.value < 1f) {
-            val x = size.width * (phase.value * 2.6f - 1.25f)
-            drawRect(
-                Brush.linearGradient(
-                    listOf(Color.Transparent, Color.White.copy(alpha = .14f), Color.Transparent),
-                    Offset(x, 0f),
-                    Offset(x + size.width, size.width * .12f)
-                )
-            )
+    // Record the gradient once and translate its layer. Leave the wallpaper and
+    // glass source stationary when the light passes over them.
+    Canvas(
+        modifier.graphicsLayer {
+            translationX = size.width * (phase.value * 2.6f - 1.25f)
         }
+    ) {
+        drawRect(
+            Brush.linearGradient(
+                listOf(Color.Transparent, Color.White.copy(alpha = .14f), Color.Transparent),
+                Offset.Zero,
+                Offset(size.width, size.width * .12f)
+            )
+        )
     }
 }
 

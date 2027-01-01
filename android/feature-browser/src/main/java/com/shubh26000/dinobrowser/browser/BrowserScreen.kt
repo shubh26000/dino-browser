@@ -84,6 +84,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -399,6 +400,13 @@ private fun BrowserWindow(
         deckStorage?.edit()?.putString("queue", photos.order().joinToString(","))?.apply()
     }
     val homePhoto = tabPhotos.getValue(tab.id)
+    if (!privateMode && tab.atHome && page == BrowserPage.Browser && !editing && overlay == null) {
+        LaunchedEffect(homePhoto) {
+            // Decode only the current card after the Home animation has settled.
+            delay(500)
+            prepareTabPhoto(context, homePhoto)
+        }
+    }
     val detectedOutput = currentSoundOutput()
     MediaLifecycle(tabs, activity, data.preferences.soundBackground && !privateMode)
     if (!privateMode) AndroidMediaControls(activity, tab, data.preferences.mediaNotification && !tab.atHome)
@@ -730,7 +738,8 @@ private fun BrowserWindow(
         canSampleWeb && (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Shields || overlay == BrowserOverlay.Sound)
     )
     val matchColors = !privateMode && preferences.matchSiteColors && preferences.theme != BrowserTheme.HighContrast
-    val wallpaper = homePhoto.takeIf { page == BrowserPage.Browser && tab.atHome && !privateMode }
+    // Keep the tiny tint sample across a round trip to the tab tray.
+    val wallpaper = homePhoto.takeIf { (page == BrowserPage.Browser || page == BrowserPage.Tabs) && tab.atHome && !privateMode }
     val wallpaperBackdrop = rememberWallpaperGlass(
         wallpaper.takeIf {
             matchColors || (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Start) && glassQuality.tier != GlassTier.Solid
@@ -750,7 +759,7 @@ private fun BrowserWindow(
     val site = preferences.sites[host] ?: SitePreferences()
     val policy = ShieldPolicy.resolve(preferences, site)
     val themeTarget = when {
-        !matchColors || page != BrowserPage.Browser -> null
+        !matchColors || (page != BrowserPage.Browser && page != BrowserPage.Tabs) -> null
         tab.atHome -> wallpaperBackdrop?.tone
         tab.error == null && !policy.blockScripts -> tab.siteColor?.let { Color(it) }
         else -> null
@@ -908,9 +917,12 @@ private fun BrowserWindow(
     val roleRequest = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (Build.VERSION.SDK_INT >= 29) alreadyDefault = roleManager?.isRoleHeld(RoleManager.ROLE_BROWSER) == true
     }
-    val useDefault: (() -> Unit)? = if (!privateMode &&
+    val roleAvailable = remember(roleManager, privateMode) {
+        !privateMode && Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true
+    }
+    val useDefault: (() -> Unit)? = if (roleAvailable &&
         Build.VERSION.SDK_INT >= 29 &&
-        roleManager?.isRoleAvailable(RoleManager.ROLE_BROWSER) == true &&
+        roleManager != null &&
         !alreadyDefault
     ) {
         { roleRequest.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)) }
@@ -1260,7 +1272,11 @@ private fun BrowserWindow(
     if (!privateMode) MediaPermissionPrompt(context, tabs)
     Box(Modifier.fillMaxSize().onGloballyPositioned { rootPosition = it.positionInWindow() }) {
         Scaffold(
-            modifier = Modifier.fillMaxSize().background(if (preferences.tintSystemBars) chrome else Color(palette.background))
+            // Read the animated tint in the draw phase. A composition read here rebuilds
+            // the entire browser window on every frame of a wallpaper or site change.
+            modifier = Modifier.fillMaxSize().drawBehind {
+                drawRect(if (preferences.tintSystemBars) chrome else Color(palette.background))
+            }
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .then(if (overlay == null) Modifier.imePadding() else Modifier)
                 .browserShortcuts { event ->
@@ -1385,7 +1401,9 @@ private fun BrowserWindow(
             }
         ) { insets ->
             val body = Modifier.fillMaxSize().padding(insets)
-            val internalPage = if (page == BrowserPage.Browser) {
+            // The tab morph already supplies the transition. Avoid fading a second
+            // display-sized buffer and all its contents underneath it.
+            val internalPage = if (page == BrowserPage.Browser || (page == BrowserPage.Tabs && motionMode == MotionMode.System)) {
                 body
             } else {
                 body.revealDinoContent(page, distance = if (page == BrowserPage.Tabs) 0.dp else 12.dp, initialAlpha = .76f)

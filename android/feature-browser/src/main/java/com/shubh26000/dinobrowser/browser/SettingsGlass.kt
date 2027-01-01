@@ -46,7 +46,6 @@ internal fun BrowserGlassScene(modifier: Modifier, highContrast: Boolean, conten
                             radius = extent * .46f
                         )
                         onDrawBehind {
-                            drawRect(base)
                             drawRect(upperGlow)
                             drawRect(lowerGlow)
                         }

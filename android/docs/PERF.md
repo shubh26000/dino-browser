@@ -44,6 +44,24 @@ All three benchmarks completed on Android 16.1 with WebView 158. Each scenario u
 
 The 60 Hz target still needs validation on physical devices. Both emulator animation scenarios exceeded the frame budget.
 
+## 120 Hz phone measurements against Android preview 0.6.22
+
+A Galaxy S24 Ultra (SM-S928B, API 37) reported 120 Hz at 1440 × 3120 at each stage. In a separate offline, release-mode test app, the baseline and candidate each ran twice with the same photo order. Each run opened a new tab, showed the tab tray, returned and closed the tab five times, then opened Settings, returned, loaded a local document and scrolled it four times. The test invoked the shortcut handler and WebView flings inside its own activity. It excluded app launch.
+
+| Android window frame duration (p95) | 0.6.22 | 0.6.23 candidate |
+| --- | ---: | ---: |
+| Tab transitions combined | 18.10 ms | 12.70 ms |
+| Open new tab | 17.44 ms | 12.70 ms |
+| Show tray | 38.07 ms | 30.98 ms |
+| Return from tray | 17.72 ms | 12.28 ms |
+| Close tab | 18.32 ms | 12.32 ms |
+| Scroll local document | 11.89 ms | 11.85 ms |
+| Open Settings | 48.07 ms | 49.59 ms |
+| First local page load | 63.91 ms | 72.01 ms |
+| All measured frames | 17.34 ms | 13.43 ms |
+
+These are pooled nearest-rank percentiles of Android FrameMetrics TOTAL_DURATION. Rendering stages overlap, so duration alone cannot establish the presented frame rate. Comparing each frame to its own DEADLINE, 81 of 3,166 baseline frames and 81 of 3,164 candidate frames missed it. Both runs per build sampled one Settings entry and one page load each. Those small samples varied considerably. The results support a lower typical cost for tab transitions. They do not demonstrate locked 120 fps, smoother live YouTube playback or a lower overall missed-frame rate.
+
 ## Physical-device release gates
 
 Run matched passes on low-end API 30, mid-range API 33–34, and a recent flagship. Compare cold start and memory to the 0.5.0 build and capture GPU traces before approving Tier 0 budgets. The targets are p95 frame time at or below 16.6 ms at 60 Hz, up to 4 ms added GPU time, up to 50 ms added cold start, and up to 40 MB added memory. Compare API 37.2 native Haze only if the app enables that path in a future build.

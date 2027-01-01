@@ -104,30 +104,34 @@ private val wallpapers = object : LruCache<WallpaperSize, ImageBitmap>(16 * 1024
     override fun sizeOf(key: WallpaperSize, value: ImageBitmap): Int = value.width * value.height * 4
 }
 
+private suspend fun loadPhoto(context: android.content.Context, size: WallpaperSize) = withContext(Dispatchers.IO) {
+    wallpapers.get(size) ?: readWallpaper(
+        context,
+        size.resource,
+        BitmapFactory.Options().apply {
+            inScaled = false
+            inSampleSize = size.sample
+        }
+    )?.also { it.prepareToDraw() }?.asImageBitmap()?.also { wallpapers.put(size, it) }
+}
+
+internal suspend fun prepareTabPhoto(context: android.content.Context, resource: Int) {
+    val size = WallpaperSize(resource, 4)
+    if (wallpapers.get(size) == null) loadPhoto(context, size)
+}
+
 @Composable
 internal fun rememberWallpaperBitmap(resource: Int?, sample: Int): ImageBitmap? {
     val context = LocalContext.current
-    val resources = context.resources
-    val size = resource?.let { WallpaperSize(it, sample) }
-    val initial = remember(size) { size?.let(wallpapers::get) }
+    val size = resource?.let { WallpaperSize(it, sample) } ?: return null
     return key(size) {
-        val bitmap by produceState(initial, size, resources) {
-            if (size == null) {
-                value = null
-            } else {
-                value = withContext(Dispatchers.IO) {
-                    wallpapers.get(size) ?: readWallpaper(
-                        context,
-                        size.resource,
-                        BitmapFactory.Options().apply {
-                            inScaled = false
-                            inSampleSize = size.sample
-                        }
-                    )?.asImageBitmap()?.also { wallpapers.put(size, it) }
-                }
-            }
+        val cached = remember { wallpapers.get(size) }
+        if (cached != null) {
+            cached
+        } else {
+            val bitmap by produceState<ImageBitmap?>(null, context) { value = loadPhoto(context, size) }
+            bitmap
         }
-        bitmap
     }
 }
 
