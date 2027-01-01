@@ -1,0 +1,39 @@
+name: Android 0.6.21 to 0.6.22 live installer test
+on:
+  push:
+    branches: [qa/android-0622-in-app]
+permissions:
+  contents: read
+jobs:
+  live-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify the public 0.6.21 base APK
+        run: |
+          curl -fsSL --retry 3 -o /tmp/dino-old.apk https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.21/Dino-Browser-Android-0.6.21-build28-preview.apk
+          echo 'abc532c26a664e8a81fb268c1cfabdb14a063137f7ca1ab4893e9dfa9152d75c  /tmp/dino-old.apk' | sha256sum -c -
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check the live update using Android Package Installer
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: false
+          # The runner's resolver can return a host-only loopback address for
+          # api.github.com. Resolve public names in the isolated guest instead.
+          emulator-options: '-no-window -dns-server 1.1.1.1,1.0.0.1 -memory 3072 -gpu swangle -feature -Vulkan -no-snapshot -no-audio -no-boot-anim'
+          script: python3 -u qa-upgrade.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: live-installer-evidence
+          path: evidence/
+          retention-days: 7
