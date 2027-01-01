@@ -226,7 +226,7 @@ private fun RunningBrowser(
         }
     }
 
-    CompositionLocalProvider(LocalPhotoRevision provides preferences.photoRevision, LocalGlassQuality provides glassQuality, LocalDinoMotion provides DinoMotion.effective(preferences.motion)) {
+    CompositionLocalProvider(LocalGlassQuality provides glassQuality, LocalDinoMotion provides DinoMotion.effective(preferences.motion)) {
         BrowserWindow(data, library, externalUrl, consumeExternal, quit, openPrivate, privateProfile, advanced) { change ->
             temporaryPrefs = change(temporaryPrefs)
         }
@@ -383,14 +383,22 @@ private fun BrowserWindow(
         }
     }
     val tab = tabs.active
-    val photos = remember(tabs, preferences.shufflePhotos, preferences.wallpaper) {
-        HomePhotos(preferences.wallpaper, preferences.shufflePhotos && !privateMode)
+    val deckStorage = remember(tabs) {
+        if (privateMode) null else context.getSharedPreferences("landscape-order", android.content.Context.MODE_PRIVATE)
     }
-    val tabPhotos = remember(photos, tabs.tabs.map { it.id }) { photos.sync(tabs.tabs.map { it.id }) }
-    val homePhoto = tabPhotos[tab.id] ?: preferences.wallpaper
+    val photos = remember(tabs) {
+        val order = deckStorage?.getString("queue", null)?.split(",")?.mapNotNull { it.toIntOrNull() }.orEmpty()
+        HomePhotos(landscapeCredits.keys.toList(), order)
+    }
+    val tabIds = remember(tabs) { androidx.compose.runtime.derivedStateOf { tabs.tabs.map { it.id } } }
+    val tabPhotos = remember(photos, tabIds.value) { photos.sync(tabIds.value) }
+    LaunchedEffect(tabPhotos, deckStorage) {
+        deckStorage?.edit()?.putString("queue", photos.order().joinToString(","))?.apply()
+    }
+    val homePhoto = tabPhotos.getValue(tab.id)
     val detectedOutput = currentSoundOutput()
     MediaLifecycle(tabs, activity, data.preferences.soundBackground && !privateMode)
-    if (!privateMode) AndroidMediaControls(activity, tab, data.preferences.mediaNotification)
+    if (!privateMode) AndroidMediaControls(activity, tab, data.preferences.mediaNotification && !tab.atHome)
     val pageUrl = tab.url.takeUnless { tab.atHome }
     val bookmark = pageUrl?.let { url -> data.bookmarks.any { it.url == url } } == true
     val downloads by produceState(emptyList<Download>()) {
@@ -432,6 +440,8 @@ private fun BrowserWindow(
         tabs.open(url)
     }
     fun settings(path: String? = null) {
+        if (page == BrowserPage.Settings && path == null && overlay == null) return
+        morph = null
         doneEditing()
         overlay = null
         targetSetting = path
@@ -496,12 +506,13 @@ private fun BrowserWindow(
         val origin = browserBounds?.takeUnless { tab.atHome || tab.error != null || privateMode } ?: tabsAnchor
         cardBounds = null
         boardBounds = null
-        morph = if (glassQuality.motion) origin?.let { TabMorph(it, tab.thumbnail, opensBoard = true) } else null
+        morph = if (glassQuality.motion) origin?.let { TabMorph(it, tab.visibleThumbnail, opensBoard = true) } else null
         page = BrowserPage.Tabs
     }
     fun returnFromTabs(target: WebTab, origin: Rect?) {
+        if (target !in tabs.tabs || page != BrowserPage.Tabs) return
         val bounds = origin ?: cardBounds ?: boardBounds
-        morph = if (glassQuality.motion) bounds?.let { TabMorph(it, target.thumbnail) } else null
+        morph = if (glassQuality.motion) bounds?.let { TabMorph(it, target.visibleThumbnail) } else null
         tabs.select(target)
         page = BrowserPage.Browser
     }
@@ -511,6 +522,7 @@ private fun BrowserWindow(
             quit()
             return
         }
+        morph = null
         val lastOnBoard = page == BrowserPage.Tabs && tabs.tabs.size == 1
         val home = target.atHome
         val undoable = if (home) page == BrowserPage.Tabs else target.url != null
@@ -623,7 +635,7 @@ private fun BrowserWindow(
     LaunchedEffect(externalUrl) {
         externalUrl?.let {
             if (latestData.preferences.externalNewTab && !tabs.active.atHome) {
-                if (tabs.newTab(it) != null) showBrowser() else open(it)
+                if (tabs.newTab(it) != null) showBrowser() else notice("Close a tab before opening another")
             } else {
                 open(it)
             }
@@ -671,6 +683,7 @@ private fun BrowserWindow(
         morph == null &&
         !tab.atHome &&
         tab.progress == 100 &&
+        tabs.fullscreen == null &&
         tab.error == null
     LaunchedEffect(tab, tab.web, tab.url, readyToCapture) {
         if (!readyToCapture) return@LaunchedEffect
@@ -704,6 +717,7 @@ private fun BrowserWindow(
         !editing &&
         pageUrl != null &&
         tab.progress == 100 &&
+        tabs.fullscreen == null &&
         tab.error == null
     // A full-width dock can follow the page's tint without forcing a WebView software draw after each load.
     val sampleDock = shouldCollapse && !compactLayout && (classicFloatingDock || floatingBottomControls)
@@ -713,7 +727,7 @@ private fun BrowserWindow(
         canSampleWeb && (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Shields || overlay == BrowserOverlay.Sound)
     )
     val matchColors = !privateMode && preferences.matchSiteColors && preferences.theme != BrowserTheme.HighContrast
-    val wallpaper = wallpaperImage(homePhoto).takeIf { page == BrowserPage.Browser && tab.atHome && !privateMode }
+    val wallpaper = homePhoto.takeIf { page == BrowserPage.Browser && tab.atHome && !privateMode }
     val wallpaperBackdrop = rememberWallpaperGlass(
         wallpaper.takeIf {
             matchColors || (overlay == BrowserOverlay.Panel || overlay == BrowserOverlay.Start) && glassQuality.tier != GlassTier.Solid
@@ -1248,11 +1262,24 @@ private fun BrowserWindow(
                 .then(if (overlay == null) Modifier.imePadding() else Modifier)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown || !preferences.keyboardShortcuts) return@onPreviewKeyEvent false
+                    if (event.nativeKeyEvent.repeatCount > 0 &&
+                        (
+                            event.key == Key.F5 ||
+                                event.isCtrlPressed &&
+                                event.key in listOf(Key.T, Key.W, Key.R, Key.Tab, Key.Comma)
+                            )
+                    ) {
+                        return@onPreviewKeyEvent true
+                    }
                     when {
                         event.key == Key.Escape -> dismissBack()
                         event.isAltPressed && event.key == Key.DirectionLeft -> tabs.back()
                         event.isAltPressed && event.key == Key.DirectionRight -> {
                             tabs.forward()
+                            true
+                        }
+                        event.isCtrlPressed && event.key == Key.Comma -> {
+                            settings()
                             true
                         }
                         event.isCtrlPressed && event.key == Key.L -> {
@@ -1423,6 +1450,7 @@ private fun BrowserWindow(
                                     }
                                 )
                                 BackEdge(sweep)
+                                PullRefreshIndicator(tab, Modifier.align(Alignment.TopCenter))
                                 val topEdge = preferences.layout == BrowserLayout.Classic
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = collapsed,
@@ -1475,7 +1503,7 @@ private fun BrowserWindow(
                     list = preferences.tabList,
                     highContrast = preferences.theme == BrowserTheme.HighContrast,
                     changeView = { updatePreferences { it.copy(tabList = !it.tabList) } },
-                    wallpaper = { tabPhotos[it.id] ?: preferences.wallpaper },
+                    wallpaper = { tabPhotos[it.id] ?: homePhoto },
                     confirmCloseMany = preferences.confirmCloseMany,
                     privateMode = privateMode,
                     matchSiteColors = matchColors,
@@ -1703,6 +1731,7 @@ private fun BrowserWindow(
                     val transferIds = latestData.transfers.map { it.id }.toSet()
                     library.resetLibrary()
                     ManagedDownloads.discard(context, transferIds)
+                    deckStorage?.edit()?.clear()?.apply()
                     removeStartPhoto(context)
                 },
                 restart = {

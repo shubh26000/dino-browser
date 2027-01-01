@@ -59,7 +59,7 @@ internal fun TabMorphLayer(
         if (width < 1f || height < 1f) return@Canvas
         val corner = if (morph.opensBoard) lerp(4.dp.toPx(), 14.dp.toPx(), fraction) else lerp(14.dp.toPx(), 4.dp.toPx(), fraction)
         val alpha = 1f - DinoMotion.standard.transform(((fraction - .65f) / .35f).coerceIn(0f, 1f))
-        val shade = if (image == null) surface.copy(alpha = alpha * .86f) else surface.copy(alpha = alpha)
+        val shade = if (image == null) surface.copy(alpha = alpha * .12f) else surface.copy(alpha = alpha)
         drawRoundRect(shade, Offset(left, top), Size(width, height), CornerRadius(corner))
         image?.let {
             clip.reset()
@@ -77,6 +77,6 @@ internal fun TabMorphLayer(
                 )
             }
         }
-        drawRoundRect(accent.copy(alpha = alpha * .7f), Offset(left, top), Size(width, height), CornerRadius(corner), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+        drawRoundRect(accent.copy(alpha = alpha * if (image == null) .35f else .7f), Offset(left, top), Size(width, height), CornerRadius(corner), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
     }
 }

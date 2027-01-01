@@ -42,7 +42,8 @@ internal fun installPageGestures(
     active: () -> Boolean,
     back: () -> Boolean,
     forward: () -> Unit,
-    reload: () -> Unit
+    reload: () -> Unit,
+    pull: (Float) -> Unit
 ) {
     val density = web.resources.displayMetrics.density
     var anchorX = 0f
@@ -53,6 +54,7 @@ internal fun installPageGestures(
     var deltaX = 0f
     var deltaY = 0f
     var canRefresh = false
+    var pulling = false
     var wheel = 0f
     var lastWheel = 0L
     fun navigate(direction: Int): Boolean = when (direction) {
@@ -93,11 +95,19 @@ internal fun installPageGestures(
     }
     web.setOnTouchListener { _, event ->
         val prefs = preferences()
-        if (!active() || !prefs.pageGestures) return@setOnTouchListener false
+        if (!active() || !prefs.pageGestures || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            pull(0f)
+            pulling = false
+            canRefresh = false
+            twoFingers = false
+            return@setOnTouchListener false
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 anchorX = event.x
                 anchorY = event.y
+                pulling = false
+                pull(0f)
                 canRefresh = prefs.pullRefresh && web.scrollY == 0 && event.y < 144 * density
                 twoFingers = false
                 pinch = false
@@ -106,6 +116,8 @@ internal fun installPageGestures(
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 canRefresh = false
+                pull(0f)
+                if (pulling) return@setOnTouchListener true
                 if (event.pointerCount == 2) {
                     twoFingers = true
                     anchorX = (event.getX(0) + event.getX(1)) / 2
@@ -119,20 +131,40 @@ internal fun installPageGestures(
                 deltaX = (event.getX(0) + event.getX(1)) / 2 - anchorX
                 deltaY = (event.getY(0) + event.getY(1)) / 2 - anchorY
                 if (abs(spacing(event) - span) > 24 * density) pinch = true
+            } else if (canRefresh && event.pointerCount == 1) {
+                val dy = (event.y - anchorY) / density
+                val dx = abs(event.x - anchorX) / density
+                if (!pulling && (dy < -8 || dx > 24 || web.canScrollVertically(-1))) canRefresh = false
+                if (canRefresh && !pulling && dy > 12 && dy > dx * 1.7f) {
+                    // End WebView's overscroll before taking over the pull. Never move the page itself.
+                    val cancel = MotionEvent.obtain(event)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    web.onTouchEvent(cancel)
+                    cancel.recycle()
+                    pulling = true
+                }
+                if (pulling) pull(refreshFraction(dy))
             }
             MotionEvent.ACTION_UP -> {
                 if (twoFingers && !pinch && !web.canScrollHorizontally(if (deltaX > 0) -1 else 1)) {
                     val direction = historyDirection(deltaX, deltaY, prefs.gestureDistance * density, prefs.invertGestures)
                     if (direction != 0) web.post { if (active()) navigate(direction) }
-                } else if (!twoFingers && canRefresh && event.y - anchorY > 120 * density && abs(event.x - anchorX) < 50 * density) {
+                } else if (pulling && canRefresh && refreshFraction((event.y - anchorY) / density) >= 1f && !web.canScrollVertically(-1)) {
                     web.post { if (active()) reload() }
                 }
                 twoFingers = false
+                canRefresh = false
+                pull(0f)
+                val consumed = pulling
+                pulling = false
+                return@setOnTouchListener consumed
             }
         }
-        false
+        pulling
     }
 }
+
+internal fun refreshFraction(distanceDp: Float): Float = ((distanceDp - 12f) / 108f).coerceIn(0f, 1.2f)
 
 private fun spacing(event: MotionEvent): Float = kotlin.math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
 

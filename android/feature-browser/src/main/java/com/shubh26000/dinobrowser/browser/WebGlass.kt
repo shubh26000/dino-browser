@@ -35,8 +35,7 @@ internal data class WebDockArea(
 internal fun rememberWallpaperGlass(resource: Int?): GlassBackdrop? {
     if (resource == null) return null
     val context = LocalContext.current
-    val revision = if (resource == 0) LocalPhotoRevision.current else ""
-    val state by produceState<GlassBackdrop?>(null, context, resource, revision) {
+    val state by produceState<GlassBackdrop?>(null, context, resource) {
         value = withContext(Dispatchers.IO) {
             val sampleOptions = BitmapFactory.Options().apply {
                 inScaled = false

@@ -18,7 +18,7 @@ Each row below corresponds to the standalone Android app’s `SettingsRegistry`.
 | `start-page/seconds` | Off | BrowserStart clock ticker |
 | `start-page/search-box` | On | BrowserStart |
 | `start-page/shortcuts` | On | BrowserStart |
-| `start-page/customize` | Action | Wallpaper gallery, personal photo picker, shortcut editor, and widget preferences |
+| `start-page/customize` | Action | Shortcut editor and widgets. Each new regular tab gets a landscape automatically. |
 | `appearance/theme` | Dino | MainActivity.DinoTheme |
 | `appearance/address-position` | Action | BrowserScreen scaffold |
 | `appearance/toolbar` | Back, Forward, New tab, Tabs, Menu | PanelEditor and ControlToolbar |

@@ -6,7 +6,7 @@
     <string name="rev_console">Record page console</string>
     <string name="rev_console_summary">Keep recent console messages in memory for the current page. View them in Diagnostics.</string>
     <string name="rev_start_customize">Customize start page</string>
-    <string name="rev_start_customize_summary">Choose wallpapers and manage shortcuts and widgets.</string>
+    <string name="rev_start_customize_summary">Manage shortcuts and widgets. Wallpapers rotate automatically.</string>
     <string name="rev_page_gestures">Page navigation gestures</string>
     <string name="rev_page_gestures_summary">Use two fingers to go back or forward on a page.</string>
     <string name="rev_invert_gestures">Invert page swipes</string>
@@ -35,9 +35,6 @@
     <string name="rev_sound_pip_summary">Keep supported fullscreen video visible after leaving Dino.</string>
     <string name="rev_diagnostics">Diagnostics</string>
     <string name="rev_diagnostics_summary">Inspect local runtime information and save a report.</string>
-    <string name="pref_shuffle_title">Shuffle photos on new tabs</string>
-    <string name="pref_shuffle_summary">Give each new tab its own photo. Choose a wallpaper in Customize to pin it.</string>
-    <string name="pref_shuffle_keywords">wallpaper rotate background random photo</string>
     <string name="pref_crossfeed_title">Headphone crossfeed</string>
     <string name="pref_crossfeed_summary">Blend a little of each channel into the other when EQ is on.</string>
     <string name="pref_crossfeed_keywords">sound spatial audio stereo headphones</string>

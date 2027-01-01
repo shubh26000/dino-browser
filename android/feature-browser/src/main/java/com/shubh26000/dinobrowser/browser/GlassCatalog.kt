@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.shubh26000.dinobrowser.data.BrowserTheme
 import com.shubh26000.dinobrowser.data.Preferences
-import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.glass.GlassButton
 import com.shubh26000.dinobrowser.glass.GlassDialog
 import com.shubh26000.dinobrowser.glass.GlassQuality
@@ -100,7 +99,7 @@ internal fun GlassCatalog(preferences: Preferences, close: () -> Unit) {
                             val solid = colors[backdrop]
                             when {
                                 backdrop == "Photo" -> {
-                                    wallpaperImage(StartWallpaper.AlpineLake)?.let {
+                                    R.drawable.wallpaper_alpine_lake.let {
                                         Image(painterResource(it), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                                     }
                                     Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = GlassTokens.MEDIA_DIM)))

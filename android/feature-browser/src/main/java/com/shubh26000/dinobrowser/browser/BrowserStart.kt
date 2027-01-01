@@ -54,7 +54,6 @@ import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.data.SearchEngine
 import com.shubh26000.dinobrowser.data.Shortcut
 import com.shubh26000.dinobrowser.data.StartTask
-import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.data.defaultShortcuts
 import com.shubh26000.dinobrowser.glass.GlassButton
 import com.shubh26000.dinobrowser.glass.GlassEngine
@@ -86,7 +85,7 @@ internal fun BrowserStart(
     customize: () -> Unit,
     blocked: Int,
     editShortcuts: (((List<Shortcut>) -> List<Shortcut>) -> Unit)? = null,
-    photo: StartWallpaper = data.preferences.wallpaper,
+    photo: Int,
     tabId: String = "",
     saveNotebook: ((String, List<StartTask>, () -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -94,13 +93,11 @@ internal fun BrowserStart(
 ) {
     val prefs = data.preferences
     val palette = LocalDinoPalette.current
-    val wallpaper = wallpaperImage(photo)
-    val wallpaperBitmap = rememberWallpaperBitmap(wallpaper, 1)
-    val hasPhoto = wallpaper != null
-    val credit = wallpaperCredit(photo)
-    val foreground = if (hasPhoto) Color(0xfff4fbf8) else Color(palette.text)
+    val wallpaperBitmap = rememberWallpaperBitmap(photo, 1)
+    val credit = landscapeCredits[photo]
+    val foreground = Color(0xfff4fbf8)
     val engine = rememberGlassEngine()
-    val variant = if (hasPhoto) GlassVariant.Clear else GlassVariant.Regular
+    val variant = GlassVariant.Clear
     val dockClearance = if (dock == null) 0.dp else browserDockHeight + browserDockGap * 2
     val footerClearance = dockClearance + if (credit == null) 8.dp else 40.dp
     val motion = LocalDinoMotion.current
@@ -115,7 +112,7 @@ internal fun BrowserStart(
             Crossfade(
                 targetState = wallpaperBitmap,
                 modifier = Modifier.matchParentSize(),
-                animationSpec = tween(DinoMotion.duration(motion, 360, 110), easing = DinoMotion.standard),
+                animationSpec = tween(DinoMotion.duration(motion, 235, 90), easing = DinoMotion.standard),
                 label = "start wallpaper"
             ) { photo ->
                 Box(Modifier.fillMaxSize()) {
@@ -130,18 +127,16 @@ internal fun BrowserStart(
                     }
                 }
             }
-            if (hasPhoto) {
-                Box(
-                    Modifier.matchParentSize().background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = .59f),
-                            .38f to Color.Black.copy(alpha = .45f),
-                            .66f to Color.Black.copy(alpha = .04f),
-                            1f to Color.Black.copy(alpha = .48f)
-                        )
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = .59f),
+                        .38f to Color.Black.copy(alpha = .45f),
+                        .66f to Color.Black.copy(alpha = .04f),
+                        1f to Color.Black.copy(alpha = .48f)
                     )
                 )
-            }
+            )
         }
         HomeSweep(tabId, Modifier.matchParentSize())
         Column(
@@ -176,7 +171,7 @@ internal fun BrowserStart(
                 entries.chunked(4).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { site ->
-                            StartShortcut(site, hasPhoto, foreground, Modifier.weight(1f)) {
+                            StartShortcut(site, foreground, Modifier.weight(1f)) {
                                 if (site == null) newShortcut = Shortcut(UUID.randomUUID().toString(), "", "") else open(site.url)
                             }
                         }
@@ -311,12 +306,11 @@ private fun StartSearch(engine: SearchEngine, search: () -> Unit, glass: GlassEn
 }
 
 @Composable
-private fun StartShortcut(site: Shortcut?, hasPhoto: Boolean, foreground: Color, modifier: Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+private fun StartShortcut(site: Shortcut?, foreground: Color, modifier: Modifier, onClick: () -> Unit) {
     val tile = RoundedCornerShape(17.dp)
-    val tone = if (hasPhoto && site != null) shortcutTones[Math.floorMod(site.url.hashCode(), shortcutTones.size)] else foreground
-    val base = if (hasPhoto) lerp(Color(0xff13241f), tone, .19f) else colors.surfaceVariant
-    val rim = if (hasPhoto) Color.White.copy(alpha = .21f) else colors.outlineVariant
+    val tone = if (site != null) shortcutTones[Math.floorMod(site.url.hashCode(), shortcutTones.size)] else foreground
+    val base = lerp(Color(0xff13241f), tone, .19f)
+    val rim = Color.White.copy(alpha = .21f)
     val glyph = site?.title?.takeIf(String::isNotBlank)?.let { it.substring(0, it.offsetByCodePoints(0, 1)).uppercase() }
     Column(
         modifier.clip(tile).clickable(role = Role.Button, onClick = onClick).padding(top = 4.dp, bottom = 6.dp),
@@ -343,7 +337,7 @@ private fun StartShortcut(site: Shortcut?, hasPhoto: Boolean, foreground: Color,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelMedium.copy(
-                shadow = if (hasPhoto) Shadow(Color.Black, Offset(0f, 1f), 6f) else null
+                shadow = Shadow(Color.Black, Offset(0f, 1f), 6f)
             )
         )
     }

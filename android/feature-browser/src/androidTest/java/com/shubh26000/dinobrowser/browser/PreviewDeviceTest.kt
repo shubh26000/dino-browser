@@ -7,7 +7,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.shubh26000.dinobrowser.data.BrowserRepository
 import com.shubh26000.dinobrowser.data.LibraryState
 import com.shubh26000.dinobrowser.data.SiteExtension
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
@@ -35,15 +34,79 @@ class PreviewDeviceTest {
         assertTrue(LocalSafety.pageScript.isNotBlank())
     }
 
-    @Test fun samplesLargeCustomWallpaper() {
-        val source = Bitmap.createBitmap(4096, 1024, Bitmap.Config.ARGB_8888)
-        val bytes = ByteArrayOutputStream()
-        source.compress(Bitmap.CompressFormat.PNG, 100, bytes)
-        source.recycle()
-        val result = sampledPhoto(bytes.toByteArray())
-        assertEquals(2048, result.width)
-        assertEquals(512, result.height)
-        result.recycle()
+    @Test fun homeNeverResurrectsWebPreviewsAndClosedTabsStayClosed() {
+        instrumentation.runOnMainSync {
+            val tabs = WebTabs(context, null, { com.shubh26000.dinobrowser.data.Preferences() }, { _, _ -> }, { _, _, _, _ -> }, {})
+            try {
+                val first = tabs.active
+                first.atHome = false
+                first.url = "https://example.org/"
+                first.thumbnail = Bitmap.createBitmap(30, 30, Bitmap.Config.ARGB_8888)
+                first.thumbnailViewport = ThumbnailViewport(30, 30, 0, 0)
+                assertNotNull(first.visibleThumbnail)
+                first.progress = 55
+                assertNull(first.visibleThumbnail)
+                first.progress = 100
+                tabs.home()
+                assertNull(first.thumbnail)
+                assertNull(first.thumbnailViewport)
+                assertNull(first.visibleThumbnail)
+                val next = requireNotNull(tabs.newTab())
+                tabs.close(first)
+                tabs.select(first)
+                tabs.close(first)
+                assertTrue(tabs.active === next)
+                assertEquals(1, tabs.tabs.size)
+                repeat(11) { assertNotNull(tabs.newTab()) }
+                assertNull(tabs.newTab())
+                tabs.closeOthers()
+                assertEquals(1, tabs.tabs.size)
+                tabs.close(tabs.active)
+                assertTrue(tabs.active.atHome && tabs.active in tabs.tabs)
+                assertEquals(1, tabs.tabs.size)
+            } finally {
+                tabs.dispose()
+            }
+            assertNull(tabs.newTab())
+        }
+    }
+
+    @Test fun pullRefreshTracksDragAndCancelsCleanly() {
+        instrumentation.runOnMainSync {
+            val web = WebView(context)
+            val prefs = com.shubh26000.dinobrowser.data.Preferences(pullRefresh = true)
+            var calls = 0
+            var drag = 0f
+            try {
+                installPageGestures(web, { prefs }, { true }, { false }, {}, { calls++ }, { drag = it })
+                // A detached WebView queues posted tasks until attachment. Check the drag and cancellation here.
+                val density = context.resources.displayMetrics.density
+                fun touch(action: Int, y: Float) {
+                    val event = android.view.MotionEvent.obtain(0, 1, action, 40f, y * density, 0)
+                    web.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+                touch(android.view.MotionEvent.ACTION_DOWN, 15f)
+                touch(android.view.MotionEvent.ACTION_MOVE, 85f)
+                assertTrue(drag in 0.4f..0.65f)
+                touch(android.view.MotionEvent.ACTION_MOVE, 155f)
+                assertTrue(drag >= 1f)
+                touch(android.view.MotionEvent.ACTION_CANCEL, 155f)
+                assertEquals(0f, drag)
+                assertEquals(0, calls)
+            } finally {
+                web.destroy()
+            }
+        }
+    }
+
+    @Test fun offlineWallpapersCanAllBeDecoded() {
+        assertEquals(40, landscapeCredits.size)
+        landscapeCredits.keys.forEach {
+            val image = requireNotNull(readWallpaper(context, it, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }))
+            assertTrue(image.width > 0 && image.height > 0)
+            image.recycle()
+        }
     }
 
     @Test fun protectedPageStartsWithReducedDeviceAccess() = runBlocking {

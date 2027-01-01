@@ -71,7 +71,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.glass.GlassSegmented
 import com.shubh26000.dinobrowser.glass.GlassSurface
 import com.shubh26000.dinobrowser.glass.GlassTokens
@@ -115,7 +114,7 @@ internal fun TabBoard(
     list: Boolean,
     highContrast: Boolean,
     changeView: () -> Unit,
-    wallpaper: (WebTab) -> StartWallpaper,
+    wallpaper: (WebTab) -> Int,
     confirmCloseMany: Boolean,
     privateMode: Boolean,
     matchSiteColors: Boolean,
@@ -368,7 +367,7 @@ internal fun TabBoard(
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    val preview = remember(tab.thumbnail) { tab.thumbnail?.asImageBitmap() }
+                                    val preview = remember(tab.visibleThumbnail) { tab.visibleThumbnail?.asImageBitmap() }
                                     when {
                                         privateMode -> PreviewMark(Glyph.Shield)
                                         tab.atHome -> WallpaperThumbnail(wallpaper(tab), Modifier.matchParentSize())

@@ -46,7 +46,6 @@ import com.shubh26000.dinobrowser.data.LibraryState
 import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.PanelTile
 import com.shubh26000.dinobrowser.data.SearchEngine
-import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.data.ToolbarSlot
 import java.lang.ref.ReferenceQueue
 import java.lang.ref.WeakReference
@@ -736,13 +735,8 @@ class BrowserNavigationTest {
             compose.onNodeWithContentDescription("Browser menu").performClick()
             compose.onNodeWithText("New tab").performClick()
             compose.onNodeWithText("Customize").performClick()
-            compose.onNode(hasScrollAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Aurora Lake"))
-            compose.onNodeWithText("Aurora Lake").assertIsDisplayed().performClick()
-            compose.waitUntil(8_000) {
-                (library.state.value as LibraryState.Ready).data.preferences.wallpaper == StartWallpaper.Aurora
-            }
-            org.junit.Assert.assertFalse((library.state.value as LibraryState.Ready).data.preferences.shufflePhotos)
-            compose.onNodeWithText("Start page").performClick()
+            compose.onNodeWithText("Wallpapers").assertDoesNotExist()
+            compose.onNodeWithText("Shuffle photos on new tabs").assertDoesNotExist()
             compose.onNodeWithText("Show privacy activity").assertIsDisplayed()
             compose.onNodeWithText("Done").performClick()
             compose.onNodeWithContentDescription("Browser menu").performClick()
@@ -862,6 +856,29 @@ class BrowserNavigationTest {
             open(url)
             awaitPage(title)
             check(url, title)
+        }
+    }
+
+    @Test
+    fun reloadRequestsOneFreshDocumentAndReturnsHome() {
+        MockWebServer().use { server ->
+            val loads = java.util.concurrent.atomic.AtomicInteger()
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path != "/article") return MockResponse().setResponseCode(204)
+                    return MockResponse().setHeader("Content-Type", "text/html").setHeader("Cache-Control", "no-store")
+                        .setBody("<title>Article " + loads.incrementAndGet() + "</title>Page")
+                }
+            }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty() }
+            open("http://127.0.0.1:${server.port}/article")
+            awaitPage("Article 1")
+            compose.onNodeWithContentDescription("Reload Article 1").performClick()
+            awaitPage("Article 2")
+            assertEquals(2, loads.get())
+            compose.onNodeWithContentDescription("Start page").performClick()
+            compose.onNodeWithText("Customize").assertIsDisplayed()
         }
     }
 

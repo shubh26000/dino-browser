@@ -46,30 +46,30 @@ import com.shubh26000.dinobrowser.data.BrowserData
 import com.shubh26000.dinobrowser.data.MotionMode
 import com.shubh26000.dinobrowser.data.SavedTab
 import com.shubh26000.dinobrowser.data.StartTask
-import com.shubh26000.dinobrowser.data.StartWallpaper
 import com.shubh26000.dinobrowser.glass.GlassButton
 import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.Glyph
 import com.shubh26000.dinobrowser.ui.LocalDinoMotion
 
-internal class HomePhotos(private val pinned: StartWallpaper, private val shuffle: Boolean) {
-    private val photos = mutableMapOf<String, StartWallpaper>()
-    private val choices = StartWallpaper.entries.filterNot { it == StartWallpaper.Theme || it == StartWallpaper.Custom }
-    private val deck = ArrayDeque(listOf(pinned) + (choices - pinned).shuffled())
-    private var last = pinned
+// One shuffled queue per browser. Move each draw to the back and skip images still on screen.
+internal class HomePhotos(choices: List<Int>, order: List<Int> = emptyList()) {
+    private val photos = mutableMapOf<String, Int>()
+    private val queue = ArrayDeque(
+        order.takeIf { it.size == choices.size && it.toSet() == choices.toSet() } ?: choices.shuffled()
+    )
 
-    private fun next(): StartWallpaper {
-        if (!shuffle || pinned == StartWallpaper.Theme) return pinned
-        if (deck.isEmpty()) {
-            deck.addAll(choices.shuffled())
-            if (deck.first() == last) deck.addLast(deck.removeFirst())
-        }
-        return deck.removeFirst().also { last = it }
-    }
+    fun order(): List<Int> = queue.toList()
 
-    fun sync(ids: List<String>): Map<String, StartWallpaper> {
+    fun sync(ids: List<String>): Map<String, Int> {
         photos.keys.retainAll(ids.toSet())
-        ids.forEach { photos.getOrPut(it, ::next) }
+        ids.forEach { id ->
+            photos.getOrPut(id) {
+                val next = queue.firstOrNull { it !in photos.values } ?: queue.first()
+                queue.remove(next)
+                queue.addLast(next)
+                next
+            }
+        }
         return photos.toMap()
     }
 }

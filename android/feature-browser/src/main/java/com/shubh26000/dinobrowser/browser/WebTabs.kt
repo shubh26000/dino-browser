@@ -87,6 +87,16 @@ internal class WebTab(val id: String = UUID.randomUUID().toString()) {
     var group by mutableStateOf<String?>(null)
     var thumbnail by mutableStateOf<Bitmap?>(null)
     var thumbnailViewport: ThumbnailViewport? = null
+    val visibleThumbnail: Bitmap?
+        get() = thumbnail.takeUnless { atHome || error != null || progress < 100 }
+    var pull by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var refreshing by mutableStateOf(false)
+    var reloadAddress: String? = null
+
+    fun clearPreview() {
+        thumbnail = null
+        thumbnailViewport = null
+    }
     val console = mutableStateListOf<String>()
     var desktop by mutableStateOf(false)
     var pageZoom by mutableIntStateOf(100)
@@ -181,6 +191,8 @@ internal class WebTabs(
         private set
     var mediaRequest by mutableStateOf<SiteMediaRequest?>(null)
         private set
+    private var disposed = false
+    private val recentTabs = ArrayDeque<Long>()
     private var hideFullscreen: WebChromeClient.CustomViewCallback? = null
     private val liveLimit: Int = context.getSystemService(ActivityManager::class.java).let {
         if (it.isLowRamDevice) {
@@ -193,13 +205,18 @@ internal class WebTabs(
     }
 
     init {
-        session?.tabs?.mapTo(tabs, ::fromSaved)
+        session?.tabs?.distinctBy { it.id }?.take(40)?.mapTo(tabs, ::fromSaved)
         if (tabs.isEmpty()) tabs.add(active)
         active = tabs.firstOrNull { it.id == session?.active } ?: tabs.first()
     }
 
     fun select(tab: WebTab) {
-        if (active != tab) denyMedia()
+        if (disposed || tab !in tabs) return
+        if (active != tab) {
+            exitFullscreen()
+            denyMedia()
+            active.pull = 0f
+        }
         clearFind()
         active = tab
         tab.lastUsed = System.currentTimeMillis()
@@ -214,7 +231,7 @@ internal class WebTabs(
     }
 
     fun captureThumbnail(tab: WebTab) {
-        if (privateProfile != null) return
+        if (disposed || tab !== active || privateProfile != null || fullscreen != null) return
         val web = tab.web ?: return
         if (tab.atHome || tab.error != null || tab.progress != 100 || !web.isAttachedToWindow || web.width < 1 || web.height < 1) return
         val viewport = ThumbnailViewport(web.width, web.height, web.scrollX, web.scrollY)
@@ -233,7 +250,11 @@ internal class WebTabs(
     }
 
     fun newTab(url: String? = null): WebTab? {
-        if (tabs.size >= 40) return null
+        if (disposed || tabs.size >= 40) return null
+        val now = android.os.SystemClock.uptimeMillis()
+        while (recentTabs.isNotEmpty() && now - recentTabs.first() >= 3000) recentTabs.removeFirst()
+        if (recentTabs.size >= 12) return null
+        recentTabs.addLast(now)
         val tab = WebTab()
         if (getPreferences().openNextToCurrent) tabs.add(tabs.indexOf(active) + 1, tab) else tabs.add(tab)
         select(tab)
@@ -243,7 +264,7 @@ internal class WebTabs(
 
     fun close(tab: WebTab) {
         val index = tabs.indexOf(tab)
-        if (index < 0) return
+        if (index < 0 || disposed) return
         if (!tab.atHome && tab.url != null) {
             closed.add(0, toSaved(tab))
             closedAt[tab.id] = System.currentTimeMillis()
@@ -256,16 +277,17 @@ internal class WebTabs(
     }
 
     fun undoClose(expectedId: String? = null): Boolean {
-        if (tabs.size >= 40) return false
+        if (disposed || tabs.size >= 40) return false
         if (expectedId != null && closed.firstOrNull()?.id != expectedId) return false
         val first = closed.firstOrNull() ?: return false
         return restoreClosed(first.id)
     }
 
     fun restoreClosed(id: String): Boolean {
-        if (tabs.size >= 40) return false
+        if (disposed || tabs.size >= 40) return false
         val index = closed.indexOfFirst { it.id == id }
         if (index < 0) return false
+        if (tabs.any { it.id == id }) return false
         val previous = closed.removeAt(index)
         closedAt.remove(id)
         canReopen = closed.isNotEmpty()
@@ -277,7 +299,7 @@ internal class WebTabs(
     }
 
     fun open(url: String) {
-        if (!isWebAddress(url)) return
+        if (disposed || !isWebAddress(url)) return
         val tab = active
         clearFind()
         if (tab.atHome) {
@@ -322,8 +344,21 @@ internal class WebTabs(
     }
 
     fun home() {
-        active.atHome = true
+        if (active.atHome || disposed) return
+        exitFullscreen()
+        denyMedia()
         clearFind()
+        active.apply {
+            atHome = true
+            clearPreview()
+            pull = 0f
+            refreshing = false
+            reloadAddress = null
+            chromeHidden = false
+            siteColorRequest++
+            web?.evaluateJavascript("document.querySelectorAll('video,audio').forEach(media=>media.pause())", null)
+            web?.onPause()
+        }
     }
 
     fun back(): Boolean {
@@ -342,6 +377,7 @@ internal class WebTabs(
         val tab = active
         if (tab.atHome && tab.url != null) {
             tab.atHome = false
+            tab.web?.onResume()
             if (tab.error == null) ensureWeb(tab)
         } else {
             tab.web?.goForward()
@@ -349,6 +385,7 @@ internal class WebTabs(
     }
 
     fun goTo(offset: Int) {
+        if (active.atHome) active.web?.onResume()
         active.atHome = false
         active.web?.goBackOrForward(offset)
     }
@@ -361,9 +398,26 @@ internal class WebTabs(
             tab.error != null || tab.web == null -> open(url)
             tab.progress < 100 -> {
                 tab.web?.stopLoading()
+                tab.refreshing = false
+                tab.reloadAddress = null
                 tab.progress = 100
             }
-            else -> open(url)
+            else -> {
+                // Keep the same document surface, tint and scroll anchor during a native reload.
+                clearFind()
+                val icon = tab.favicon
+                val next = beginNavigation(tab, url)
+                tab.progress = 0
+                if (next == url && tab.web?.url == url) {
+                    tab.favicon = icon
+                    tab.refreshing = true
+                    tab.reloadAddress = url
+                    tab.web?.reload()
+                } else {
+                    tab.url = next
+                    tab.web?.loadUrl(next)
+                }
+            }
         }
     }
 
@@ -398,8 +452,9 @@ internal class WebTabs(
 
     fun exitFullscreen() {
         fullscreen = null
-        hideFullscreen?.onCustomViewHidden()
+        val callback = hideFullscreen
         hideFullscreen = null
+        callback?.onCustomViewHidden()
     }
 
     fun denyMedia() {
@@ -435,7 +490,7 @@ internal class WebTabs(
     }
 
     fun ensureWeb(tab: WebTab) {
-        if (tab.web != null || tab.atHome) return
+        if (disposed || tab !in tabs || tab.web != null || tab.atHome) return
         tab.url?.let { tab.url = beginNavigation(tab, it) }
         val web = create(tab)
         val restored = tab.saved?.let(web::restoreState) != null
@@ -444,6 +499,8 @@ internal class WebTabs(
     }
 
     fun dispose() {
+        if (disposed) return
+        disposed = true
         saveReport()
         denyMedia()
         exitFullscreen()
@@ -487,7 +544,9 @@ internal class WebTabs(
         updateSite(tab, url, getPreferences())
         tab.siteColorRequest++
         tab.favicon = null
-        tab.thumbnail = null
+        tab.clearPreview()
+        tab.refreshing = false
+        tab.reloadAddress = null
         tab.console.clear()
         tab.chromeHidden = false
         tab.toolbarScrollDelta = 0
@@ -634,13 +693,21 @@ internal class WebTabs(
             WebViewCompat.addDocumentStartJavaScript(web, PROTECTED_API_LIMITS, setOf("*"))
         }
         web.webViewClient = createClient(tab)
-        web.webChromeClient = createChrome(tab)
+        web.webChromeClient = createChrome(tab, web)
         EqualizerEngine.install(context, web)
-        installPageGestures(web, getPreferences, { tab == active && tab.web == web && fullscreen == null }, ::back, ::forward, ::reload)
+        installPageGestures(
+            web,
+            getPreferences,
+            { tab == active && tab.web == web && !tab.atHome && tab.error == null && fullscreen == null },
+            ::back,
+            ::forward,
+            { if (tab.progress == 100) reload() },
+            { tab.pull = it }
+        )
         val threshold = (context.resources.displayMetrics.density * 40).toInt().coerceAtLeast(1)
         web.setOnScrollChangeListener { _, _, y, _, previous ->
             val delta = y - previous
-            if (tab.web == web && delta != 0) {
+            if (tab.web == web && !tab.atHome && delta != 0) {
                 tab.lastToolbarScroll = android.os.SystemClock.uptimeMillis()
                 val accumulated = tab.toolbarScrollDelta
                 tab.toolbarScrollDelta = if ((accumulated > 0) == (delta > 0)) accumulated + delta else delta
@@ -734,12 +801,13 @@ internal class WebTabs(
             tab.url = url
             tab.error = null
             tab.progress = 0
-            tab.favicon = favicon
+            if (tab.reloadAddress != url || favicon != null) tab.favicon = favicon
             refreshHistory(tab, view)
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             if (tab.web != view || !isWebAddress(url)) return
+            if (tab.url != url) tab.clearPreview()
             val changed = tab.url != url && tab.progress == 100 && !isReload && privateProfile == null
             tab.url = url
             refreshHistory(tab, view)
@@ -753,14 +821,17 @@ internal class WebTabs(
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
+            if (tab.web !== view || tab.url != url) return
             applyYouTubeAdFilter(tab, view, url)
             readSiteColor(tab, view, url)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             redirects = 0
-            if (tab.web == view) updateCosmetics(tab, view, getPreferences())
             if (tab.web != view || tab.url != url) return
+            tab.refreshing = false
+            tab.reloadAddress = null
+            updateCosmetics(tab, view, getPreferences())
             applyYouTubeAdFilter(tab, view, url)
             tab.progress = 100
             refreshHistory(tab, view)
@@ -794,16 +865,19 @@ internal class WebTabs(
         }
     }
 
-    private fun createChrome(tab: WebTab) = object : WebChromeClient() {
+    private fun createChrome(tab: WebTab, owner: WebView) = object : WebChromeClient() {
         override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
-            if (privateProfile == null && getPreferences().recordConsole) {
+            if (tab.web === owner && !tab.atHome && privateProfile == null && getPreferences().recordConsole) {
                 if (tab.console.size == 30) tab.console.removeAt(0)
                 tab.console.add(message.messageLevel().name + " · " + message.message().take(400))
             }
             return true
         }
         override fun onProgressChanged(view: WebView, progress: Int) {
-            if (tab.web == view && tab.error == null) tab.progress = progress
+            if (tab.web == view && tab.error == null) {
+                tab.progress = progress
+                if (progress == 100) tab.refreshing = false
+            }
         }
 
         override fun onReceivedTitle(view: WebView, title: String) {
@@ -817,6 +891,8 @@ internal class WebTabs(
         override fun onPermissionRequest(request: PermissionRequest) {
             val allowed = mediaPermissions(request.resources)
             if (tab != active ||
+                tab.atHome ||
+                tab.web !== owner ||
                 privateProfile != null ||
                 !getPreferences().askForMedia ||
                 allowed.isEmpty() ||
@@ -835,7 +911,7 @@ internal class WebTabs(
         }
 
         override fun onCreateWindow(view: WebView, dialog: Boolean, userGesture: Boolean, message: Message): Boolean {
-            if (tab.web != view || tab != active || (!userGesture && getPreferences().blockPopups)) {
+            if (tab.web != view || tab != active || tab.atHome || tab.error != null || !view.isShown || (!userGesture && getPreferences().blockPopups)) {
                 if (tab.web == view && tab == active) onPopupBlocked()
                 return false
             }
@@ -848,7 +924,7 @@ internal class WebTabs(
         }
 
         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-            if (tab == active && tab.web != null && fullscreen == null) {
+            if (tab == active && !tab.atHome && tab.web === owner && owner.isShown && fullscreen == null) {
                 fullscreen = view
                 hideFullscreen = callback
             } else {
@@ -857,13 +933,16 @@ internal class WebTabs(
         }
 
         override fun onHideCustomView() {
-            if (tab == active) exitFullscreen()
+            if (tab == active && tab.web === owner) exitFullscreen()
         }
     }
 
     private fun fail(tab: WebTab, error: String) {
         tab.siteColorRequest++
         tab.siteColor = null
+        tab.clearPreview()
+        tab.refreshing = false
+        tab.reloadAddress = null
         tab.error = error
         tab.progress = 100
     }
@@ -890,14 +969,26 @@ internal class WebTabs(
 
     private fun destroy(tab: WebTab) {
         if (mediaRequest?.tab == tab) denyMedia()
+        tab.clearPreview()
+        tab.pull = 0f
+        tab.refreshing = false
+        tab.reloadAddress = null
+        tab.siteColorRequest++
         val web = tab.web ?: return
+        tab.web = null
+        if (active == tab) exitFullscreen()
         tab.youtubeAdScript?.remove()
         tab.youtubeAdScript = null
         tab.handlers.forEach { it.remove() }
         tab.handlers = emptyList()
         tab.siteExtensions = emptyList()
         tab.youtubeAdHost = null
-        tab.web = null
+        web.setOnScrollChangeListener(null)
+        web.setOnTouchListener(null)
+        web.setOnGenericMotionListener(null)
+        web.setDownloadListener(null)
+        web.setFindListener(null)
+        web.webChromeClient = null
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()
     }

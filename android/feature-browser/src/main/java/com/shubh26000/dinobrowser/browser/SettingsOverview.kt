@@ -25,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.shubh26000.dinobrowser.data.BrowserLayout
@@ -64,8 +63,7 @@ internal fun SettingsShortcuts(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ShortcutTile(Modifier.weight(1f), stringResource(R.string.rev_start_customize), onStart) {
-                WallpaperThumbnail(preferences.wallpaper, Modifier.size(38.dp, 26.dp).clip(RoundedCornerShape(8.dp)))
-                if (preferences.shufflePhotos) Text("Shuffle", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                DinoGlyph(Glyph.Home, colors.primary)
             }
             ShortcutTile(Modifier.weight(1f), stringResource(R.string.panel_modified), onModified) {
                 DinoGlyph(Glyph.Menu, colors.primary)
@@ -97,7 +95,7 @@ internal fun settingsSummary(id: String, preferences: Preferences, entries: List
     "appearance" -> "${preferences.theme.title} · ${preferences.layout.name} · ${preferences.glassIntensity}% glass"
     "tabs" -> if (preferences.restoreTabs) "Restore open tabs on launch" else "Start with a new tab"
     "shields" -> "${preferences.shieldsLevel.name} protection"
-    "start-page" -> if (preferences.shufflePhotos) "Shuffle photos" else wallpaperLabels[preferences.wallpaper.ordinal]
+    "start-page" -> "Automatic wallpapers, shortcuts and widgets"
     "sound" -> if (preferences.soundEnabled) "Equalizer on · ${preferences.soundOutput.name}" else "Equalizer off"
     else -> entries.take(2).joinToString(" · ") { resolve(it.title) }
 }
