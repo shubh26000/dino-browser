@@ -11,7 +11,6 @@ Each row below corresponds to the standalone Android app’s `SettingsRegistry`.
 | `general/address-display` | Off | BrowserScreen.AddressBar |
 | `general/startup` | On | BrowserRepository.saveSession |
 | `general/external-links` | On | BrowserScreen external intent effect |
-| `start-page/shuffle` | On for new profiles | Rotate photos per tab. Choosing a wallpaper pins it. |
 | `start-page/clock` | On | BrowserStart |
 | `start-page/clock-format` | Off | BrowserStart clock format |
 | `start-page/date` | On | BrowserStart date |

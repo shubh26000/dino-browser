@@ -2,6 +2,7 @@ package com.shubh26000.dinobrowser.android
 
 import android.content.Intent
 import android.net.Uri
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -39,6 +41,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.webkit.WebViewFeature
 import com.shubh26000.dinobrowser.data.BrowserLayout
 import com.shubh26000.dinobrowser.data.BrowserTheme
@@ -860,6 +863,36 @@ class BrowserNavigationTest {
     }
 
     @Test
+    fun keyboardNewTabAndCloseWorkFromHomeWithoutAutoRepeat() {
+        val count = Regex("([0-9]+) tabs?")
+        fun tabCount(): Int? = compose.onAllNodes(
+            SemanticsMatcher("tab count") { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { count.matches(it) } == true
+            }
+        ).fetchSemanticsNodes().firstOrNull()?.config?.get(SemanticsProperties.ContentDescription)
+            ?.firstOrNull { count.matches(it) }?.substringBefore(' ')?.toIntOrNull()
+
+        fun shortcut(code: Int) {
+            // Send through Android's input pipeline so the unfocused view gets unhandled keys.
+            val input = InstrumentationRegistry.getInstrumentation()
+            val now = android.os.SystemClock.uptimeMillis()
+            for (repeat in 0..2) {
+                val action = if (repeat == 2) KeyEvent.ACTION_UP else KeyEvent.ACTION_DOWN
+                input.sendKeySync(KeyEvent(now, now, action, code, repeat % 2, KeyEvent.META_CTRL_ON))
+            }
+        }
+        compose.waitUntil(15_000) { tabCount() != null }
+        compose.onNodeWithContentDescription("Browser menu").performClick()
+        compose.onNodeWithText("New tab").performClick()
+        compose.onNodeWithText("Customize").assertIsDisplayed()
+        val start = checkNotNull(tabCount())
+        shortcut(KeyEvent.KEYCODE_T)
+        compose.waitUntil(5_000) { tabCount() == start + 1 }
+        shortcut(KeyEvent.KEYCODE_W)
+        compose.waitUntil(5_000) { tabCount() == start }
+    }
+
+    @Test
     fun reloadRequestsOneFreshDocumentAndReturnsHome() {
         MockWebServer().use { server ->
             val loads = java.util.concurrent.atomic.AtomicInteger()
@@ -901,7 +934,7 @@ class BrowserNavigationTest {
             compose.onNode(count).performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("tab-card").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(title).assertDoesNotExist()
-            compose.onNodeWithText("Start page").assertExists()
+            compose.onNode(hasText("Start page") and isSelected()).assertExists()
         } finally {
             runBlocking { compose.activity.library.changePreferences { it.copy(restoreTabs = restore) } }
         }

@@ -2,10 +2,16 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. Looking for the desktop browser? See [Windows](../README.md#windows) or the [macOS preview for Apple Silicon](../README.md#macos).
 
-## Dino Glass 0.6.21 · build 28
+## Dino Glass 0.6.22 · build 29
 
 > [!WARNING]
-> **Android 0.6.21 preview** · This APK uses the original development certificate. A user reported that Play Protect found an earlier preview safe on their phone. That result applies only to the APK they scanned. Android may request another scan or block installation. Keep Play Protect enabled and stop if it warns you. [Upgrade test and release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.21)
+> **Android 0.6.22 preview** · This APK uses the original development certificate. A user reported that Play Protect found an earlier preview safe on their phone. That result applies only to the APK they scanned. Android may request another scan or block installation. Keep Play Protect enabled and stop if it warns you. [Upgrade test and release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.22)
+
+- **A new view for each tab** · Dino cycles through [40 landscapes](WALLPAPER_CREDITS.md) on the device, skipping photos already in open tabs. The order survives a restart. Private tabs stay plain. Automatic rotation replaces the gallery, photo import and pinned wallpaper settings, including on upgrade.
+- **Back to Home** · Leaving a video for Home pauses playback and drops its page preview. The tab switcher shows the tab’s landscape. Pull down on a page to see the new refresh indicator when pull-to-refresh is enabled in Gestures.
+- **Tab controls** · Ctrl+T and Ctrl+W work from Home. Holding either shortcut no longer repeats it. Reopening Settings uses the current screen. Dino limits rapid tab creation to 12 tabs in three seconds.
+
+### Highlights from 0.6.21
 
 - **Security checkup** · Open Settings to review recent media permissions and seven days of aggregate blocks. Local address checks use the [bundled threat snapshot](../privacy/shared/NOTICE.md).
 - **Vault and QR review** · Save encrypted notes and links with a passphrase, or inspect a QR image locally. These tools need WebView profile support. Vault cannot recover a forgotten passphrase.
@@ -13,7 +19,6 @@ Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and An
 
 ### Highlights from 0.6.20
 
-- **Your photo** · In **Customize**, choose a photo up to 24 MiB. Dino keeps a resized copy on this device. Replace or remove it without changing the original.
 - **Downloads** · Switch on **Pause and resume in Dino** under **Settings → Downloads**. Open **Downloads** to pause, resume, retry, save a copy or remove the stored file. If the app closes, resume manually. A server that lacks byte ranges or a strong ETag requires a fresh transfer.
 - **Filter lists** · Import up to 1 MiB from a file or HTTPS URL. Alongside hostnames, Shields accepts rules like `||example.org^`, `||example.org/ads/$script,third-party` and `@@||example.org/ads/help/`. Paths are prefixes. Exceptions apply only to your custom list. Unsupported patterns are skipped.
 - **Site extensions** · Search Settings for **Site extensions**. Import a trusted ZIP with a Manifest V3 `manifest.json` at its root and one `content_scripts` entry matching one HTTPS origin, for example `https://example.org/*`. Use local CSS and optionally JavaScript with `"world": "MAIN"`. Dino runs these on the top page at DOM ready. Review site access before installation and reload the page after changes. Private tabs exclude extensions. Scripts can read and change page contents. Store extensions, background workers and browser APIs are unsupported.
@@ -22,7 +27,7 @@ Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and An
 ### Highlights from 0.6.19
 
 - **Settings** now puts Updates, Search engine, Customize start page and Modified at the top. Hold the menu button to get there directly.
-- **New tabs** open with a brief light sweep. New profiles start with Redwood Mist and rotate photos. Existing wallpapers stay pinned until you enable **Shuffle photos on new tabs**. The menu button animates into a black Dino mark. Reduced motion skips these effects.
+- **New tabs** open with a brief light sweep. The menu button animates into a black Dino mark. Reduced motion skips these effects.
 - **Notes & tasks** lives on the regular start page. Use Save to store a note and up to 50 checklist items in the encrypted local library.
 - **Tab actions → Recently closed** restores an individual page from up to ten entries in the current session. Clearing browsing history removes closed tabs in the selected time range. On a keyboard, try Ctrl+Shift+A, Ctrl+Shift+T and Ctrl+Tab.
 - **Settings → Sound** adds headphone crossfeed and a stereo width slider for supported EQ playback. Set width to 0 for mono or 100 for original stereo.
@@ -66,7 +71,7 @@ Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and An
 - Page zoom scales the whole website so larger text stays aligned with buttons and fields. When a page is zoomed, Dino Menu offers **Reset page zoom to 100%**.
 - Start-page and browser dialogs configure their windows on Android’s UI thread to avoid a crash when opening them.
 
-- Redwood Mist is the default wallpaper on fresh installs and upgrades from the stock Desert Dusk layout. The start page puts the clock and shortcuts above the wallpaper. Open **Customize** to pick another image or adjust the start-page controls.
+- Every regular tab gets a landscape. The clock and shortcuts sit above it. Use **Customize** to change the start-page controls.
 - The bottom controls float above websites in Classic, Bottom, and Compact layouts. The page stays the same size while the dock expands, collapses, or opens the menu.
 - The glass toolbar and dock ease into site colors as pages appear. The loading line fits inside the toolbar, and the current tab can carry its site color into the tab tray.
 - **Settings → Appearance → Animations** offers System, Reduced, and Off. **Glass intensity** previews changes, and **Reduce glass** switches to solid surfaces.
@@ -96,15 +101,15 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
   </tr>
 </table>
 
-[Bookmarks](docs/screenshots/dino-glass-bookmarks.png) · [Compact tab list](docs/screenshots/dino-glass-tab-list.png) · [Wallpaper gallery screenshot](docs/screenshots/dino-wallpaper-gallery.webp) · [Sound panel screenshot](docs/screenshots/dino-glass-sound.png) · [Phase-by-phase status and open checks](docs/DINO_GLASS.md) · [Material Symbols Rounded license](core-ui/src/main/assets/licenses/material-symbols.txt)
+[Bookmarks](docs/screenshots/dino-glass-bookmarks.png) · [Compact tab list](docs/screenshots/dino-glass-tab-list.png) · [Landscape credits](WALLPAPER_CREDITS.md) · [Sound panel screenshot](docs/screenshots/dino-glass-sound.png) · [Phase-by-phase status and open checks](docs/DINO_GLASS.md) · [Material Symbols Rounded license](core-ui/src/main/assets/licenses/material-symbols.txt)
 
 ## Download the public Android preview
 
-[**Download 0.6.21 · build 28**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.21/Dino-Browser-Android-0.6.21-build28-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.21) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.21/Dino-Browser-Android-0.6.21-build28-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.20)
+[**Download 0.6.22 · build 29**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.22/Dino-Browser-Android-0.6.22-build29-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.22) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.22/Dino-Browser-Android-0.6.22-build29-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.21)
 
-On 0.6.20, open **Settings → Updates → Check for updates**. Build 28 uses the same package and preview certificate as 0.6.20 with debugging disabled. Android 8.0 or newer is required.
+On 0.6.21, open **Settings → Updates → Check for updates**. Build 29 uses the same package and preview certificate as 0.6.21 with debugging disabled. Android 8.0 or newer is required.
 
-**Updating from 0.6.20** · Accept Android’s update confirmation and reopen Dino. Check for 0.6.21 (28) in app information. If Android blocks the install, keep device protections enabled. [Manual QA](MANUAL_QA.md)
+**Updating from 0.6.21** · Accept Android’s update confirmation and reopen Dino. Check for 0.6.22 (29) in app information. If Android blocks the install, keep device protections enabled. [Manual QA](MANUAL_QA.md)
 
 ## Build and run
 
@@ -132,7 +137,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 | `browser-store.js` | `data` browser library, validators, migration, and Android Keystore encryption |
 | `navigation.js`, `navigation.test.js` | `feature-browser` address parser and ported navigation vectors |
 | `main.js`, renderer UI and site views | `app` entry point and `feature-browser` Compose screens and WebView controller |
-| `tab-organization.js`, start page, and settings | `feature-browser` includes tab groups and reordering, wallpaper and shortcut customization, and a searchable Settings registry. |
+| `tab-organization.js`, start page, and settings | `feature-browser` includes tab groups and reordering, automatic wallpaper rotation and shortcut customization, and a searchable Settings registry. |
 | `privacy/`, `audio/`, desktop updater | Isolated WebView profiles, the native Sound panel with a Web Audio graph, and a GitHub APK updater powered by Android Package Installer. |
 
 ## Phase status
@@ -153,7 +158,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 ## New in 0.5.0
 
-- Use **Customize** on the start page to pick a wallpaper, add or edit shortcuts, and toggle the Shields and recent-page widgets. The wallpaper photos are reused from Dino’s desktop gallery. See [wallpaper credits](WALLPAPER_CREDITS.md).
+- Use **Customize** on the start page to add or edit shortcuts and toggle the Shields and recent-page widgets. [Landscape sources and credits](WALLPAPER_CREDITS.md)
 - Use **Group** on a tab card to create a group or move the tab into an existing one. Long-press and drag to reorder tabs within a group. Wide layouts show a tab strip, and regular tab cards show previews after switching away.
 - **Settings → Gestures** adds a practice area that recommends a swipe distance, plus page history gestures, mouse navigation and optional pull to refresh.
 - **Settings → Sound** adds speaker and headphone curves, custom preset JSON transfer, Android media controls, a background playback switch and fullscreen picture-in-picture.
@@ -172,7 +177,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 Public Android previews starting with 0.6.3 use the installed updater’s Android tag format. Each release includes an APK, its checksum and `latest.json`. The 0.6.3 release on the original Android-only repository brings older installs onto the unified GitHub feed.
 
-For 0.6.21 build 28, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
+For 0.6.22 build 29, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
 
 Public previews are published separately from the production workflow. Attach the original-key preview APK, its SHA-256 file and matching `latest.json` to a public `android-v<version>` release. The Android updater skips drafts and GitHub prereleases. Keep the desktop release selected as Latest.
 

@@ -93,6 +93,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -109,6 +110,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -121,6 +123,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -1260,8 +1263,8 @@ private fun BrowserWindow(
             modifier = Modifier.fillMaxSize().background(if (preferences.tintSystemBars) chrome else Color(palette.background))
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .then(if (overlay == null) Modifier.imePadding() else Modifier)
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown || !preferences.keyboardShortcuts) return@onPreviewKeyEvent false
+                .browserShortcuts { event ->
+                    if (event.type != KeyEventType.KeyDown || !preferences.keyboardShortcuts) return@browserShortcuts false
                     if (event.nativeKeyEvent.repeatCount > 0 &&
                         (
                             event.key == Key.F5 ||
@@ -1269,7 +1272,7 @@ private fun BrowserWindow(
                                 event.key in listOf(Key.T, Key.W, Key.R, Key.Tab, Key.Comma)
                             )
                     ) {
-                        return@onPreviewKeyEvent true
+                        return@browserShortcuts true
                     }
                     when {
                         event.key == Key.Escape -> dismissBack()
@@ -2080,4 +2083,21 @@ private fun SourceDialog(html: String, close: () -> Unit) {
             }
         }
     }, confirmButton = { TextButton(onClick = close) { Text("Done") } })
+}
+
+// Home can have no focused Compose child after a touch or tab switch. Dispatch
+// shortcuts missed by the focus path only after Android has declined them.
+@Composable
+private fun Modifier.browserShortcuts(handle: (KeyEvent) -> Boolean): Modifier {
+    val view = LocalView.current
+    val current by rememberUpdatedState(handle)
+    DisposableEffect(view) {
+        val fallback = ViewCompat.OnUnhandledKeyEventListenerCompat { _, key ->
+            (key.isCtrlPressed || key.isAltPressed || key.keyCode == android.view.KeyEvent.KEYCODE_F5) &&
+                current(KeyEvent(key))
+        }
+        ViewCompat.addOnUnhandledKeyEventListener(view, fallback)
+        onDispose { ViewCompat.removeOnUnhandledKeyEventListener(view, fallback) }
+    }
+    return onPreviewKeyEvent(handle)
 }
