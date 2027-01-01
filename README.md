@@ -30,8 +30,8 @@ https://github.com/user-attachments/assets/d3bede36-a025-45cc-85af-5656c748615e
 
 | Platform | Download | Before you install |
 | :--- | :--- | :--- |
-| 🖥️ **Windows · Store** | [**2.0.12 · Store preview**](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store handles installation and updates. |
-| 🖥️ **Windows · GitHub** | [**2.0.12 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.12/Dino-Browser-Setup-2.0.12.exe) | The standalone installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.12) |
+| 🖥️ **Windows · Store** | [**Microsoft Store preview**](https://apps.microsoft.com/detail/9NK7PGR9XBSZ) | Microsoft Store handles installation and updates. |
+| 🖥️ **Windows · GitHub** | [**2.0.13 · EXE**](https://github.com/shubh26000/dino-browser/releases/download/v2.0.13/Dino-Browser-Setup-2.0.13.exe) | The standalone installer is unsigned. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.13) |
 | 🍎 **macOS** | [**2.0.18 · DMG**](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.18-preview/Dino-Browser-2.0.18-macOS-arm64-preview.dmg) · [ZIP](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.18-preview/Dino-Browser-2.0.18-macOS-arm64-preview.zip) | Apple Silicon, macOS 13+. Ad hoc preview, no notarization. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/macos-v2.0.18-preview/SHA256SUMS) |
 | 📱 **Android** | [**0.6.21 · APK**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.21/Dino-Browser-Android-0.6.21-build28-preview.apk) | Android 8.0+. [Build 28 · Play Protect notice](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.21) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.21/Dino-Browser-Android-0.6.21-build28-preview.apk.sha256) |
 | 🐧 **Linux** | [**2.0.13 · DEB**](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.13-preview/Dino-Browser-2.0.13-linux-amd64-preview.deb) · [AppImage](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.13-preview/Dino-Browser-2.0.13-linux-x86_64-preview.AppImage) | x86-64 preview, unsigned. [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/linux-v2.0.13-preview/SHA256SUMS) · [Installation and updates](#linux) |
@@ -61,7 +61,7 @@ For desktop builds from GitHub, open **Settings → About → Check for updates*
 
 | Installed version | How to finish the update | Upgrade test |
 | :--- | :--- | :--- |
-| Windows 2.0.11 from GitHub | Restart Dino or close it after the download finishes. | [2.0.12 · Windows](https://github.com/shubh26000/dino-browser/actions/runs/52535897036) |
+| Windows 2.0.12 from GitHub | Restart Dino or close it after the download finishes. | [2.0.13 · Windows](https://github.com/shubh26000/dino-browser/actions/runs/53115260813) |
 | Android 0.6.20 | Open **Settings → Updates**, choose **Restart to update** when ready and confirm in Android. | [0.6.21 · Android 15 emulator](https://github.com/shubh26000/dino-browser/actions/runs/52766589627) |
 | macOS 2.0.17 | Choose **Open installer**, quit Dino and replace the app in Applications. macOS may ask for Keychain access again. | [2.0.18 · Apple Silicon](https://github.com/shubh26000/dino-browser/actions/runs/53026613866) |
 | Linux 2.0.12 | Restart or quit the AppImage. For the DEB, approve the update in your package manager. | [2.0.13 · Ubuntu](https://github.com/shubh26000/dino-browser/actions/runs/52708983058) |
@@ -138,9 +138,13 @@ Dino runs on Electron and Chromium. Try **Settings → Gestures → Set up gestu
 
 ### Keeping your place on Windows
 
+- **Settings** · Press `Ctrl+,` or open Settings from the menu to return to the same tab in that window. Private windows keep their own Settings tab and Sound controls.
+- **Session restore** · Dino loads the selected page first. Other restored tabs wait until you select them. Reopening a tab in a collapsed group expands the group so you can see it.
 - **Quick Notes and tasks** · Choose the Cards layout on the start page. Dino saves edits to Quick Notes when you close the last tab. At 50 tasks, remove one to make room for another.
 - **Tabs** · Press `Ctrl+Shift+A` and choose **Restore** beside the page you want. Press `Ctrl+Shift+T` to reopen the most recently closed tab. Tab search keeps your query and duplicate filter when other tabs change.
 - **History** · Clearing the last hour removes visits and entries in Recently closed from that hour. Older closed tabs remain available. Clearing all time empties the list.
+
+If unexpected windows appear, [local window diagnostics](PRIVACY.md#local-window-diagnostics) can help trace what happened. The files stay on your PC and exclude URLs, page titles and typed keys.
 
 <details>
 <summary><strong>See the Windows menu animation</strong></summary>
@@ -175,10 +179,11 @@ The two editions use [separate local profiles](PRIVACY.md). If you switch editio
 </details>
 
 <details>
-<summary><strong>Windows patch history · 1.0.1 to 2.0.12</strong></summary>
+<summary><strong>Windows patch history · 1.0.1 to 2.0.13</strong></summary>
 
 | Patch | Highlights |
 | --- | --- |
+| [2.0.13](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.13) | Settings reuses its tab and the new-tab button stays put. Dino limits bursts of tabs and windows, restores background pages on demand and releases audio and gesture resources when you close tabs. [Windows tests](https://github.com/shubh26000/dino-browser/actions/runs/53114549807) |
 | [2.0.12](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.12) | Adds Security checkup, encrypted Vault, protected sessions, link review, an offline threat list and warnings when extension permissions expand. |
 | [2.0.11](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.11) | New tabs open with a subtle sweep and a different landscape. Each tab keeps its photo for the session. Pick a wallpaper in **Customize** to pin it, or turn **Shuffle photos on new tabs** back on. The three dots ease into the black Dino logo and back. |
 | [2.0.10](https://github.com/shubh26000/dino-browser/releases/tag/v2.0.10) | Protects Quick Notes and full task lists, fixes tab restoration and timed history clearing, keeps tab filters and bookmark folders selected, and refreshes privacy controls after a reset. [Verified automatic upgrade from 2.0.9](https://github.com/shubh26000/dino-browser/actions/runs/51031314893). |
