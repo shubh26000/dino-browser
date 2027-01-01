@@ -212,7 +212,11 @@
     const title = el('div', 'sound-heading');
     const status = el('p', 'sound-description');
     status.setAttribute('role', 'status');
-    const toggle = check('Enable EQ', (enabled) => update({ enabled }));
+    const enableHere = () => api.soundSite({ action: 'allow', origin: state?.origin });
+    const toggle = check('Enable EQ', (enabled) => {
+      if (!full && enabled && state?.origin) run(enableHere());
+      else update({ enabled });
+    });
     const profile = select([['speakers', 'Speakers'], ['headphones', 'Headphones']], (value) => {
       const origin = siteOrigin();
       run(flushEq().then(() => origin ? api.soundSite({ action: 'profile', origin, profile: value }) : api.soundUpdate({ profile: value })));
@@ -242,7 +246,7 @@
     compare.addEventListener('keydown', (event) => {
       if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); startCompare(); }
     });
-    const allow = button('Use EQ on this site', () => run(api.soundSite({ action: 'allow' })));
+    const allow = button('Use EQ on this site', () => run(enableHere()));
     const block = button('Use original audio', () => run(api.soundSite({ action: 'block' })));
     const remember = button('Remember curve for this site', () => run(flushEq().then(() => api.soundSite({ action: 'remember' }))));
     const reload = button('Reload without EQ', () => run(api.soundSite({ action: 'block' }).then(() => dock ? api.soundReload() : api.reload())));
@@ -427,7 +431,7 @@
     function value(control, next) {
       if (control && control !== document.activeElement) control.value = String(next);
     }
-    editor.toggle.checked = state.enabled;
+    editor.toggle.checked = state.enabled && (editor === settingsEditor || Boolean(state.site?.allow));
     value(editor.profile, editor.appearance ? state.profile : state.effectiveProfile);
     value(editor.preset, eq.preset);
     const status = state.reason === 'silent' ? reasons.silent : announce || (state.reason === 'comparing' ? reasons.comparing : state.routed ? reasons.active : state.enabled && state.site?.allow === false
@@ -564,6 +568,9 @@
   window.addEventListener('blur', () => { if (comparing) { comparing = false; run(api.soundCompare(false)); } });
   api.onSoundState((next) => { state = next; repaint(); });
   window.DinoSoundUi = {
+    unmountSettings() {
+      settingsMount = settingsEditor = undefined;
+    },
     mountSettings(root) {
       settingsMount = root;
       settingsEditor = buildEditor(root, true);

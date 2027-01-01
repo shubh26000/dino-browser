@@ -63,6 +63,7 @@ function createGestureOverlayManager(deps = {}) {
       focusable: false,
       hasShadow: false,
       skipTaskbar: true,
+      hiddenInMissionControl: process.platform === 'darwin',
       show: false,
       webPreferences: {
         preload: path.join(__dirname, '..', 'gesture-overlay-preload.js'),

@@ -85,14 +85,18 @@ newTabButton.append(makeIcon('add'));
 newTabButton.setAttribute('aria-label', 'New tab');
 newTabButton.setAttribute('aria-keyshortcuts', 'Control+T');
 newTabButton.title = 'New tab';
-newTabButton.addEventListener('click', () => run(window.browser.newTab()));
+newTabButton.addEventListener('click', event => run(window.browser.newTab(undefined, event.detail ? 'pointer' : 'shortcut')));
+// Keep the plus mounted while the scrollable tab list is rebuilt.
+tabsElement.after(newTabButton);
+newTabButton.addEventListener('keydown', event => {
+  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+});
 
 let browserState = { tabs: [], recentlyClosedTabs: [], activeTabId: null, internalPage: null };
 let isPrivateWindow = false;
 let renderedTabIds = new Set();
 let renderedTabsSignature = '';
 let renderedActiveTabId;
-let newTabMotion;
 const loadingTimers = new Map();
 const visibleLoadingTabs = new Set();
 let library = {
@@ -221,7 +225,9 @@ function openFindBar() {
   findQuery.select();
 }
 
+let pendingFind;
 function closeFindBar(returnFocus = true) {
+  pendingFind = undefined;
   findBar.hidden = true;
   document.body.classList.remove('find-open');
   findCount.textContent = '0 of 0';
@@ -231,8 +237,15 @@ function closeFindBar(returnFocus = true) {
 }
 
 function submitFind(forward = true, findNext = true) {
+  if (!findQuery.value) {
+    pendingFind = undefined;
+    findCount.textContent = '0 of 0';
+    run(window.browser.stopFind());
+    return;
+  }
   findCount.textContent = 'Searching…';
-  run(window.browser.findPage(findQuery.value, { forward, findNext, matchCase: findMatchCase.checked }));
+  pendingFind = window.browser.findPage(findQuery.value, { forward, findNext, matchCase: findMatchCase.checked });
+  run(pendingFind);
 }
 
 function cycleChromeFocus(reverse = false) {
@@ -322,7 +335,27 @@ function makeTabGroupButton(group, members) {
   return button;
 }
 
+// A title/favicon update must not replace the target between down and click.
+let pressedTabPointer = null;
+let tabsDirty = false;
+tabsElement.addEventListener('pointerdown', event => {
+  if (event.isPrimary) pressedTabPointer = event.pointerId;
+}, true);
+function releaseTabPointer(event) {
+  if (event.pointerId !== undefined && event.pointerId !== pressedTabPointer) return;
+  pressedTabPointer = null;
+  if (tabsDirty) window.setTimeout(renderTabs, 0);
+}
+for (const type of ['pointerup', 'pointercancel', 'blur', 'dragend']) {
+  window.addEventListener(type, releaseTabPointer);
+}
+
 function renderTabs() {
+  if (pressedTabPointer !== null) {
+    tabsDirty = true;
+    return;
+  }
+  tabsDirty = false;
   const signature = JSON.stringify({
     activeTabId: browserState.activeTabId,
     tabs: browserState.tabs.map((tab) => [tab.id, tab.title, tab.url, tab.favicon || '', tab.isLoading, tab.loadingPhase, tab.isBookmarked, Boolean(tab.error), tab.pinned, tab.group]),
@@ -344,9 +377,6 @@ function renderTabs() {
         entranceTime: entering ? entering.currentTime : null,
       }];
     })) : null;
-  const previousNewTab = animate && newTabButton.isConnected ? newTabButton.getBoundingClientRect() : null;
-  newTabMotion?.cancel();
-  newTabMotion = null;
   const focusedGroupId = document.activeElement?.dataset.groupId;
   tabsElement.replaceChildren();
   const currentTabIds = new Set();
@@ -418,7 +448,7 @@ function renderTabs() {
     title.setAttribute('aria-label', tab.pinned ? `${tab.title} (pinned)` : tab.isLoading ? 'Loading page' : tab.title);
     title.setAttribute('aria-current', tab.id === browserState.activeTabId ? 'page' : 'false');
     title.tabIndex = tab.id === browserState.activeTabId ? 0 : -1;
-    title.addEventListener('click', () => run(window.browser.switchTab(tab.id)));
+    element.addEventListener('click', () => run(window.browser.switchTab(tab.id)));
     title.addEventListener('keydown', (event) => {
       const tabButtons = [...tabsElement.querySelectorAll('.tab-title')];
       const index = tabButtons.indexOf(title);
@@ -495,16 +525,18 @@ function renderTabs() {
     loadingTimers.delete(id);
     visibleLoadingTabs.delete(id);
   }
-  tabsElement.append(newTabButton);
   if (focusedGroupId) tabsElement.querySelector(`[data-group-id="${CSS.escape(focusedGroupId)}"]`)?.focus({ preventScroll: true });
   renderedTabIds = currentTabIds;
+  if (renderedActiveTabId !== browserState.activeTabId) {
+    tabsElement.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
+  }
   renderedActiveTabId = browserState.activeTabId;
 
   if (previousTabs) {
     const style = window.getComputedStyle(tabsElement);
     const timing = { duration: Number.parseFloat(style.getPropertyValue('--motion-tab')), easing: style.getPropertyValue('--ease-enter').trim() };
     const moves = [...tabsElement.children].flatMap((element) => {
-      const before = element === newTabButton ? previousNewTab : previousTabs.get(element.dataset.tabId || `group:${element.dataset.groupId}`);
+      const before = previousTabs.get(element.dataset.tabId || `group:${element.dataset.groupId}`);
       if (!before) return [];
       if (before.entranceTime != null) {
         const entrance = element.getAnimations().find((motion) => motion.animationName === 'tab-enter');
@@ -516,7 +548,6 @@ function renderTabs() {
     for (const { element, offset } of moves) {
       const motion = element.animate([{ translate: `${offset}px` }, { translate: '0px' }], timing);
       motion.id = 'tab-slide';
-      if (element === newTabButton) newTabMotion = motion;
     }
   }
 }
@@ -524,6 +555,7 @@ function renderTabs() {
 let tabHoverCard;
 let tabHoverCardHideTimer;
 function showTabHoverCard(tabElement, tab) {
+  if (!tabElement.isConnected) return;
   window.clearTimeout(tabHoverCardHideTimer);
   if (!tabHoverCard) {
     tabHoverCard = document.createElement('div');
@@ -836,8 +868,7 @@ function buildShortcut(entry, faviconUrl) {
     remove.textContent = 'Remove';
     remove.setAttribute('aria-label', `Remove shortcut ${entry.title}`);
     remove.addEventListener('click', () => {
-      const shortcuts = startPageValues().shortcuts.filter((shortcut) => shortcut.id !== entry.id);
-      run(window.browser.updateStartPage({ shortcuts }));
+      run(window.browser.editShortcut({ action: 'remove', id: entry.id }));
     });
     actionList.append(edit, remove);
     actions.append(summary, actionList);
@@ -867,27 +898,22 @@ function buildShortcut(entry, faviconUrl) {
       const shortcuts = [...startPageValues().shortcuts];
       const index = shortcuts.findIndex((shortcut) => shortcut.id === shortcutId);
       const nextIndex = Math.max(0, Math.min(shortcuts.length - 1, index + (event.key === 'ArrowLeft' ? -1 : 1)));
-      if (nextIndex === index) return;
-      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
-      [shortcuts[index], shortcuts[nextIndex]] = [shortcuts[nextIndex], shortcuts[index]];
-      run(window.browser.updateStartPage({ shortcuts }).then(() => showToast(`Moved ${entry.title || 'shortcut'}.`)));
+      if (index < 0 || nextIndex === index) return;
+      run(window.browser.editShortcut({ action: 'move', id: shortcutId, targetId: shortcuts.at(nextIndex).id })
+        .then(() => showToast(`Moved ${entry.title || 'shortcut'}.`)));
     });
   }
   return tile;
 }
 
 function moveStartShortcut(sourceId, targetId) {
-  const shortcuts = [...startPageValues().shortcuts];
-  const sourceIndex = shortcuts.findIndex((shortcut) => shortcut.id === sourceId);
-  const targetIndex = shortcuts.findIndex((shortcut) => shortcut.id === targetId);
-  if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
-  const [moved] = shortcuts.splice(sourceIndex, 1);
-  shortcuts.splice(targetIndex, 0, moved);
-  run(window.browser.updateStartPage({ shortcuts }));
+  run(window.browser.editShortcut({ action: 'move', id: sourceId, targetId }));
 }
+
 
 function makeShortcutDialog() {
   const dialog = document.createElement('dialog');
+  dialog.id = 'shortcut-dialog';
   dialog.className = 'shortcut-dialog';
   const form = document.createElement('form');
   const heading = document.createElement('h2');
@@ -935,23 +961,12 @@ function makeShortcutDialog() {
       showToast('You can save up to 20 custom shortcuts.');
       return;
     }
-    const shortcuts = [...startPageValues().shortcuts];
-    if (editingId) {
-      const index = shortcuts.findIndex((shortcut) => shortcut.id === editingId);
-      if (index < 0) {
-        showToast('That shortcut is no longer available.');
-        dialog.close();
-        return;
-      }
-      // eslint-disable-next-line security/detect-object-injection -- Numeric array index, not a property name.
-      shortcuts[index] = { ...shortcuts[index], title, url: parsed.href };
-    } else {
-      shortcuts.push({ id: `shortcut-${Date.now()}-${++shortcutSequence}`, title, url: parsed.href });
-    }
-    window.browser.updateStartPage({ shortcuts }).then(() => {
+    if (save.disabled) return;
+    save.disabled = true;
+    window.browser.editShortcut({ action: editingId ? 'edit' : 'add', id: editingId, title, url: parsed.href }).then(() => {
       dialog.close();
       showToast(editingId ? 'Shortcut updated.' : 'Shortcut added.');
-    }, (error) => showToast(error.message || 'The shortcut could not be saved.'));
+    }, (error) => showToast(error.message || 'The shortcut could not be saved.')).finally(() => { save.disabled = false; });
   });
   dialog.append(form);
   return dialog;
@@ -2038,9 +2053,11 @@ function confirmClearData() {
   const form = document.createElement('form');
   form.method = 'dialog';
   const heading = document.createElement('h2');
-  heading.textContent = 'Clear browsing data';
+  heading.textContent = isPrivateWindow ? 'Clear this private window' : 'Clear browsing data';
   const summary = document.createElement('p');
-  summary.textContent = 'The time range covers visits and tabs closed during that period. Selected site data and cache are cleared for all time. Bookmarks stay. Clearing history or site data also removes all saved audio site rules.';
+  summary.textContent = isPrivateWindow
+    ? 'Only this private window is affected. Clearing navigation history or site data also removes its audio rules. Other windows keep their data.'
+    : 'The time range applies to regular visits and closed tabs. Site data and cache cover all time in regular windows. Clearing history or site data resets audio site rules in every window. Bookmarks stay.';
   const rangeLabel = document.createElement('label');
   rangeLabel.textContent = 'Time range';
   const range = document.createElement('select');
@@ -2052,10 +2069,14 @@ function confirmClearData() {
     range.append(option);
   }
   rangeLabel.append(range);
+  if (isPrivateWindow) {
+    range.value = 'all';
+    rangeLabel.hidden = true;
+  }
   const options = document.createElement('div');
   options.className = 'clear-data-options';
   const checks = [];
-  for (const [key, label] of [['history', 'Browsing history'], ['websiteData', 'Cookies and site data'], ['cache', 'Cached files and images']]) {
+  for (const [key, label] of [['history', isPrivateWindow ? 'Back and Forward history' : 'Browsing history'], ['websiteData', 'Cookies and site data'], ['cache', 'Cached files and images']]) {
     const item = document.createElement('label');
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -2410,7 +2431,7 @@ function renderSettingsPage() {
     (value) => saveSetting({ startupBehavior: value }),
   );
   startupBehavior.dataset.settingKey = 'startupBehavior';
-  addSetting('Startup behavior', 'Choose whether to open the start page or restore your previous web tabs.', startupBehavior);
+  addSetting('Startup behavior', 'Open the start page or restore up to 20 tabs. The active tab and pinned tabs take priority.', startupBehavior);
 
   section('appearance', 'Appearance', 'Set the browser frame and start page look.');
   const themePicker = document.createElement('div');
@@ -2674,7 +2695,7 @@ function openSiteDataDialog() {
   toggleSetting('autoUpdateApp', 'Check for updates automatically', library.settings.autoUpdateApp !== false, 'In installed builds, checks and downloads updates in the background at startup and every hour.');
   buttonSetting('Clear browsing data', 'Remove saved history, cookies, website storage, and cache.', 'Clear browsing data…', () => confirmClearData(), 'danger-button');
   buttonSetting('Manage cookies and site data', 'Inspect stored cookies by site and clear individual domains.', 'Manage site data…', () => openSiteDataDialog());
-  toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Clears local visit history automatically when Dino Browser closes.');
+  toggleSetting('clearHistoryOnExit', 'Clear browsing history on exit', Boolean(library.settings.clearHistoryOnExit), 'Removes visits and Back and Forward history on quit. Restored tabs keep only their current page. Choose the start page and unpin or ungroup tabs to skip restoring them.');
   toggleSetting('clearCookiesOnExit', 'Clear cookies and site data on exit', Boolean(library.settings.clearCookiesOnExit), 'Clears session cookies and site storage on exit (useful when extensions enable persistence).');
   toggleSetting('clearCacheOnExit', 'Clear cached files on exit', Boolean(library.settings.clearCacheOnExit), 'Removes HTTP cache files when Dino Browser closes.');
   toggleSetting('persistentHttpCache', 'Keep HTTP & script cache across restarts', Boolean(library.settings.persistentHttpCache), 'Stores HTTP and compiled JS caches on disk (requires restart) for faster repeat page loads while keeping cookies, Service Workers, and site storage temporary in memory unless extensions are enabled.');
@@ -2773,7 +2794,10 @@ function openSiteDataDialog() {
   checkUpdateButton.addEventListener('click', () => {
     checkUpdateButton.disabled = true;
     updateStatusLine.textContent = 'Checking for updates…';
-    run(window.browser.checkForUpdates());
+    run(window.browser.checkForUpdates().then(renderUpdateStatus).catch(error => {
+      renderUpdateStatus({ state: 'error' });
+      throw error;
+    }));
   });
   restartUpdateButton = document.createElement('button');
   restartUpdateButton.className = 'primary-button';
@@ -2782,10 +2806,12 @@ function openSiteDataDialog() {
   restartUpdateButton.hidden = true;
   restartUpdateButton.addEventListener('click', () => {
     restartUpdateButton.disabled = true;
+    const button = restartUpdateButton;
     run(window.browser.installUpdate().then(() => {
+      if (button !== restartUpdateButton) return;
       updateStatusLine.textContent = 'Saving your session before restarting…';
     }).catch((error) => {
-      restartUpdateButton.disabled = false;
+      if (button === restartUpdateButton) button.disabled = false;
       throw error;
     }));
   });
@@ -3296,9 +3322,17 @@ function renderShieldsSettingsPage() {
   internalPage.append(reset);
 }
 
-function renderInternalPage(page, preserveSearch = false) {
-  settingsPageEvents?.abort();
+function disposeSettings() {
+  if (!settingsPageEvents) return;
+  settingsPageEvents.abort();
   settingsPageEvents = undefined;
+  downloadFolderLine = resetDownloadFolderButton = undefined;
+  updateStatusLine = checkUpdateButton = restartUpdateButton = undefined;
+  window.DinoSoundUi?.unmountSettings();
+}
+
+function renderInternalPage(page, preserveSearch = false) {
+  disposeSettings();
   const previousSearch = preserveSearch ? internalPage.querySelector('.page-search') : null;
   const searchQuery = previousSearch?.value || '';
   const onlyDuplicates = previousSearch?.dataset.duplicates === 'yes';
@@ -3777,9 +3811,19 @@ function renderWindowControls() {
 
 function renderState(state) {
   const previousInternalPage = browserState.internalPage;
+  if (!findBar.hidden) {
+    const before = browserState.tabs.find(t => t.id === browserState.activeTabId);
+    const after = state.tabs.find(t => t.id === state.activeTabId);
+    if (before?.id !== after?.id || before?.url !== after?.url || state.internalPage !== previousInternalPage
+        || (after?.isLoading && !before?.isLoading)) {
+      pendingFind = undefined;
+      findCount.textContent = '0 of 0';
+      run(window.browser.stopFind());
+    }
+  }
   const switchedHome = window.browser.isWindows && previousInternalPage === 'home'
     && state.internalPage === 'home' && browserState.activeTabId !== state.activeTabId;
-  if (tabPhotos.size && state.tabs.length < browserState.tabs.length) {
+  if (tabPhotos.size) {
     const openTabs = new Set(state.tabs.map((tab) => tab.id));
     for (const id of tabPhotos.keys()) if (!openTabs.has(id)) tabPhotos.delete(id);
   }
@@ -3846,8 +3890,8 @@ function renderState(state) {
   }
   internalPage.hidden = !state.internalPage;
   if (!state.internalPage && settingsPageEvents) {
-    settingsPageEvents.abort();
-    settingsPageEvents = undefined;
+    disposeSettings();
+    internalPage.replaceChildren();
   }
   if (switchedHome) renderStartPageContent(true);
   const tabSearchChanged = state.internalPage === 'tab-search'
@@ -4163,6 +4207,12 @@ window.browser.onState((state) => {
   });
 });
 window.browser.onLibrary(setLibrary);
+window.browser.onBookmarkState(({ bookmarks, settings }) => {
+  setLibrary({ ...library, bookmarks, settings });
+});
+window.browser.onShortcuts((data) => {
+  setLibrary({ ...library, startPage: { ...library.startPage, ...data } });
+});
 window.browser.onError(showToast);
 window.browser.onUpdateStatus(renderUpdateStatus);
 window.browser.onDownloads((payload) => {
@@ -4196,10 +4246,13 @@ window.browser.onFocusAddress(() => {
 window.browser.onFocusBookmarks(() => bookmarksBar.querySelector('button')?.focus());
 window.browser.onShowFind(() => openFindBar());
 window.browser.onFindNext((options) => submitFind(options?.reverse !== true, false));
-window.browser.onFindResult((result) => {
+window.browser.onFindResult(async (result) => {
+  const request = pendingFind;
+  if (!request || await request.catch(() => null) !== result.requestId || request !== pendingFind || findBar.hidden) return;
   findCount.textContent = `${result.activeMatchOrdinal || 0} of ${result.matchCount || 0}`;
 });
 window.browser.onFindClosed(() => {
+  pendingFind = undefined;
   findBar.hidden = true;
   document.body.classList.remove('find-open');
   findCount.textContent = '0 of 0';
@@ -4434,7 +4487,7 @@ tabsElement.addEventListener('wheel', (event) => {
 newTabButton.addEventListener('auxclick', (event) => {
   if (event.button === 1) {
     event.preventDefault();
-    run(window.browser.newTab());
+    run(window.browser.newTab(undefined, 'middle'));
   }
 });
 let pendingSearch;

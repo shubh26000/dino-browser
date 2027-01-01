@@ -25,7 +25,7 @@ jobs:
     runs-on: windows-latest
     env:
       DINO_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3", "v2.0.4", "v2.0.5", "v2.0.6", "v2.0.7", "v2.0.8", "v2.0.9", "v2.0.10", "v2.0.11", "v2.0.12"]'), inputs.tag || github.ref_name) }}
+      DINO_ALLOW_UNSIGNED: ${{ contains(fromJSON('["v2.0.2", "v2.0.3", "v2.0.4", "v2.0.5", "v2.0.6", "v2.0.7", "v2.0.8", "v2.0.9", "v2.0.10", "v2.0.11", "v2.0.12", "v2.0.13"]'), inputs.tag || github.ref_name) }}
       DINO_VERIFY_ONLY: ${{ inputs.verify_only || false }}
     steps:
       - name: Check out source
@@ -60,6 +60,7 @@ jobs:
             'v2.0.10' { '2.0.9' }
             'v2.0.11' { '2.0.10' }
             'v2.0.12' { '2.0.11' }
+            'v2.0.13' { '2.0.12' }
           }
           if ($previousVersion) {
             "DINO_CHECK_PUBLIC_UPDATE=true" >> $env:GITHUB_ENV
@@ -215,6 +216,20 @@ jobs:
               "Bookmark imports recognize equivalent URLs. Clearing recent history preserves earlier visits recorded by this version."
               "GitHub installations of 2.0.5 can update on restart or exit."
             ) -join "`n"
+          }
+
+          if ($tag -eq 'v2.0.13') {
+            $notes = @(
+              "> [!WARNING]"
+              "> This GitHub installer is unsigned. Microsoft Store installations update separately through Microsoft Store."
+              ""
+              "- Reopening Settings brings the existing tab forward. The new-tab button stays in place as tabs open and close."
+              "- Dino limits sudden bursts of tabs and private windows, and restores background tabs on demand."
+              "- Closing tabs and windows releases audio and navigation resources. Private windows keep their own equalizer controls."
+              "- Local diagnostic logs record window activity without page titles or URLs."
+              ""
+              "From GitHub 2.0.12, use **Settings > About > Check for updates**. Restart to update or close Dino after the download finishes."
+            ) -join [Environment]::NewLine
           }
 
           if ($tag -eq 'v2.0.12') {

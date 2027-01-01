@@ -823,6 +823,27 @@ class BrowserStore {
     this.state.settings = next;
   }
 
+  // Apply one edit to the current list, even when another window changed it
+  // while a dialog was open. Validate the complete new list before committing.
+  editShortcut({ action, id, title, url, targetId }) {
+    const shortcuts = [...this.state.startPage.shortcuts];
+    if (action === 'add') {
+      if (shortcuts.length >= 20) throw new Error('You can save up to 20 custom shortcuts.');
+      shortcuts.push({ id: randomUUID(), title, url });
+    } else {
+      const index = shortcuts.findIndex(item => item.id === id);
+      if (index < 0) throw new Error('That shortcut is no longer available.');
+      if (action === 'edit') shortcuts.splice(index, 1, { id, title, url });
+      else if (action === 'remove') shortcuts.splice(index, 1);
+      else if (action === 'move') {
+        const target = shortcuts.findIndex(item => item.id === targetId);
+        if (target < 0) throw new Error('The destination shortcut is no longer available.');
+        shortcuts.splice(target, 0, ...shortcuts.splice(index, 1));
+      } else throw new Error('Unknown shortcut action.');
+    }
+    this.updateStartPage({ shortcuts });
+  }
+
   updateStartPage(patch) {
     if (!isRecord(patch)) throw new TypeError('Start page update must be an object.');
     const next = { ...this.state.startPage, ...patch };
@@ -954,6 +975,17 @@ class BrowserStore {
     const previousLength = this.state.extensions.length;
     this.state.extensions = this.state.extensions.filter((entry) => entry.key !== key);
     return this.state.extensions.length !== previousLength;
+  }
+
+  bookmarkTabs(entries) {
+    const original = this.state.bookmarks;
+    this.state.bookmarks = [...original];
+    try {
+      for (const { url, title } of entries) this.addBookmark(url, title);
+    } catch (error) {
+      this.state.bookmarks = original;
+      throw error;
+    }
   }
 
   addBookmark(url, title, options = {}) {

@@ -1,9 +1,10 @@
 'use strict';
 
+const stability = require('../window-stability');
 const path = require('node:path');
-const { randomBytes, randomUUID } = require('node:crypto');
-const { readTabOrganization, updateTabGroup } = require('../tab-organization');
-const { BrowserWindow, WebContentsView, session, nativeTheme } = require('electron');
+const { randomBytes } = require('node:crypto');
+const { readTabOrganization, updateTabGroup, neighbourOnClose, settingsTab } = require('../tab-organization');
+const { BrowserWindow, WebContentsView, session, webContents, nativeTheme } = require('electron');
 const { attachSessionPipeline } = require('./request-pipeline');
 const { NavigationService } = require('../navigation-gestures/navigation-service');
 const { SnapshotStore } = require('../navigation-gestures/snapshot-store');
@@ -24,6 +25,10 @@ const INTERNAL_PAGES = new Set(['home', 'history', 'bookmarks', 'settings', 'shi
 
 const { privateLock } = require('./private-lock');
 
+const { privateSessions } = require('./private-sessions');
+const acquireSession = privateSessions((name, options) => session.fromPartition(name, options),
+  target => webContents.getAllWebContents().some(page => !page.isDestroyed() && page.session === target));
+
 function createPrivateWindowController(deps) {
   const {
     app,
@@ -35,6 +40,7 @@ function createPrivateWindowController(deps) {
     malwareGuard,
     getPrimaryLocale,
     registerPrivacyPreload,
+    privateLibrary, rememberOrigin,
     soundManager,
     configurePermissionPolicy,
     handleShortcut,
@@ -49,14 +55,25 @@ function createPrivateWindowController(deps) {
     protectedSession = false,
   } = deps;
 
-  const partition = `private-window-${randomUUID()}`;
-  const privSession = session.fromPartition(partition);
+  let lease;
+  const pages = new Set();
   const farbleSecret = randomBytes(32);
   const bypassedMalwareHosts = new Set();
   const cleanUa = sanitizeUserAgentString(app.userAgentFallback);
-  if (cleanUa) privSession.setUserAgent(cleanUa);
-  configurePermissionPolicy(privSession);
-  registerPrivacyPreload(privSession);
+
+  function browsingSession() {
+    if (win.isDestroyed()) throw new Error('Private window closed');
+    if (!lease) {
+      lease = acquireSession();
+      const target = lease.session;
+      if (cleanUa) target.setUserAgent(cleanUa);
+      configurePermissionPolicy(target);
+      registerPrivacyPreload(target);
+      if (protectedSession) lease.protect();
+      attachSessionPipeline(target, pipeline);
+    }
+    return lease.session;
+  }
 
   const tabs = new Map();
   const tabsByWebContentsId = new Map();
@@ -112,9 +129,6 @@ function createPrivateWindowController(deps) {
   const lock = privateLock(win);
   if (protectedSession) {
     win.setContentProtection(true);
-    privSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-    privSession.setPermissionCheckHandler(() => false);
-    privSession.on('will-download', event => event.preventDefault());
     let expiry;
     win.on('blur', () => {
       clearTimeout(expiry);
@@ -188,7 +202,7 @@ function createPrivateWindowController(deps) {
     const { width, height } = win.getContentBounds();
     const activeTab = tabs.get(activeTabId);
     if (activeTab?.kind === 'web' && activeTab.view && !activeTab.error) {
-      const toolbarHeight = getToolbarHeight(win, fullscreenChromeVisible, findBarOpen);
+      const toolbarHeight = activeTab.htmlFullscreen ? 0 : getToolbarHeight(win, fullscreenChromeVisible, findBarOpen);
       activeTab.view.setBounds({
         x: 0,
         y: toolbarHeight,
@@ -222,6 +236,12 @@ function createPrivateWindowController(deps) {
   }
 
   const navigationService = new NavigationService({
+    focusExistingSettings(tab) {
+      const existing = settingsTab(tabs);
+      if (!existing || existing === tab) return false;
+      activateTab(existing.id);
+      return true;
+    },
     showInternalEntry(tab) {
       if (tab.view && activeTabId === tab.id && !win.isDestroyed()) {
         win.contentView.removeChildView(tab.view);
@@ -275,7 +295,16 @@ function createPrivateWindowController(deps) {
     overlayManager: gestureOverlayManager,
   });
 
+  const mayCreateTab = stability.tabLimit(sendError);
   function createInternalTab(page) {
+    if (page === 'settings') {
+      const existing = settingsTab(tabs);
+      if (existing) {
+        activateTab(existing.id);
+        return existing.id;
+      }
+    }
+    if (!mayCreateTab(tabs.size)) return null;
     if (!INTERNAL_PAGES.has(page)) throw new TypeError('Unknown browser page.');
     const id = String(nextTabId++);
     const isHome = page === 'home';
@@ -310,6 +339,7 @@ function createPrivateWindowController(deps) {
     const tab = tabs.get(id);
     if (!tab) return;
     const wasActive = activeTabId === id;
+    const next = wasActive && neighbourOnClose(tabs, id);
     if (wasActive && tab.view && !win.isDestroyed()) {
       win.contentView.removeChildView(tab.view);
     }
@@ -325,17 +355,14 @@ function createPrivateWindowController(deps) {
       if (!win.isDestroyed()) win.close();
       return;
     }
-    if (wasActive) {
-      const remaining = [...tabs.values()];
-      if (remaining.length) activateTab(remaining[remaining.length - 1].id);
-    }
+    if (next) return activateTab(next.id);
     sendState();
   }
 
   function sendFindResult(_event, result) {
     if (findBarOpen && !win.isDestroyed()) {
       win.webContents.send('browser:find-result', {
-        matchCount: result.matches,
+        requestId: result.requestId, matchCount: result.matches,
         activeMatchOrdinal: result.activeMatchOrdinal,
       });
     }
@@ -348,7 +375,7 @@ function createPrivateWindowController(deps) {
         nodeIntegration: false,
         sandbox: true,
         webSecurity: true,
-        partition,
+        session: browsingSession(),
         autoplayPolicy: store.state.settings.blockAutoplay === false
           ? 'no-user-gesture-required'
           : 'document-user-activation-required',
@@ -362,6 +389,13 @@ function createPrivateWindowController(deps) {
     tab.failedNavigation = false;
     tab.error = null;
     const contents = view.webContents;
+    pages.add(contents);
+    contents.setZoomMode('isolated');
+    contents.on('did-finish-load', () => {
+      if (tab.view !== view || contents.isDestroyed()) return;
+      contents.setZoomMode('isolated');
+      void contents.setVisualZoomLevelLimits(1, 3).catch(() => {});
+    });
     if (typeof contents.setWebRTCIPHandlingPolicy === 'function') {
       const policy = getEffectiveSitePolicy(initialTargetUrl, getShieldsSettings());
       contents.setWebRTCIPHandlingPolicy(policy.webrtcPolicy);
@@ -374,14 +408,15 @@ function createPrivateWindowController(deps) {
     contents.on('found-in-page', (event, result) => {
       if (activeTabId === tab.id && tab.view === view && tab.kind === 'web' && !tab.error) sendFindResult(event, result);
     });
-    contents.setWindowOpenHandler(({ url }) => {
-      if (isAllowedNavigation(url)) createTab(url);
-      return { action: 'deny' };
-    });
+    stability.handlePageOpens(contents, () => (
+      !win.isDestroyed() && win.isFocused() && activeTabId === tab.id
+      && tab.view === view && tab.kind === 'web' && !tab.error
+    ), isAllowedNavigation, createTab);
     contents.on('will-navigate', (event, url) => {
       if (!isAllowedNavigation(url) && !isAllowedViewSource(url)) event.preventDefault();
     });
     contents.on('page-title-updated', (_e, title) => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (tab.kind !== 'web') return;
       tab.title = title || 'Private tab';
       navigationService.syncEntryMetadata(tab, { title: tab.title });
@@ -394,6 +429,7 @@ function createPrivateWindowController(deps) {
       sendState();
     });
     contents.on('did-start-loading', () => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 1500) return;
       if (tab.kind !== 'web') return;
       tab.malwareBlocked = null;
@@ -409,9 +445,10 @@ function createPrivateWindowController(deps) {
       }
       sendState();
     });
-    contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); });
-    contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; });
+    contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); updateViewBounds(); });
+    contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; updateViewBounds(); });
     contents.on('did-stop-loading', () => {
+      if (tab.view !== view || contents.isDestroyed() || tabs.get(tab.id) !== tab) return;
       if (tab.seenRedirectUrls.size > 200) tab.seenRedirectUrls.clear();
       if (tab.attemptedSubresourceUpgrades.size > 200) tab.attemptedSubresourceUpgrades.clear();
       if (tab.kind !== 'web') return;
@@ -422,6 +459,7 @@ function createPrivateWindowController(deps) {
       sendState();
     });
     contents.on('did-start-navigation', (_e, navUrl, isInPlace, isMainFrame) => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (!isMainFrame) return;
       tab.topLevelUrl = navUrl;
       tab.blockedRequestCount = 0;
@@ -439,13 +477,16 @@ function createPrivateWindowController(deps) {
       sendState();
     });
     contents.on('did-navigate', () => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       tab.loadingPhase = tab.isLoading ? 'loading' : null;
       tab.topLevelUrl = contents.getURL();
+      if (URL.canParse(tab.topLevelUrl)) rememberOrigin(controller.origins, new URL(tab.topLevelUrl));
       tab.pendingHttpFallback = null;
       navigationService.syncOnDidNavigate(tab, contents);
       sendState();
     });
     contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (!isMainFrame) return;
       tab.topLevelUrl = contents.getURL();
       tab.isLoading = false;
@@ -456,6 +497,7 @@ function createPrivateWindowController(deps) {
       sendState();
     });
     contents.on('did-fail-load', (_e, errorCode, errorDesc, failingUrl, isMainFrame) => {
+      if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
       if (isMainFrame && errorCode === -20 && tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 2000) return;
       if (isMainFrame && errorCode !== -3) {
         tab.failedNavigation = true;
@@ -471,6 +513,7 @@ function createPrivateWindowController(deps) {
       }
     });
     contents.on('destroyed', () => {
+      pages.delete(contents);
       tabsByWebContentsId.delete(contents.id);
       if (tab.view !== view) return;
       tabs.delete(tab.id);
@@ -499,6 +542,7 @@ function createPrivateWindowController(deps) {
     if (address === undefined && !existingId) return createInternalTab('home');
     if (typeof address !== 'string') throw new TypeError('A web tab requires an address.');
     const targetUrl = isAllowedViewSource(address) ? address : normalizeAddress(address, store.state.settings.searchEngine);
+    if (!existingId && !mayCreateTab(tabs.size)) return null;
     const id = existingId || String(nextTabId++);
     const tab = {
       id,
@@ -560,7 +604,7 @@ function createPrivateWindowController(deps) {
     return contents.loadURL(targetUrl).catch((error) => { if (!isCanceledNavigation(error)) sendError('The page could not be opened.'); });
   }
 
-  attachSessionPipeline(privSession, {
+  const pipeline = {
     getRequestContext(details) {
       const contentsId = details.webContentsId ?? details.webContents?.id;
       const tab = tabsByWebContentsId.get(contentsId);
@@ -621,13 +665,14 @@ function createPrivateWindowController(deps) {
       if (outcome.reason === 'https-first' && ctx.tab) ctx.tab.pendingHttpFallback = outcome.fallbackUrl;
     },
     onPipelineError,
-  });
+  };
 
   const controller = {
     lock,
     isPrivate: true,
     win,
-    session: privSession,
+    origins: new Map(),
+    get session() { return browsingSession(); },
     farbleSecret,
     tabs,
     tabsByWebContentsId,
@@ -692,6 +737,7 @@ function createPrivateWindowController(deps) {
 
   const privWinWcId = win.webContents.id;
   privateWindowControllers.set(privWinWcId, controller);
+  deps.traceWindow?.('window-open');
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => {
@@ -739,25 +785,31 @@ function createPrivateWindowController(deps) {
     gestureController.cancelActive('window-closed');
     gestureOverlayManager.destroy();
     privateWindowControllers.delete(privWinWcId);
+    deps.traceWindow?.('window-close');
     const openTabs = [...tabs.values()];
     tabs.clear();
     tabsByWebContentsId.clear();
-    for (const tab of openTabs) {
-      if (tab.view && !tab.view.webContents.isDestroyed()) {
-        tab.view.webContents.close();
-      }
+    for (const tab of openTabs) tab.view = null;
+    const pending = [...pages];
+    if (lease) {
+      void lease.retire(pending).catch(() => {
+        // Never reassign a session on cleanup failure.
+        console.warn('Private session cleanup failed. Partition discarded.');
+      });
+      lease = null;
     }
-    void privSession.clearStorageData().catch(() => {});
-    void privSession.clearCache().catch(() => {});
-    void privSession.clearAuthCache().catch(() => {});
+    for (const page of pending) if (!page.isDestroyed()) page.close();
   });
 
   win.loadFile(path.join(__dirname, '..', 'index.html')).catch((error) => {
     console.error('Could not load private window UI:', error);
   });
   win.webContents.once('did-finish-load', () => {
-    win.webContents.send('browser:library', { ...store.snapshot(), isPrivate: true });
-    createInternalTab('home');
+    win.webContents.send('browser:library', privateLibrary());
+    // A shortcut during startup may already have selected a tab before
+    // the renderer subscribed to state updates.
+    if (tabs.size) sendState();
+    else createInternalTab('home');
   });
 
   void nativeTheme;

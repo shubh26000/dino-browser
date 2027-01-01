@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('browser', {
   isWindows: process.platform === 'win32',
   navigate: (address) => ipcRenderer.invoke('browser:navigate', address),
-  newTab: (address) => ipcRenderer.invoke('browser:new-tab', address),
+  newTab: (address, source) => ipcRenderer.invoke('browser:new-tab', address, source),
   reorderTab: (fromId, toId) => ipcRenderer.invoke('browser:reorder-tab', fromId, toId),
   showTabContextMenu: (id) => ipcRenderer.invoke('browser:show-tab-menu', id),
   updateTabGroup: (id, action, value) => ipcRenderer.invoke('browser:tab-group', id, action, value),
@@ -74,6 +74,13 @@ contextBridge.exposeInMainWorld('browser', {
   removeExtension: (key) => ipcRenderer.invoke('browser:remove-extension', key),
   disableExtensionSupport: () => ipcRenderer.invoke('browser:disable-extension-support'),
   restart: () => ipcRenderer.invoke('browser:restart'),
+  editShortcut: (change) => ipcRenderer.invoke('browser:edit-shortcut', change),
+  onBookmarkState: (callback) => {
+    ipcRenderer.on('browser:bookmark-state', (_event, data) => callback(data));
+  },
+  onShortcuts: (callback) => {
+    ipcRenderer.on('browser:shortcuts', (_event, data) => callback(data));
+  },
   updateStartPage: (patch) => ipcRenderer.invoke('browser:update-start-page', patch),
   saveNote: (notes) => ipcRenderer.invoke('browser:save-note', notes),
   pickWallpaper: () => ipcRenderer.invoke('browser:pick-wallpaper'),

@@ -5,7 +5,7 @@ const fsPromises = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { startFixtureServers } = require('./fixture-server');
-const { launchBrowser } = require('./harness');
+const { launchBrowser, clickWebButton } = require('./harness');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
@@ -84,11 +84,19 @@ async function runPhase3() {
       [...document.querySelectorAll('.tab .tab-title-text')].map((el) => el.textContent)
     ));
     const restoredUrls = await app2.getWebViewUrls();
-    const restoredCount = restoredUrls.length;
+    assert.equal(restoredUrls.length, 1, 'Only the selected restored page should start a renderer');
+    assert.equal(restoredTabs.length, 3, 'The secondary launch should deliver one additional address');
+    for (const [index, path] of ['normal', 'page2', 'normal'].entries()) {
+      await app2.uiPage.locator('.tab-title').nth(index).click();
+      await waitFor(() => app2.uiPage.evaluate(expected => document.querySelector('#address').value === expected
+        && document.querySelector('#reload').getAttribute('aria-label') === 'Reload page', srv.httpUrl + '/' + path),
+      8000, 'activate restored tab ' + index);
+    }
+    const restoredCount = (await app2.getWebViewUrls()).length;
     record(
       'Lifecycle',
       'Continue where you left off after normal window close',
-      restoredCount >= 2 ? 'PASS' : 'FAIL',
+      restoredCount === restoredTabs.length ? 'PASS' : 'FAIL',
       `Restored ${restoredCount} webviews (${JSON.stringify(restoredTabs)})`,
     );
     await app2.close({ keepProfile: true });
@@ -162,7 +170,11 @@ async function runPhase3() {
     // 2f. Popups & window.open storm
     await ui.evaluate((u) => window.browser.newTab(u), `${srv.httpUrl}/popup-opener`);
     await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/popup-opener')), 10000, 'popup opener');
+    const beforePopup = await ui.locator('.tab').count();
     await app.evalInWebView('/popup-opener', `document.querySelector('#open-popup').click()`);
+    await sleep(250);
+    assert.equal(await ui.locator('.tab').count(), beforePopup);
+    await clickWebButton(app.electronApp, `${srv.httpUrl}/popup-opener`, '#open-popup');
     await waitFor(() => ui.evaluate(() => document.querySelector('#address').value.includes('/popup-child')), 5000, 'popup child tab');
     record('Navigation', 'window.open opens in new tab', 'PASS');
     await ui.evaluate(() => document.querySelector('.tab.active .tab-close')?.click());

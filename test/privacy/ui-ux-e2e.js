@@ -212,14 +212,17 @@ async function runUiUxE2E() {
       const plus = document.querySelector('#new-tab');
       const lastTab = tabs[tabs.length - 1];
       return {
-        isLastChild: strip.lastElementChild === plus,
+        followsStrip: strip.nextElementSibling === plus,
+        clickable: document.elementFromPoint(plus.getBoundingClientRect().left + 3,
+          plus.getBoundingClientRect().top + 4)?.closest('button') === plus,
         plusLeft: Math.round(plus.getBoundingClientRect().left),
         lastTabRight: Math.round(lastTab.getBoundingClientRect().right),
         firstActive: tabs[0].classList.contains('active'),
       };
     });
     assert.equal(plusPos.firstActive, true);
-    assert.equal(plusPos.isLastChild, true, '#new-tab must stay after the last tab');
+    assert.equal(plusPos.clickable, true, 'New tab button edge must be clickable');
+    assert.equal(plusPos.followsStrip, true, '#new-tab must stay after the last tab');
     assert.ok(plusPos.plusLeft >= plusPos.lastTabRight, `#new-tab (${plusPos.plusLeft}) must be right of last tab (${plusPos.lastTabRight})`);
     await ui.locator('.tab').last().locator('.tab-title').click();
     await ui.hover('.tab.active');

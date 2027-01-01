@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { clickWebButton } = require('../e2e/harness');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -193,10 +194,7 @@ async function runPhase2Acceptance() {
 
     await ui.evaluate((u) => window.browser.navigate(u), `${base}/step/link-source`);
     await waitForAddr(ui, '/step/link-source');
-    await app.evaluate(async ({ webContents }, url) => {
-      const wc = webContents.getAllWebContents().find((contents) => contents.getURL() === url);
-      await wc.executeJavaScript("document.querySelector('#open-popup').click()");
-    }, `${base}/step/link-source`);
+    await clickWebButton(app, `${base}/step/link-source`, '#open-popup');
     await waitForAddr(ui, '/step/popup');
     assert.equal(await ui.evaluate(() => document.querySelector('#back').disabled), true, 'URL-opened tab must not start with Start Page');
     await ui.click('.tab.active .tab-close');

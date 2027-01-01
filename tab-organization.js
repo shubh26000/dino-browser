@@ -44,4 +44,23 @@ function orderTabs(tabs, entries = [...tabs.values()]) {
   for (const tab of pinned.concat(regular.flat())) tabs.set(tab.id, tab);
 }
 
-module.exports = { TAB_GROUP_NAME_LIMIT, cleanGroupName, orderTabs, readTabOrganization, updateTabGroup };
+// Prefer the next visible neighbour, then the previous one. Only expand a
+// collapsed group when there are no other visible tabs left.
+function neighbourOnClose(tabs, id) {
+  let previous;
+  let passed = false;
+  for (const tab of tabs.values()) {
+    if (tab.id === id) passed = true;
+    else if (!tab.group?.collapsed) {
+      if (passed) return tab;
+      previous = tab;
+    }
+  }
+  return previous || [...tabs.values()].find(tab => tab.id !== id);
+}
+
+function settingsTab(tabs) {
+  return [...tabs.values()].find(item => item.kind === 'internal' && item.page === 'settings');
+}
+
+module.exports = { settingsTab, neighbourOnClose, TAB_GROUP_NAME_LIMIT, cleanGroupName, orderTabs, readTabOrganization, updateTabGroup };

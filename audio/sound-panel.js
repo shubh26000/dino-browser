@@ -31,8 +31,10 @@ function setSoundPanel(owner, open, anchor, onDismiss) {
   }
   if (!panel) {
     const window = new BrowserWindow({
+      acceptFirstMouse: process.platform === 'darwin', fullscreenable: false,
       parent: owner, show: false, frame: false, transparent: true, resizable: false,
       movable: false, minimizable: false, maximizable: false, skipTaskbar: true,
+      hiddenInMissionControl: process.platform === 'darwin',
       webPreferences: {
         preload: path.join(__dirname, 'sound-panel-preload.js'), contextIsolation: true,
         nodeIntegration: false, sandbox: true,

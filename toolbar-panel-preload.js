@@ -2,11 +2,15 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
+let currentOpenId;
 contextBridge.exposeInMainWorld('toolbarPanel', {
   ready: () => ipcRenderer.send('toolbar-panel:ready'),
   onUpdate: (callback) => {
     if (typeof callback !== 'function') return;
-    ipcRenderer.on('toolbar-panel:data', (_event, payload) => callback(payload));
+    ipcRenderer.on('toolbar-panel:data', (_event, payload) => {
+      currentOpenId = payload.openId;
+      callback(payload);
+    });
   },
   layoutReady: (openId, height) => ipcRenderer.send('toolbar-panel:layout', openId, height),
   onShown: (callback) => {
@@ -20,5 +24,5 @@ contextBridge.exposeInMainWorld('toolbarPanel', {
   setExtensionSupport: (enabled) => ipcRenderer.invoke('toolbar-panel:set-extension-support', Boolean(enabled)),
   installExtension: () => ipcRenderer.invoke('toolbar-panel:install-extension'),
   restartApp: () => ipcRenderer.invoke('toolbar-panel:restart'),
-  action: (name, payload = null) => ipcRenderer.invoke('toolbar-panel:action', { name, payload }),
+  action: (name, payload = null) => ipcRenderer.invoke('toolbar-panel:action', { name, payload, openId: currentOpenId }),
 });

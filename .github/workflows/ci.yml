@@ -48,6 +48,10 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           node test/e2e/phase3-functional.js
           node test/e2e/windows-new-tab.js
+          node test/e2e/windows-tab-lifecycle.js
+          node test/e2e/windows-window-churn.js launch
+          node test/e2e/windows-window-churn.js groups
+          node test/e2e/windows-window-churn.js churn
           node test/e2e/search-unicode.js
           node test/e2e/report-clear-order.js
           node test/e2e/security-suite.js

@@ -46,7 +46,7 @@ async function launchBrowser({
   uiPage.on('pageerror', (err) => logs.rendererErrors.push(err.message));
 
   await uiPage.waitForFunction(() => Boolean(window.browser), { timeout: 10000 });
-  await uiPage.waitForSelector('.tab', { timeout: 10000 });
+  await (await uiPage.waitForSelector('.tab', { timeout: 10000 })).dispose();
 
   return {
     electronApp,
@@ -105,4 +105,18 @@ async function launchBrowser({
   };
 }
 
-module.exports = { launchBrowser };
+async function clickWebButton(electronApp, url, selector) {
+  await electronApp.evaluate(async ({ webContents }, { url, selector }) => {
+    const page = webContents.getAllWebContents().find(item => item.getURL() === url);
+    const point = await page.executeJavaScript(`(() => {
+      const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+    })()`);
+    page.focus();
+    for (const type of ['mouseDown', 'mouseUp']) {
+      page.sendInputEvent({ type, button: 'left', clickCount: 1, ...point });
+    }
+  }, { url, selector });
+}
+
+module.exports = { launchBrowser, clickWebButton };

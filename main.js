@@ -1,3 +1,5 @@
+const { setImmediate } = require('node:timers');
+const stability = require('./window-stability');
 const path = require('node:path');
 const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
@@ -19,6 +21,12 @@ const {
   shell,
   contentTracing,
 } = require('electron');
+// Claim the profile before initializing the updater, IPC, or any browser UI.
+// A duplicate packaged launch only notifies the original process and exits.
+const SHOW_THEME_GALLERY = process.argv.includes('--theme-gallery') && !app.isPackaged;
+const hasSingleInstanceLock = SHOW_THEME_GALLERY || app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) app.exit(0);
+
 const { autoUpdater } = require('electron-updater');
 const { BrowserStore, migrateLegacyProfileData } = require('./browser-store');
 const { inspectUnpackedExtension } = require('./extension-manager');
@@ -37,7 +45,7 @@ async function approveExtension(extension) {
 }
 
 const { resolveBrowserShortcut } = require('./keyboard-shortcuts');
-const { cleanGroupName, orderTabs, readTabOrganization, updateTabGroup } = require('./tab-organization');
+const { cleanGroupName, orderTabs, readTabOrganization, updateTabGroup, neighbourOnClose, settingsTab } = require('./tab-organization');
 const { cleanTrackingParameters, downloadWarning, sanitizeUserAgentString } = require('./shields');
 const { PrivacyFilterEngine } = require('./privacy/filter-engine');
 const { ListsManager } = require('./privacy/lists-manager');
@@ -78,7 +86,6 @@ const TOAST_WINDOW_WIDTH = 440;
 const TOAST_WINDOW_HEIGHT = 132;
 const TOAST_WINDOW_MARGIN = 18;
 const TOAST_DURATION_MS = 4000;
-const SHOW_THEME_GALLERY = process.argv.includes('--theme-gallery') && !app.isPackaged;
 const PERF_PROBE_ARG = !app.isPackaged ? process.argv.find((arg) => arg.startsWith('--perf-probe=')) : null;
 const PERF_PROBE_DIR = PERF_PROBE_ARG ? PERF_PROBE_ARG.slice('--perf-probe='.length) : null;
 const PERF_DISABLE_PIPELINE = !app.isPackaged && process.argv.includes('--perf-disable-pipeline');
@@ -125,6 +132,26 @@ let activeToolbarMenu = null;
 let lastClosedToolbarMenu = { kind: null, at: 0 };
 const ANCHORED_PANEL_BLUR_GUARD_MS = 100;
 let browserWindow;
+let primaryReady = false;
+const pendingLinks = [];
+// Links received *after* close begins belong to the next window. Keep
+// the previous queue intact until we know whether close was vetoed.
+let closingLinks = null;
+const windowLog = hasSingleInstanceLock && !SHOW_THEME_GALLERY
+  ? require('./window-lifecycle').lifecycleLog(app.getPath('userData')) : null;
+function traceWindow(event) {
+  windowLog?.record(event, tabs.size, privateWindowControllers.size + (browserWindow && !browserWindow.isDestroyed() ? 1 : 0));
+}
+
+function queueLaunch(url, target = pendingLinks) {
+  if (!url) return;
+  if (target.length >= 12) {
+    traceWindow('queue-full');
+    return;
+  }
+  target.push(url);
+  traceWindow('queued');
+}
 let toastWindow;
 let shieldsPanelWindow;
 let shieldsPanelReady = false;
@@ -165,6 +192,8 @@ let privacyMalwareGuard = null;
 let privacyBreakageReporter = null;
 const privateWindowControllers = new Map();
 const soundManager = createSoundManager({
+  isPrivateWindow: win => win !== browserWindow,
+  allWindows: () => [browserWindow, ...Array.from(privateWindowControllers.values(), c => c.win)].filter(Boolean),
   getStore: () => store,
   save: () => persistAndSendLibrary({ errorMessage: 'Sound settings could not be saved.' }),
   getWindowForUi: (event) => {
@@ -200,6 +229,11 @@ function setUpdateStatus(state, details = {}) {
   };
   if (browserWindow && !browserWindow.isDestroyed() && !browserWindow.webContents.isDestroyed()) {
     browserWindow.webContents.send('browser:update-status', updateStatus);
+  }
+  for (const { win } of privateWindowControllers.values()) {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('browser:update-status', updateStatus);
+    }
   }
 }
 
@@ -309,7 +343,7 @@ function syncBackgroundColor() {
 function getTabState(tab) {
   const url = tab.kind === 'internal'
     ? tab.url
-    : tab.error?.url || tab.nav?.optimisticUrl || tab.view?.webContents.getURL() || '';
+    : tab.error?.url || tab.nav?.optimisticUrl || tab.view?.webContents.getURL() || tab.url || '';
   const shieldsActive = tab.kind === 'web' && getEffectiveSitePolicy(url, store.state.settings).shieldsActive;
   return {
     id: tab.id,
@@ -531,6 +565,7 @@ function findTabByOrigin(origin) {
   if (!origin) return undefined;
   return [...tabs.values()].find((candidate) => (
     candidate.kind === 'web'
+    && candidate.view && !candidate.view.webContents.isDestroyed()
     && resolveOrigin(candidate.topLevelUrl || candidate.view.webContents.getURL()) === origin
   ));
 }
@@ -550,15 +585,20 @@ function getPrimaryLocale() {
   return raw.includes('-') ? raw : `${raw}-US`;
 }
 
-function applyWebRtcPolicy(contents, targetUrl) {
+function applyWebRtcPolicy(contents, targetUrl, settings = store?.state.settings) {
   if (!contents || contents.isDestroyed() || !store) return;
-  const policy = getEffectiveSitePolicy(targetUrl || contents.getURL(), store.state.settings);
+  const policy = getEffectiveSitePolicy(targetUrl || contents.getURL(), settings);
   if (typeof contents.setWebRTCIPHandlingPolicy === 'function') {
     contents.setWebRTCIPHandlingPolicy(policy.webrtcPolicy);
   }
 }
 
 function applyWebRtcPoliciesToAllTabs() {
+  for (const controller of privateWindowControllers.values()) {
+    for (const tab of controller.tabs.values()) {
+      applyWebRtcPolicy(tab.view?.webContents, tab.topLevelUrl, controller.getShieldsSettings());
+    }
+  }
   for (const tab of tabs.values()) {
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       applyWebRtcPolicy(tab.view.webContents, tab.topLevelUrl || tab.view.webContents.getURL());
@@ -626,17 +666,25 @@ function recordTabSiteOrigin(tab, rawUrl) {
       clearTimeout(pending.timer);
       pendingForgetTimers.delete(siteKey);
     }
-    let set = trackedOriginsBySiteKey.get(siteKey);
-    if (!set) {
-      set = new Set();
-      trackedOriginsBySiteKey.set(siteKey, set);
-    }
-    set.add(origin);
+    rememberOrigin(trackedOriginsBySiteKey, parsed);
     tab.activeSiteKey = siteKey;
     tab.activeOrigin = origin;
   } catch {
     // Ignore invalid URLs.
   }
+}
+
+function rememberOrigin(registry, url) {
+  if (!['https:', 'http:'].includes(url.protocol)) return;
+  const key = getSiteKey(url.href);
+  if (!key) return;
+  const origins = registry.get(key) || new Set();
+  registry.delete(key);
+  origins.delete(url.origin);
+  origins.add(url.origin);
+  if (origins.size > 64) origins.delete(origins.values().next().value);
+  registry.set(key, origins);
+  if (registry.size > 1024) registry.delete(registry.keys().next().value);
 }
 
 function hasOtherTabForSiteKey(siteKey, excludeTabId) {
@@ -648,9 +696,9 @@ function hasOtherTabForSiteKey(siteKey, excludeTabId) {
   return false;
 }
 
-async function forgetSiteStorageNow(siteKey, origins) {
+async function forgetSiteStorageNow(siteKey, origins, target) {
   try {
-    const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+    const browserSession = target || session.fromPartition(BROWSER_SESSION_PARTITION);
     const storages = ['cookies', 'filesystem', 'indexdb', 'localstorage', 'shadercache', 'websql', 'serviceworkers', 'cachestorage'];
     for (const origin of origins) {
       await browserSession.clearStorageData({ origin, storages });
@@ -663,10 +711,11 @@ async function forgetSiteStorageNow(siteKey, origins) {
         await browserSession.cookies.remove(cookieUrl, cookie.name).catch(() => {});
       }
     }
-    if (!hasOtherTabForSiteKey(siteKey, null)) {
+    if (!target && !hasOtherTabForSiteKey(siteKey, null)) {
       trackedOriginsBySiteKey.delete(siteKey);
     }
   } catch (error) {
+    if (target) throw error;
     console.error('Unable to clear site storage on close:', error);
   }
 }
@@ -911,11 +960,36 @@ function parseBookmarkImport(contents, extension) {
   return entries;
 }
 
+function privateLibrary() {
+  const data = getLibraryState();
+  return { ...data, sound: normalizeSound(), isPrivate: true, history: [], lastSession: { tabs: [], activeIndex: 0 } };
+}
+
+// Only send shared preferences and bookmarks on preference changes.
+const lastBookmarkState = new WeakMap();
+function refreshPrivateBookmarks() {
+  if (!privateWindowControllers.size) return;
+  const { bookmarks, settings } = store.state;
+  const current = { bookmarks, settings };
+  let snapshot;
+  for (const controller of privateWindowControllers.values()) {
+    const { win } = controller;
+    if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
+    if (require('node:util').isDeepStrictEqual(lastBookmarkState.get(controller), current)) continue;
+    snapshot ??= globalThis.structuredClone(current);
+    lastBookmarkState.set(controller, snapshot);
+    win.webContents.send('browser:bookmark-state', snapshot);
+    controller.updateViewBounds();
+    controller.sendState();
+  }
+}
+
 function sendLibrary() {
   if (perfProbeState) perfProbeState.ipcCounts.sendLibrary += 1;
   if (browserWindow && !browserWindow.isDestroyed()) {
     browserWindow.webContents.send('browser:library', getLibraryState());
   }
+  refreshPrivateBookmarks();
 }
 
 function sendError(message) {
@@ -961,6 +1035,12 @@ async function persistAndSendLibrary({ errorMessage } = {}) {
 const snapshotStore = new SnapshotStore();
 
 const navigationService = new NavigationService({
+  focusExistingSettings(tab) {
+    const existing = settingsTab(tabs);
+    if (!existing || existing === tab) return false;
+    activateTab(existing.id);
+    return true;
+  },
   showInternalEntry(tab) {
     if (tab.view && activeTabId === tab.id && browserWindow && !browserWindow.isDestroyed()) {
       browserWindow.contentView.removeChildView(tab.view);
@@ -996,7 +1076,7 @@ const navigationService = new NavigationService({
 });
 
 const gestureOverlayManager = createGestureOverlayManager({
-  getParentWin: () => browserWindow,
+  getParentWin: () => quitPhase === 'ready' ? null : browserWindow,
   getToolbarHeight,
   getAppearance: toastAppearance,
 });
@@ -1109,15 +1189,18 @@ function createToastWindow() {
   toastWindow.setIgnoreMouseEvents(true);
   toastWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   toastWindow.webContents.on('will-navigate', (event) => event.preventDefault());
-  toastWindow.on('closed', () => {
+  const toast = toastWindow;
+  toast.on('closed', () => {
+    if (toastWindow !== toast) return;
     toastWindow = undefined;
     toastOverlayReady = false;
     toastOverlaySentSequence = 0;
   });
   positionToastWindow();
-  void toastWindow.loadFile(path.join(__dirname, 'toast.html')).catch((error) => {
+  void toast.loadFile(path.join(__dirname, 'toast.html')).catch((error) => {
+    if (toastWindow !== toast || toast.isDestroyed()) return;
     console.error('Could not load the toast overlay:', error);
-    toastWindow?.close();
+    toast.destroy();
   });
 }
 
@@ -1214,6 +1297,7 @@ function hideShieldsPanel(fromBlur = false) {
 function createShieldsPanelWindow(owner) {
   const panel = new BrowserWindow({
     parent: owner,
+    fullscreenable: false,
     width: 372,
     height: 510,
     frame: false,
@@ -1356,7 +1440,7 @@ function showToastOverlay(message) {
 }
 
 function syncToastOverlay() {
-  if (!toastMessage || Date.now() >= toastExpiresAt || !browserWindow || browserWindow.isDestroyed()) {
+  if (quitPhase !== 'idle' || !toastMessage || Date.now() >= toastExpiresAt || !browserWindow || browserWindow.isDestroyed()) {
     toastWindow?.hide();
     return;
   }
@@ -1424,7 +1508,7 @@ function updateViewBounds() {
   const { width, height } = browserWindow.getContentBounds();
   const activeTab = tabs.get(activeTabId);
   if (activeTab?.kind === 'web' && activeTab.view && !activeTab.error) {
-    const toolbarHeight = getToolbarHeight();
+    const toolbarHeight = activeTab.htmlFullscreen ? 0 : getToolbarHeight();
     activeTab.view.setBounds({
       x: 0,
       y: toolbarHeight,
@@ -1436,8 +1520,10 @@ function updateViewBounds() {
 
 function activateTab(id, { expandGroup = true } = {}) {
   const tab = tabs.get(id);
-  if (!tab || !browserWindow) {
-    return;
+  if (!tab || !browserWindow || browserWindow.isDestroyed()) return;
+  if (tab.pendingRestore) {
+    delete tab.pendingRestore;
+    restoreWebContents(tab);
   }
 
   if (expandGroup && tab.group?.collapsed) updateTabGroup(tabs, tab.group.id, { collapsed: false });
@@ -1493,7 +1579,8 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
   contents.on('before-input-event', (event, input) => handleShortcut(event, input, contents));
   contents.setZoomMode('isolated');
   contents.on('did-finish-load', () => {
-    if (contents.isDestroyed()) return;
+    if (contents.isDestroyed() || tab.view !== view) return;
+    contents.setZoomMode('isolated');
     void contents.setVisualZoomLevelLimits(1, 3).catch((error) => {
       if (!/disposed/i.test(error?.message || '')) {
         console.warn('Pinch zoom is unavailable:', error);
@@ -1530,22 +1617,24 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('page-favicon-updated', (_event, favicons) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     void updateTabFaviconFromPage(tab, favicons);
   });
   contents.on('context-menu', (_event, params) => showPageContextMenu(contents, params));
   contents.on('found-in-page', (_event, result) => {
-    if (browserWindow && !browserWindow.isDestroyed()) {
+    if (activeTabId === tab.id && tab.view === view && tab.kind === 'web' && !tab.error && browserWindow && !browserWindow.isDestroyed()) {
       browserWindow.webContents.send('browser:find-result', {
-        matchCount: result.matches,
+        requestId: result.requestId, matchCount: result.matches,
         activeMatchOrdinal: result.activeMatchOrdinal,
       });
     }
   });
-  contents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedNavigation(url)) {
-      createTab(url);
-    }
-    return { action: 'deny' };
+  stability.handlePageOpens(contents, () => (
+    browserWindow && !browserWindow.isDestroyed() && browserWindow.isFocused() && activeTabId === tab.id
+    && tab.view === view && tab.kind === 'web' && !tab.error
+  ), isAllowedNavigation, url => {
+    traceWindow('page');
+    createTab(url);
   });
   contents.on('will-navigate', (event, url) => {
     if (!isAllowedNavigation(url) && !isAllowedViewSource(url)) {
@@ -1559,6 +1648,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     }
   });
   contents.on('page-title-updated', (_event, title) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (tab.kind !== 'web') return;
     tab.title = title || 'New tab';
     navigationService.syncEntryMetadata(tab, { title: tab.title });
@@ -1569,6 +1659,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-start-loading', () => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 1500) {
       return;
     }
@@ -1586,9 +1677,10 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     }
     sendState();
   });
-  contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); });
-  contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; });
+  contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); updateViewBounds(); });
+  contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; updateViewBounds(); });
   contents.on('did-stop-loading', () => {
+    if (tab.view !== view || contents.isDestroyed() || tabs.get(tab.id) !== tab) return;
     if (tab.seenRedirectUrls.size > 200) tab.seenRedirectUrls.clear();
     if (tab.attemptedSubresourceUpgrades.size > 200) tab.attemptedSubresourceUpgrades.clear();
     if (tab.kind !== 'web') return;
@@ -1612,6 +1704,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-start-navigation', (_event, navigationUrl, isInPlace, isMainFrame) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (!isMainFrame) return;
     const prevKey = tab.activeSiteKey;
     const prevOrigin = tab.activeOrigin;
@@ -1657,6 +1750,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-navigate', () => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     tab.loadingPhase = tab.isLoading ? 'loading' : null;
     tab.topLevelUrl = contents.getURL();
     tab.pendingHttpFallback = null;
@@ -1669,6 +1763,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (!isMainFrame) return;
     const currentUrl = contents.getURL();
     tab.topLevelUrl = currentUrl;
@@ -1690,6 +1785,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     sendState();
   });
   contents.on('did-fail-load', (_event, errorCode, errorDescription, failingUrl, isMainFrame) => {
+    if (tab.view !== view || tab.kind !== 'web' || contents.isDestroyed()) return;
     if (isMainFrame && errorCode === -20 && tab.malwareBlocked && (Date.now() - tab.malwareBlocked.at) < 2000) {
       return;
     }
@@ -1778,7 +1874,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
   }
 }
 
-function createTab(address, existingId) {
+function createTab(address, existingId, restoring = false) {
   if (address === undefined && !existingId) {
     return createInternalTab('home');
   }
@@ -1786,6 +1882,7 @@ function createTab(address, existingId) {
     throw new TypeError('A web tab requires an address.');
   }
 
+  if (!existingId && !restoring && !mayCreateTab(tabs.size)) return null;
   const id = existingId || String(nextTabId++);
   const targetUrl = isAllowedViewSource(address)
     ? address
@@ -1812,12 +1909,25 @@ function createTab(address, existingId) {
   };
   navigationService.ensureNav(tab, { initialUrl: targetUrl, initialTitle: 'Loading…' });
   tabs.set(id, tab);
+  traceWindow('tab-open');
   attachWebViewToTab(tab, targetUrl);
   activateTab(id);
   return id;
 }
 
+const mayCreateTab = stability.tabLimit(message => {
+  traceWindow('tab-limit');
+  sendError(message);
+});
 function createInternalTab(page) {
+  if (page === 'settings') {
+    const existing = settingsTab(tabs);
+    if (existing) {
+      activateTab(existing.id);
+      return existing.id;
+    }
+  }
+  if (!mayCreateTab(tabs.size)) return null;
   if (!INTERNAL_PAGES.has(page)) {
     throw new TypeError('Unknown browser page.');
   }
@@ -1847,21 +1957,40 @@ function createInternalTab(page) {
   };
   navigationService.ensureNav(tab, { initialInternalPage: page });
   tabs.set(id, tab);
+  traceWindow('tab-open');
   activateTab(id);
   return id;
 }
 
-function restoreSerializedTab(savedTab) {
+// Derive the snapshot at activation time. Clearing history before the first
+// visit must also clear any back entries from the previous session.
+function restoreWebContents(tab) {
+  const current = navigationService.getCurrentEntry(tab);
+  tab.nav.pendingTargetCursor = tab.nav.cursor;
+  const entries = navigationService.collectWebHistorySnapshot(tab);
+  const index = Number.isInteger(current.wcIndex) ? current.wcIndex : 0;
+  attachWebViewToTab(tab, current.url, { index, entries });
+}
+
+function restoreSerializedTab(savedTab, deferred = false) {
   if (!savedTab) return createTab();
   if (!Array.isArray(savedTab.entries) || savedTab.entries.length === 0) {
-    const id = createTab(savedTab.url);
-    Object.assign(tabs.get(id), readTabOrganization(savedTab));
-    orderTabs(tabs);
-    sendState();
-    return id;
+    // Older profiles stored URLs without a timeline. Defer them exactly
+    // like modern sessions so startup only allocates the selected view.
+    savedTab = {
+      ...savedTab, cursor: 0,
+      entries: [{ kind: 'web', url: savedTab.url, title: savedTab.title || savedTab.url, wcIndex: 0 }],
+    };
+  }
+  const nav = createNavState({ timeline: savedTab.entries, cursor: savedTab.cursor });
+  const current = nav.timeline.at(nav.cursor);
+  if (current.kind === 'internal' && current.page === 'settings' && settingsTab(tabs)) {
+    // Reopening a closed Settings tab should still recover its web history.
+    const adjacent = nav.timeline.findIndex(entry => entry.page !== 'settings');
+    if (adjacent < 0) return createInternalTab('settings');
+    nav.cursor = adjacent;
   }
   const id = String(nextTabId++);
-  const nav = createNavState({ timeline: savedTab.entries, cursor: savedTab.cursor });
   const activeEntry = nav.timeline[nav.cursor];
   const tab = {
     id,
@@ -1888,14 +2017,18 @@ function restoreSerializedTab(savedTab) {
     nav,
   };
   tabs.set(id, tab);
+  traceWindow('tab-open');
   if (activeEntry.kind === 'web') {
-    tab.nav.pendingTargetCursor = nav.cursor;
-    const webEntries = navigationService.collectWebHistorySnapshot(tab);
-    const activeWcIdx = Number.isInteger(activeEntry.wcIndex) ? activeEntry.wcIndex : 0;
-    attachWebViewToTab(tab, activeEntry.url, { index: activeWcIdx, entries: webEntries });
+    if (deferred) {
+      tab.pendingRestore = true;
+      tab.isLoading = false;
+      tab.loadingPhase = null;
+    } else {
+      restoreWebContents(tab);
+    }
   }
   orderTabs(tabs);
-  activateTab(id, { expandGroup: false });
+  if (!deferred) activateTab(id);
   return id;
 }
 
@@ -1970,6 +2103,7 @@ function closeTab(id) {
   const prevKey = tab.activeSiteKey;
   const prevOrigin = tab.activeOrigin;
   const wasActive = activeTabId === id;
+  const next = wasActive && neighbourOnClose(tabs, id);
   if (wasActive && tab.view) {
     browserWindow.contentView.removeChildView(tab.view);
   }
@@ -1977,6 +2111,7 @@ function closeTab(id) {
   tab.view = null;
   snapshotStore.clearTab(id);
   tabs.delete(id);
+  traceWindow('tab-close');
   if (prevKey) {
     scheduleForgetSiteIfNeeded(prevKey, prevOrigin, id);
   }
@@ -1992,12 +2127,7 @@ function closeTab(id) {
     return;
   }
 
-  if (wasActive) {
-    const remaining = [...tabs.values()];
-    if (remaining.length) {
-      activateTab(remaining[remaining.length - 1].id);
-    }
-  }
+  if (next) return activateTab(next.id);
   sendState();
 }
 
@@ -2009,22 +2139,23 @@ function switchTabByOffset(offset) {
   activateTab(ids.at(next));
 }
 
-function selectTabIndex(index) {
-  const ids = [...tabs.values()].filter((tab) => !tab.group?.collapsed).map((tab) => tab.id);
+function selectTabIndex(index, controller) {
+  const ids = [...(controller?.tabs || tabs).values()].filter((tab) => !tab.group?.collapsed).map((tab) => tab.id);
   if (!ids.length) return;
-  activateTab(ids[index < 0 ? ids.length - 1 : Math.min(index, ids.length - 1)]);
+  const id = ids.at(index < 0 ? -1 : Math.min(index, ids.length - 1));
+  if (controller) controller.activateTab(id);
+  else activateTab(id);
 }
 
 function restoreClosedTab(restoreId) {
   // Ctrl+Shift+T uses the latest tab. A stale row must never restore a different one.
   const index = restoreId === undefined ? 0 : recentlyClosedTabs.findIndex((tab) => tab.restoreId === restoreId);
   if (index < 0) return sendError('That tab is no longer available.');
+  if (!recentlyClosedTabs.length) return sendError('There are no recently closed tabs to restore.');
+  if (!mayCreateTab(tabs.size)) return;
   const [closed] = recentlyClosedTabs.splice(index, 1);
-  if (closed) {
-    const group = closed.group && [...tabs.values()].find((tab) => tab.group?.id === closed.group.id)?.group;
-    activateTab(restoreSerializedTab(group ? { ...closed, group } : closed));
-  }
-  else sendError('There are no recently closed tabs to restore.');
+  const group = closed.group && [...tabs.values()].find((tab) => tab.group?.id === closed.group.id)?.group;
+  restoreSerializedTab(group ? { ...closed, group } : closed);
 }
 
 function reorderTab(fromId, toId, priv) {
@@ -2144,6 +2275,7 @@ function showTabContextMenu(id, priv) {
   Menu.buildFromTemplate([
     { label: 'New tab', click: () => newTab() },
     { label: 'Reload tab', enabled: tab.kind === 'web', click: () => {
+      if (ownerTabs.get(id)?.pendingRestore) return activate(id);
       const contents = ownerTabs.get(id)?.view?.webContents;
       if (contents && !contents.isDestroyed()) contents.reload();
     } },
@@ -2158,8 +2290,10 @@ function showTabContextMenu(id, priv) {
     { label: 'Close tab', click: () => close(id) },
     { label: 'Close other tabs', click: () => {
       if (!ownerTabs.has(id)) return;
-      for (const tabId of [...ownerTabs.keys()]) if (tabId !== id) close(tabId);
+      // Select the survivor first. Closing the active tab would otherwise
+      // activate and load a deferred neighbour just before closing it.
       activate(id);
+      for (const tabId of [...ownerTabs.keys()]) if (tabId !== id) close(tabId);
     } },
   ]).popup({ window: priv?.win || browserWindow });
 }
@@ -2173,11 +2307,7 @@ function showBookmarkContextMenu(id, priv) {
     { label: 'Remove bookmark', click: async () => {
       store.removeBookmark(id);
       await persistAndSendLibrary();
-      if (priv && !priv.win.isDestroyed()) {
-        priv.win.webContents.send('browser:library', { ...getLibraryState(), isPrivate: true });
-        priv.updateViewBounds();
-        priv.sendState();
-      }
+      updateViewBounds();
     } },
   ]).popup({ window: priv?.win || browserWindow });
 }
@@ -2316,6 +2446,7 @@ function createToolbarPanelWindow(owner) {
   const base = getToolbarPanelBounds(toolbarPanelMode);
   const panel = new BrowserWindow({
     parent: owner,
+    fullscreenable: false,
     width: base.width,
     height: base.height,
     frame: false,
@@ -2518,8 +2649,11 @@ ipcMain.handle('toolbar-panel:restart', (event) => {
   assertTrustedToolbarPanelSender(event);
   restartBrowser();
 });
-ipcMain.handle('toolbar-panel:action', async (event, { name, payload } = {}) => {
+ipcMain.handle('toolbar-panel:action', async (event, { name, payload, openId } = {}) => {
   const owner = assertTrustedToolbarPanelSender(event);
+  // The menu renderer is reused. Queued clicks from a dismissed menu must
+  // never create a tab/window or act on a later opening.
+  if (openId !== toolbarPanelOpenId || toolbarPanelOpening || !panelIsVisible(toolbarPanelWindow, owner)) return false;
   const priv = getPrivateController(owner);
   const activeTab = priv ? priv.getActiveTab() : tabs.get(activeTabId);
   const contents = activeTab?.kind === 'web' && !activeTab.error ? activeTab.view.webContents : null;
@@ -2546,11 +2680,13 @@ ipcMain.handle('toolbar-panel:action', async (event, { name, payload } = {}) => 
     return getToolbarPanelPayload();
   }
   hideToolbarPanel();
-  if (name === 'newTab') (priv?.createTab || createTab)();
+  if (name === 'newTab') {
+    if (!priv) traceWindow('menu');
+    (priv?.createTab || createTab)();
+  }
   else if (name === 'newPrivateWindow') openPrivateWindow();
   else if (name === 'toggleFullscreen') {
-    owner.setFullScreen(!owner.isFullScreen());
-    (priv?.sendState || sendState)();
+    stability.toggleFullscreen(owner);
   } else if (name === 'openInternal' && INTERNAL_PAGES.has(payload)) {
     (priv?.createInternalTab || createInternalTab)(payload);
   } else if (name === 'findInPage') {
@@ -2690,9 +2826,9 @@ async function showBookmarkToolbarMenu(position, priv) {
   return openCustomToolbarPanel('bookmark', position, owner);
 }
 
-async function toggleActiveBookmark() {
-  const tab = tabs.get(activeTabId);
-  if (tab?.kind !== 'web') {
+async function toggleActiveBookmark(controller) {
+  const tab = controller ? controller.getActiveTab() : tabs.get(activeTabId);
+  if (tab?.kind !== 'web' || tab.error || !tab.view || tab.view.webContents.isDestroyed()) {
     throw new Error('Only web pages can be bookmarked.');
   }
   const contents = tab.view.webContents;
@@ -2784,7 +2920,7 @@ async function decodeFaviconDataUrl(contents, cleanCandidate) {
 }
 
 async function probePageFaviconFallback(tab) {
-  if (!tab || tab.kind !== 'web' || tab.failedNavigation || tab.favicon || tab.faviconFallbackProbed) return;
+  if (!tab?.view || tab.kind !== 'web' || tab.failedNavigation || tab.favicon || tab.faviconFallbackProbed) return;
   const contents = tab.view.webContents;
   if (contents.isDestroyed()) return;
   const pageUrl = contents.getURL();
@@ -2800,13 +2936,13 @@ async function probePageFaviconFallback(tab) {
   try {
     discovered.push(new URL('/favicon.ico', pageUrl).href);
   } catch { /* No root favicon for an invalid page URL. */ }
-  if (discovered.length) {
+  if (discovered.length && !contents.isDestroyed() && tab.view?.webContents === contents && contents.getURL() === pageUrl) {
     await updateTabFaviconFromPage(tab, discovered);
   }
 }
 
 async function updateTabFaviconFromPage(tab, favicons) {
-  if (!tab || tab.kind !== 'web' || tab.view.webContents.isDestroyed()) return;
+  if (!tab?.view || tab.kind !== 'web' || tab.view.webContents.isDestroyed()) return;
   if (!Array.isArray(favicons) || !favicons.length) return;
   const contents = tab.view.webContents;
   const pageUrl = contents.getURL();
@@ -2819,7 +2955,7 @@ async function updateTabFaviconFromPage(tab, favicons) {
     if (dataUrl) break;
     if (contents.isDestroyed()) return;
   }
-  if (!dataUrl || contents.isDestroyed()) return;
+  if (!dataUrl || contents.isDestroyed() || tab.view?.webContents !== contents) return;
   const currentUrl = contents.getURL();
   const currentOrigin = getUrlOrigin(currentUrl);
   if (pageOrigin && currentOrigin ? currentOrigin !== pageOrigin : currentUrl !== pageUrl) return;
@@ -2839,10 +2975,18 @@ async function updateTabFaviconFromPage(tab, favicons) {
   }
 }
 
+const mayCreateWindow = stability.creationLimit(5, 3, full => sendError(full
+  ? 'Close a private window before opening another.'
+  : 'Dino paused rapid window creation. Try again in a few seconds.'));
 function openPrivateWindow(protectedSession = false) {
-  if (!storeReady) return null;
+  if (!storeReady || !mayCreateWindow(privateWindowControllers.size)) {
+    traceWindow('window-limit');
+    return null;
+  }
   return createPrivateWindowController({
     protectedSession: protectedSession === true,
+    traceWindow,
+    privateLibrary, rememberOrigin,
     app,
     store,
     UI_URL,
@@ -2885,7 +3029,7 @@ function handleShortcut(event, input, sourceContents, controller = null) {
     return;
   }
   if (input.type === 'keyDown' && !input.isAutoRepeat && input.alt && input.shift && !input.control && !input.meta
-    && input.code === (store?.state.sound?.shortcut ?? 'KeyS')) {
+    && input.code === soundManager.shortcut(controller?.win || browserWindow)) {
     const win = controller?.win || browserWindow;
     if (win && !win.isDestroyed()) {
       event.preventDefault();
@@ -2899,12 +3043,37 @@ function handleShortcut(event, input, sourceContents, controller = null) {
   }
   const shortcut = resolveBrowserShortcut(input);
   if (!shortcut) return;
+  if (!controller && ['newTab', 'privateWindow', 'restoreClosedTab', 'settings'].includes(shortcut.action)) {
+    traceWindow(input.isAutoRepeat ? 'repeat-blocked' : 'shortcut');
+  }
+  if (input.isAutoRepeat && !['zoomIn', 'zoomOut', 'nextTab', 'previousTab', 'findNext'].includes(shortcut.action)) {
+    event.preventDefault();
+    return;
+  }
   if (controller) {
     const tab = controller.getActiveTab();
     const wc = tab?.kind === 'web' ? tab.view?.webContents : null;
     if (shortcut.action === 'stop' && !controller.findBarOpen && !tab?.isLoading) return;
-    event.preventDefault();
     switch (shortcut.action) {
+      case 'clearBrowsingData': controller.win.webContents.send('browser:clear-data'); break;
+      case 'bookmark':
+        void toggleActiveBookmark(controller).catch(error => controller.sendError(error.message));
+        break;
+      case 'selectTab': selectTabIndex(shortcut.index, controller); break;
+      case 'settings':
+      case 'history':
+      case 'bookmarks':
+      case 'downloads': controller.createInternalTab(shortcut.action); break;
+      case 'tabSearch': controller.createInternalTab('tab-search'); break;
+      case 'zoomIn': wc?.setZoomLevel(Math.min(8, wc.getZoomLevel() + 1)); break;
+      case 'zoomOut': wc?.setZoomLevel(Math.max(-7, wc.getZoomLevel() - 1)); break;
+      case 'zoomReset': wc?.setZoomLevel(0); break;
+      case 'focusCycle':
+        if (sourceContents !== controller.win.webContents) {
+          controller.win.webContents.focus();
+          controller.win.webContents.send('browser:focus-address');
+        } else controller.win.webContents.send('browser:cycle-focus', { reverse: shortcut.reverse });
+        break;
       case 'focusAddress':
         if (controller.win.isFullScreen()) controller.setFullscreenChromeVisible(true);
         controller.win.webContents.focus();
@@ -2942,10 +3111,11 @@ function handleShortcut(event, input, sourceContents, controller = null) {
         break;
       }
       case 'privateWindow': openPrivateWindow(); break;
-      case 'fullscreen': controller.win.setFullScreen(!controller.win.isFullScreen()); controller.sendState(); break;
+      case 'fullscreen': stability.toggleFullscreen(controller.win); break;
       case 'devTools': if (wc) wc.openDevTools({ mode: 'detach' }); break;
-      default: break;
+      default: return;
     }
+    event.preventDefault();
     return;
   }
   const activeTab = tabs.get(activeTabId);
@@ -2994,8 +3164,11 @@ function handleShortcut(event, input, sourceContents, controller = null) {
       break;
     case 'bookmark': toggleActiveBookmark().catch((error) => sendError(error.message)); break;
     case 'bookmarkAllTabs': {
-      for (const tab of tabs.values()) {
-        if (tab.kind === 'web') store.addBookmark(tab.view.webContents.getURL(), tab.title);
+      try {
+        store.bookmarkTabs([...tabs.values()].filter(tab => tab.kind === 'web').map(getTabState));
+      } catch (error) {
+        sendError(error.message);
+        break;
       }
       void persistAndSendLibrary({ errorMessage: 'Bookmarks could not be saved.' }).catch((error) => sendError(error.message));
       break;
@@ -3053,7 +3226,7 @@ function handleShortcut(event, input, sourceContents, controller = null) {
     case 'zoomIn': contents?.setZoomLevel(Math.min(8, contents.getZoomLevel() + 1)); break;
     case 'zoomOut': contents?.setZoomLevel(Math.max(-7, contents.getZoomLevel() - 1)); break;
     case 'zoomReset': contents?.setZoomLevel(0); break;
-    case 'fullscreen': browserWindow.setFullScreen(!browserWindow.isFullScreen()); sendState(); break;
+    case 'fullscreen': stability.toggleFullscreen(browserWindow); break;
     case 'stop':
       if (findBarOpen) {
         contents?.stopFindInPage('clearSelection');
@@ -3124,13 +3297,14 @@ ipcMain.handle('browser:navigate', (event, address) => {
   if (priv) return priv.navigateActiveTab(address);
   return navigateActiveTab(address);
 });
-ipcMain.handle('browser:new-tab', (event, address) => {
+ipcMain.handle('browser:new-tab', (event, address, source) => {
   const priv = assertTrustedUiSender(event);
   if (priv) {
     if (address === undefined || address === '') return priv.createTab();
     if (typeof address === 'string') return priv.createTab(address);
     throw new TypeError('New tab address must be text.');
   }
+  traceWindow(['pointer', 'middle', 'shortcut'].includes(source) ? source : 'internal');
   if (address === undefined || address === '') return createTab();
   if (typeof address === 'string') return createTab(address);
   throw new TypeError('New tab address must be text.');
@@ -3159,7 +3333,13 @@ ipcMain.handle('browser:tab-group', (event, id, action, value) => {
     if (collapsed && members.some((tab) => tab.id === ownerActive)) {
       const next = [...ownerTabs.values()].find((tab) => tab.group?.id !== id && !tab.group?.collapsed);
       if (next) (priv?.activateTab || activateTab)(next.id);
-      else (priv?.createTab || createTab)();
+      else if (!(priv?.createTab || createTab)()) {
+        // Never leave a collapsed group with its active member still visible.
+        updateTabGroup(ownerTabs, id, { collapsed: false });
+        (priv?.sendState || sendState)();
+        if (!priv) traceWindow('group-rollback');
+        return false;
+      }
     }
   } else {
     return false;
@@ -3464,8 +3644,7 @@ ipcMain.handle('browser:new-private-window', (event) => {
   return true;
 });
 ipcMain.handle('browser:toggle-bookmark', (event) => {
-  assertTrustedUiSender(event);
-  return toggleActiveBookmark();
+  return toggleActiveBookmark(assertTrustedUiSender(event));
 });
 ipcMain.handle('browser:update-bookmark', async (event, payload) => {
   assertTrustedUiSender(event);
@@ -3486,8 +3665,7 @@ ipcMain.handle('browser:remove-bookmark', async (event, id) => {
   updateViewBounds();
 });
 ipcMain.handle('browser:get-library', (event) => {
-  assertTrustedUiSender(event);
-  return getLibraryState();
+  return assertTrustedUiSender(event) ? privateLibrary() : getLibraryState();
 });
 ipcMain.handle('browser:get-about', (event) => {
   assertTrustedUiSender(event);
@@ -3794,8 +3972,8 @@ ipcMain.handle('perf:stop-artifacts', async (event) => {
   return out;
 });
 ipcMain.handle('privacy:list-site-data', async (event) => {
-  assertTrustedUiSender(event);
-  const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
+  const priv = assertTrustedUiSender(event);
+  const browserSession = priv ? priv.session : session.fromPartition(BROWSER_SESSION_PARTITION);
   const cookies = await browserSession.cookies.get({});
   const bySite = new Map();
   for (const cookie of cookies) {
@@ -3810,7 +3988,7 @@ ipcMain.handle('privacy:list-site-data', async (event) => {
     entry.cookieCount += 1;
     entry.origins.add(`${cookie.secure ? 'https' : 'http'}://${cleanHost}`);
   }
-  for (const [siteKey, origins] of trackedOriginsBySiteKey.entries()) {
+  for (const [siteKey, origins] of (priv?.origins || trackedOriginsBySiteKey).entries()) {
     let entry = bySite.get(siteKey);
     if (!entry) {
       entry = { siteKey, cookieCount: 0, origins: new Set() };
@@ -3823,14 +4001,15 @@ ipcMain.handle('privacy:list-site-data', async (event) => {
     .sort((a, b) => b.cookieCount - a.cookieCount || a.siteKey.localeCompare(b.siteKey));
 });
 ipcMain.handle('privacy:clear-site-data', async (event, siteKey) => {
-  assertTrustedUiSender(event);
+  const priv = assertTrustedUiSender(event);
+  const registry = priv?.origins || trackedOriginsBySiteKey;
   const cleanKey = getHostname(siteKey);
   if (!cleanKey) throw new TypeError('Invalid site domain.');
-  const origins = new Set(trackedOriginsBySiteKey.get(cleanKey) || []);
+  const origins = new Set(registry.get(cleanKey) || []);
   origins.add(`https://${cleanKey}`);
   origins.add(`http://${cleanKey}`);
-  await forgetSiteStorageNow(cleanKey, origins);
-  trackedOriginsBySiteKey.delete(cleanKey);
+  await forgetSiteStorageNow(cleanKey, origins, priv ? priv.session : session.fromPartition(BROWSER_SESSION_PARTITION));
+  registry.delete(cleanKey);
   return true;
 });
 ipcMain.handle('privacy:report-breakage', (event, payload) => {
@@ -4026,9 +4205,24 @@ ipcMain.handle('browser:save-note', (event, notes) => {
     pendingNoteSave = { timer, resolve };
   });
 });
+function refreshPrivateShortcuts() {
+  const { shortcuts, showShortcuts } = store.state.startPage;
+  for (const { win } of privateWindowControllers.values()) {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('browser:shortcuts', { shortcuts, showShortcuts });
+    }
+  }
+}
+ipcMain.handle('browser:edit-shortcut', async (event, change) => {
+  assertTrustedUiSender(event);
+  store.editShortcut(change);
+  refreshPrivateShortcuts();
+  await persistAndSendLibrary({ errorMessage: 'The shortcut could not be saved.' });
+});
 ipcMain.handle('browser:update-start-page', async (event, patch) => {
   assertTrustedUiSender(event);
   store.updateStartPage(patch);
+  if (Object.hasOwn(patch, 'shortcuts') || Object.hasOwn(patch, 'showShortcuts')) refreshPrivateShortcuts();
   await persistAndSendLibrary({ errorMessage: 'Start page settings could not be saved.' });
   return getLibraryState().startPage;
 });
@@ -4157,8 +4351,7 @@ ipcMain.handle('browser:pick-wallpaper', async (event) => {
   return getLibraryState().startPage;
 });
 ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
-  assertTrustedUiSender(event);
-  permissionEvents.length = 0;
+  const priv = assertTrustedUiSender(event);
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     throw new TypeError('Clear data options must be an object.');
   }
@@ -4169,8 +4362,22 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
     cache: options.cache !== false,
   };
   if (!Object.values(selected).some(Boolean)) throw new TypeError('Select at least one type of browsing data to clear.');
+  if (priv) {
+    priv.gestureController.clearPreviews();
+    if (selected.history || selected.websiteData) soundManager.clearSites(priv.win);
+    if (selected.history) {
+      for (const tab of priv.tabs.values()) priv.navigationService.clearTabHistory(tab);
+      priv.sendState();
+    }
+    if (selected.websiteData) {
+      await priv.session.clearStorageData();
+      priv.origins.clear();
+    }
+    if (selected.cache) await priv.session.clearCache();
+    return true;
+  }
+  permissionEvents.length = 0;
   gestureController.clearPreviews();
-  for (const controller of privateWindowControllers.values()) controller.gestureController.clearPreviews();
   if (selected.history || selected.websiteData) soundManager.clearSites();
   if (selected.history) {
     const durations = { hour: 60 * 60 * 1000, day: 24 * 60 * 60 * 1000, week: 7 * 24 * 60 * 60 * 1000, month: 30 * 24 * 60 * 60 * 1000 };
@@ -4180,10 +4387,6 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
       recentlyClosedTabs.length = 0;
       for (const tab of tabs.values()) navigationService.clearTabHistory(tab);
       sendState();
-      for (const controller of privateWindowControllers.values()) {
-        for (const tab of controller.tabs.values()) controller.navigationService.clearTabHistory(tab);
-        controller.sendState();
-      }
     } else {
       const cutoff = Date.now() - Object.getOwnPropertyDescriptor(durations, timeRange).value;
       store.clearHistorySince(cutoff);
@@ -4196,7 +4399,10 @@ ipcMain.handle('browser:clear-browsing-data', async (event, options = {}) => {
   if (!saved) return false;
   try {
     const browserSession = session.fromPartition(BROWSER_SESSION_PARTITION);
-    if (selected.websiteData) await browserSession.clearStorageData();
+    if (selected.websiteData) {
+      await browserSession.clearStorageData();
+      trackedOriginsBySiteKey.clear();
+    }
     if (selected.cache) await browserSession.clearCache();
   } catch (error) {
     console.error('Unable to clear site data:', error);
@@ -4261,6 +4467,11 @@ function captureLastSession() {
   if (!storeReady) return;
   const restorableTabs = [...tabs.values()].flatMap((tab) => {
     const serialized = navigationService.serializeTabHistory(tab);
+    if (serialized && store.state.settings.clearHistoryOnExit) {
+      const current = serialized.entries.at(serialized.cursor);
+      serialized.entries = current ? [current] : [];
+      serialized.cursor = 0;
+    }
     return serialized && shouldSaveTab(tab, serialized) ? [{ id: tab.id, ...serialized, ...readTabOrganization(tab) }] : [];
   });
   const activeIndex = restorableTabs.findIndex((tab) => tab.id === activeTabId);
@@ -4288,7 +4499,23 @@ function captureLastSession() {
     pendingUpdate ? app.getVersion() : undefined);
 }
 
-function createWindow() {
+// Guard against a second activation during native window creation.
+let creatingPrimaryWindow = false;
+function createWindow(launchUrl = null) {
+  queueLaunch(launchUrl);
+  if (creatingPrimaryWindow || (browserWindow && !browserWindow.isDestroyed())) return;
+  creatingPrimaryWindow = true;
+  try {
+    openPrimaryWindow();
+  } finally {
+    creatingPrimaryWindow = false;
+  }
+}
+
+function openPrimaryWindow() {
+  primaryReady = false;
+  findBarOpen = false;
+  fullscreenChromeVisible = false;
   browserWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -4323,16 +4550,25 @@ function createWindow() {
       console.warn('Blocked redirect away from the trusted browser UI:', url);
     }
   });
-  browserWindow.loadFile(SHOW_THEME_GALLERY
+  const owner = browserWindow;
+  owner.loadFile(SHOW_THEME_GALLERY
     ? path.join(__dirname, 'docs', 'design', 'theme-gallery.html')
-    : path.join(__dirname, 'index.html'));
+    : path.join(__dirname, 'index.html')).catch(error => {
+    if (owner.isDestroyed() || owner !== browserWindow || closingLinks) return;
+    console.error('Could not load the browser UI:', error);
+    owner.close();
+  });
   if (!SHOW_THEME_GALLERY) {
-    browserWindow.webContents.on('before-input-event', (event, input) => handleShortcut(event, input, browserWindow.webContents));
+    owner.webContents.on('before-input-event', (event, input) => {
+      if (owner === browserWindow && !closingLinks) handleShortcut(event, input, owner.webContents);
+    });
   }
-  browserWindow.webContents.on('context-menu', (_event, params) => showPageContextMenu(browserWindow.webContents, params));
+  owner.webContents.on('context-menu', (_event, params) => {
+    if (owner === browserWindow && !closingLinks) showPageContextMenu(owner.webContents, params);
+  });
   browserWindow.webContents.on('found-in-page', (_event, result) => {
     browserWindow.webContents.send('browser:find-result', {
-      matchCount: result.matches,
+      requestId: result.requestId, matchCount: result.matches,
       activeMatchOrdinal: result.activeMatchOrdinal,
     });
   });
@@ -4378,18 +4614,44 @@ function createWindow() {
       gestureController.navigateFromPlatformCommand(tab, 'forward');
     }
   });
-  browserWindow.on('close', () => {
+  owner.on('close', event => {
+    if (!closingLinks && browserWindow === owner) {
+      const arrivals = [];
+      closingLinks = arrivals;
+      setImmediate(() => {
+        if (!event.defaultPrevented || browserWindow !== owner || closingLinks !== arrivals) return;
+        closingLinks = null;
+        for (const url of arrivals) {
+          if (primaryReady) createTab(url);
+          else queueLaunch(url);
+        }
+      });
+    }
     captureLastSession();
   });
-  browserWindow.on('closed', () => {
+  traceWindow('window-open');
+  owner.on('closed', () => {
+    if (browserWindow !== owner) return;
     clearTimeout(toastTimer);
-    gestureController.cancelActive('window-closed');
+    gestureController.clearPreviews();
     gestureOverlayManager.destroy();
-    toastWindow?.close();
+    if (toastWindow && !toastWindow.isDestroyed()) toastWindow.destroy();
     toastWindow = undefined;
     const openTabs = [...tabs.values()];
     browserWindow = undefined;
+    primaryReady = false;
+    pendingLinks.length = 0;
+    if (quitPhase === 'idle' && closingLinks?.length) {
+      pendingLinks.push(...closingLinks);
+      // Leave native teardown before opening a replacement. A concurrent
+      // activation may already have claimed these links.
+      setImmediate(() => {
+        if (quitPhase === 'idle' && !browserWindow && pendingLinks.length) createWindow();
+      });
+    }
+    closingLinks = null;
     tabs.clear();
+    traceWindow('window-close');
     activeTabId = undefined;
     for (const tab of openTabs) {
       if (tab.view && !tab.view.webContents.isDestroyed()) {
@@ -4398,24 +4660,30 @@ function createWindow() {
     }
   });
   browserWindow.webContents.once('did-finish-load', () => {
-    if (SHOW_THEME_GALLERY) return;
+    if (browserWindow !== owner || SHOW_THEME_GALLERY) return;
     sendLibrary();
-    const launchUrl = extractLaunchUrl(process.argv);
     const savedSession = store.state.lastSession;
     const afterUpdate = savedSession.resumeAfterUpdateFrom && savedSession.resumeAfterUpdateFrom !== app.getVersion();
     if (afterUpdate) {
       delete savedSession.resumeAfterUpdateFrom;
       scheduleLibrarySave();
     }
-    if ((afterUpdate || store.state.settings.startupBehavior === 'continue') && savedSession.tabs.length) {
-      const restored = savedSession.tabs.map((tab) => restoreSerializedTab(tab));
-      activateTab(restored[Math.min(savedSession.activeIndex, restored.length - 1)]);
-      if (launchUrl) createTab(launchUrl);
-    } else {
-      for (const tab of savedSession.tabs.filter((item) => item.pinned || item.group)) restoreSerializedTab(tab);
-      if (launchUrl) createTab(launchUrl);
+    const resume = (afterUpdate || store.state.settings.startupBehavior === 'continue') && savedSession.tabs.length;
+    const initial = resume ? savedSession.tabs : savedSession.tabs.filter(item => item.pinned || item.group);
+    if (initial.length) traceWindow('restore');
+    const restored = initial.slice(0, 20).map(tab => restoreSerializedTab(tab, true));
+    // Consume incoming links only after restore. Do not cover one with Home.
+    const links = pendingLinks.splice(0);
+    for (const url of links) createTab(url);
+    if (!activeTabId && !resume && !links.length) createInternalTab('home');
+    if (!activeTabId) {
+      // A cooldown can reject Home after restoring pinned or grouped tabs.
+      const preferred = restored.at(resume ? savedSession.activeIndex : 0);
+      if (tabs.size) activateTab(tabs.has(preferred) ? preferred : tabs.keys().next().value);
       else createInternalTab('home');
     }
+    primaryReady = true;
+    traceWindow('ready');
   });
 }
 
@@ -4477,18 +4745,24 @@ async function loadBrowserStore() {
   storeReady = true;
 }
 
-const hasSingleInstanceLock = SHOW_THEME_GALLERY || app.requestSingleInstanceLock();
-
-if (!hasSingleInstanceLock) {
-  app.quit();
-} else {
-  app.on('second-instance', (_event, argv) => {
-    if (!browserWindow || browserWindow.isDestroyed()) return;
+if (hasSingleInstanceLock) {
+  traceWindow('start');
+  const receiveLaunch = url => {
+    if (quitPhase !== 'idle') return;
+    traceWindow(url ? 'link' : 'secondary');
+    if (closingLinks) return queueLaunch(url, closingLinks);
+    if (!browserWindow || browserWindow.isDestroyed()) {
+      if (!url) return;
+      if (!storeReady || creatingPrimaryWindow) queueLaunch(url);
+      else createWindow(url);
+      return;
+    }
     if (browserWindow.isMinimized()) browserWindow.restore();
     browserWindow.focus();
-    const launchUrl = extractLaunchUrl(argv);
-    if (launchUrl) createTab(launchUrl);
-  });
+    if (url && primaryReady) createTab(url);
+    else queueLaunch(url);
+  };
+  app.on('second-instance', (_event, argv) => receiveLaunch(extractLaunchUrl(argv)));
 
   const disableNetPredictionFlagPath = path.join(app.getPath('userData'), 'disable-net-prediction.flag');
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- Fixed flag in the user profile.
@@ -4505,7 +4779,7 @@ if (!hasSingleInstanceLock) {
       configureRequestProtection();
       const tProtect = Date.now();
       Menu.setApplicationMenu(null);
-      createWindow();
+      createWindow(extractLaunchUrl(process.argv));
       const tWin = Date.now();
       if (perfProbeState) {
         perfProbeState.ipcCounts.startupMs = {
@@ -4536,12 +4810,13 @@ nativeTheme.on('updated', () => {
   }
 });
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
+  traceWindow('activate');
+  if (hasSingleInstanceLock && storeReady && !privateWindowControllers.size && quitPhase === 'idle' && (!browserWindow || browserWindow.isDestroyed())) {
     createWindow();
   }
 });
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  if (process.platform !== 'darwin' && !(storeReady && quitPhase === 'idle' && pendingLinks.length)) {
     app.quit();
   }
 });
@@ -4560,6 +4835,8 @@ app.on('before-quit', (event) => {
   clearTimeout(librarySaveTimer);
   clearInterval(listUpdateTimer);
   const flushTasks = [];
+  traceWindow('quit');
+  if (windowLog) flushTasks.push(windowLog.flush());
   for (const [siteKey, pending] of pendingForgetTimers.entries()) {
     clearTimeout(pending.timer);
     pendingForgetTimers.delete(siteKey);
@@ -4578,6 +4855,10 @@ app.on('before-quit', (event) => {
   const s = store.state.settings;
   if (s.clearHistoryOnExit) {
     store.clearHistory();
+    // The last window may have closed before Quit.
+    const saved = store.state.lastSession;
+    store.setLastSession(saved.tabs.map(tab => tab.entries
+      ? { ...tab, entries: [tab.entries.at(tab.cursor)], cursor: 0 } : tab), saved.activeIndex, saved.resumeAfterUpdateFrom);
   }
   const savingProfile = persistStore();
   flushTasks.push(savingProfile);

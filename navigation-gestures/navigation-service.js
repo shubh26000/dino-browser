@@ -151,6 +151,15 @@ class NavigationService {
     return tab?.nav ? tab.nav.cursor : -1;
   }
 
+  releaseUnusedView(tab) {
+    if (!tab.view || tab.nav.timeline.some(entry => entry.kind === 'web')) return;
+    const contents = tab.view.webContents;
+    // Invalidate ownership before close can deliver late callbacks.
+    tab.view = null;
+    tab.topLevelUrl = tab.activeOrigin = tab.activeSiteKey = null;
+    if (!contents.isDestroyed()) contents.close();
+  }
+
   clearTabHistory(tab) {
     const current = this.getCurrentEntry(tab);
     if (!current) return;
@@ -158,6 +167,7 @@ class NavigationService {
     if (contents && !contents.isDestroyed()) contents.navigationHistory?.clear();
     if (current.kind === 'web') current.wcIndex = 0;
     tab.nav.timeline = [current];
+    this.releaseUnusedView(tab);
     tab.nav.cursor = 0;
     tab.nav.pendingTargetCursor = null;
     tab.nav.optimisticUrl = null;
@@ -241,6 +251,11 @@ class NavigationService {
     }
 
     const target = timeline.at(targetIndex);
+    // A tab can have Settings in its history while a different tab shows it.
+    // Switch before changing this tab's cursor so its web page remains intact.
+    if (target.kind === 'internal' && target.page === 'settings' && this.hooks.focusExistingSettings?.(tab)) {
+      return true;
+    }
     tab.nav.cursor = targetIndex;
     tab.nav.targetRevision += 1;
     tab.nav.reconcileAttempts = 0;
@@ -382,6 +397,8 @@ class NavigationService {
 
   pushInternalPage(tab, page = 'home') {
     const nav = this.ensureNav(tab);
+    const current = this.getCurrentEntry(tab);
+    if (current?.kind === 'internal' && current.page === page) return;
     nav.timeline.length = nav.cursor + 1;
     const entry = createInternalEntry(page);
     nav.timeline.push(entry);
@@ -402,6 +419,7 @@ class NavigationService {
     tab.metaThemeColor = null;
 
     this.hooks.showInternalEntry?.(tab, entry);
+    this.releaseUnusedView(tab);
     this.hooks.onStateChanged?.();
     return entry;
   }
