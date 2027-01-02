@@ -88,6 +88,12 @@ function setSoundPanel(owner, open, anchor, onDismiss) {
   panel.position();
   void panel.loaded.then(() => {
     if (panel.requested && !panel.window.isDestroyed() && !owner.isDestroyed()) {
+      // The page can lose focus while the panel document is loading.
+      if (process.platform === 'darwin' && !owner.isFocused() && !panel.window.isFocused()) {
+        panel.requested = false;
+        onDismiss();
+        return;
+      }
       panel.window.show();
       sendSoundMessage(panel.window, 'sound-panel:shown');
     }

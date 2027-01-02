@@ -55,12 +55,61 @@ function handlePageOpens(contents, active, allowed, open, now = () => performanc
   });
 }
 
+// An HTML player borrows the current window, never a native fullscreen Space.
+// Only that player may undo the change, and only if it expanded the window.
+const players = new WeakMap();
+
+function trackPlayer(win, view, active, changed) {
+  const contents = view.webContents;
+  function finish() {
+    const current = players.get(win);
+    if (current?.view !== view) return;
+    players.delete(win);
+    if (win.isDestroyed()) return;
+    if (current.expanded && win.isSimpleFullScreen()) win.setSimpleFullScreen(false);
+    changed(false);
+  }
+  function cancel() {
+    finish();
+    // Detaching a WebContentsView need not make Chromium leave DOM fullscreen.
+    if (!contents.isDestroyed()) {
+      void contents.executeJavaScriptInIsolatedWorld(1049, [
+        { code: 'document.fullscreenElement && document.exitFullscreen()' },
+      ]).catch(() => {}); // The document may already have navigated away.
+    }
+  }
+  contents.on('enter-html-full-screen', () => {
+    if (win.isDestroyed() || contents.isDestroyed()) return;
+    if (!active() || !win.isFocused() || win.isMinimized()) return cancel();
+    const player = players.get(win);
+    if (player) {
+      if (player.view !== view) cancel();
+      return;
+    }
+    const expanded = !win.isSimpleFullScreen() && !win.isFullScreen();
+    players.set(win, { view, expanded, cancel });
+    if (expanded) win.setSimpleFullScreen(true);
+    changed(true);
+  });
+  contents.on('leave-html-full-screen', finish);
+  contents.on('render-process-gone', finish);
+  contents.once('destroyed', finish);
+}
+
+function detachView(win, view) {
+  const player = players.get(win);
+  if (player?.view === view) player.cancel();
+  win.contentView.removeChildView(view);
+}
+
 const transitions = new WeakMap();
 function toggleFullscreen(win) {
   if (!win || win.isDestroyed()) return;
   // Browser panels are child windows. Keep them in the same macOS Space
   // instead of moving the owner to another Space while a panel resigns key.
   if (process.platform === 'darwin' && win.setSimpleFullScreen) {
+    const player = players.get(win);
+    if (player) return player.cancel();
     win.focus();
     if (win.isSimpleFullScreen()) win.setSimpleFullScreen(false);
     else if (win.isFullScreen()) win.setFullScreen(false);
@@ -102,4 +151,4 @@ function toggleFullscreen(win) {
   else apply();
 }
 
-module.exports = { creationLimit, tabLimit, handlePageOpens, toggleFullscreen };
+module.exports = { creationLimit, tabLimit, handlePageOpens, toggleFullscreen, trackPlayer, detachView };

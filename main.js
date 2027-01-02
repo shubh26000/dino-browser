@@ -861,7 +861,7 @@ function configureRequestProtection() {
       };
       tab.title = tab.error.title;
       if (activeTabId === tab.id && browserWindow && !browserWindow.isDestroyed()) {
-        browserWindow.contentView.removeChildView(tab.view);
+        stability.detachView(browserWindow, tab.view);
         browserWindow.webContents.focus();
       }
       sendState();
@@ -1090,8 +1090,8 @@ const navigationService = new NavigationService({
   },
   showInternalEntry(tab) {
     if (tab.view && activeTabId === tab.id && browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.contentView.removeChildView(tab.view);
-      browserWindow.focus();
+      stability.detachView(browserWindow, tab.view);
+      if (!IS_MAC) browserWindow.focus();
       browserWindow.webContents.focus();
     }
     syncToastOverlay();
@@ -1223,6 +1223,7 @@ function createToastWindow() {
     maximizable: false,
     closable: IS_MAC,
     focusable: false,
+    fullscreenable: false,
     skipTaskbar: true,
     hiddenInMissionControl: IS_MAC,
     show: false,
@@ -1410,6 +1411,7 @@ ipcMain.on('shields-panel:layout', (event, openId, height) => {
   if (!shieldsPanelOpening && !panel.isVisible()) return;
   positionShieldsPanel(height);
   if (shieldsPanelOpening) {
+    if (IS_MAC && !getPanelOwner(panel).isFocused()) return hideShieldsPanel();
     shieldsPanelOpening = false;
     panel.show();
     panel.webContents.send('shields-panel:shown', openId);
@@ -1580,7 +1582,7 @@ function activateTab(id, { expandGroup = true } = {}) {
   gestureController.noteTabSwitch();
   const previousTab = tabs.get(activeTabId);
   if (previousTab?.view && previousTab.id !== id) {
-    browserWindow.contentView.removeChildView(previousTab.view);
+    stability.detachView(browserWindow, previousTab.view);
   }
 
   activeTabId = id;
@@ -1591,7 +1593,7 @@ function activateTab(id, { expandGroup = true } = {}) {
   if (tab.kind === 'web' && tab.view && !tab.error) {
     tab.view.webContents.focus();
   } else if (browserWindow && !browserWindow.isDestroyed()) {
-    browserWindow.focus();
+    if (!IS_MAC) browserWindow.focus();
     browserWindow.webContents.focus();
   }
   sendState();
@@ -1604,6 +1606,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      disableHtmlFullscreenWindowResize: IS_MAC,
       partition: BROWSER_SESSION_PARTITION,
       autoplayPolicy: store.state.settings.blockAutoplay === false
         ? 'no-user-gesture-required'
@@ -1727,8 +1730,19 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     }
     sendState();
   });
-  contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); updateViewBounds(); });
-  contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; updateViewBounds(); });
+  const playerChanged = visible => {
+    if (IS_MAC) traceWindow(visible ? 'player-enter' : 'player-leave');
+    tab.htmlFullscreen = visible;
+    if (visible) gestureController.cancelActive('fullscreen');
+    updateViewBounds();
+  };
+  if (IS_MAC) {
+    stability.trackPlayer(browserWindow, view, () =>
+      activeTabId === tab.id && tab.view === view && tab.kind === 'web' && !tab.error, playerChanged);
+  } else {
+    contents.on('enter-html-full-screen', () => playerChanged(true));
+    contents.on('leave-html-full-screen', () => playerChanged(false));
+  }
   contents.on('did-stop-loading', () => {
     if (tab.view !== view || contents.isDestroyed() || tabs.get(tab.id) !== tab) return;
     if (tab.seenRedirectUrls.size > 200) tab.seenRedirectUrls.clear();
@@ -1856,7 +1870,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
         : describeNavigationError(errorCode, errorDescription, failingUrl || contents.getURL());
       tab.title = tab.error.title;
       if (activeTabId === tab.id && browserWindow && !browserWindow.isDestroyed()) {
-        browserWindow.contentView.removeChildView(view);
+        stability.detachView(browserWindow, view);
         browserWindow.webContents.focus();
       }
       console.error(`Navigation failed (${errorCode}): ${errorDescription}`);
@@ -1878,7 +1892,7 @@ function attachWebViewToTab(tab, initialTargetUrl, restorePayload = null) {
     };
     tab.title = tab.error.title;
     if (activeTabId === tab.id && browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.contentView.removeChildView(view);
+      stability.detachView(browserWindow, view);
       browserWindow.webContents.focus();
     }
     sendState();
@@ -2101,7 +2115,7 @@ function navigateActiveTab(address) {
     const oldView = tab.view;
     tab.view = null;
     if (browserWindow && !browserWindow.isDestroyed()) {
-      browserWindow.contentView.removeChildView(oldView);
+      stability.detachView(browserWindow, oldView);
     }
     tabsByWebContentsId.delete(oldView.webContents.id);
     if (!oldView.webContents.isDestroyed()) oldView.webContents.close();
@@ -2155,7 +2169,7 @@ function closeTab(id) {
   const wasActive = activeTabId === id;
   const next = wasActive && neighbourOnClose(tabs, id);
   if (wasActive && tab.view) {
-    browserWindow.contentView.removeChildView(tab.view);
+    stability.detachView(browserWindow, tab.view);
   }
   const viewToClose = tab.view;
   tab.view = null;
@@ -2601,6 +2615,7 @@ ipcMain.on('toolbar-panel:layout', (event, openId, height) => {
   if (!toolbarPanelOpening && !panel.isVisible()) return;
   positionToolbarPanel(height);
   if (toolbarPanelOpening) {
+    if (IS_MAC && !getPanelOwner(panel).isFocused()) return hideToolbarPanel();
     toolbarPanelOpening = false;
     panel.show();
     panel.webContents.send('toolbar-panel:shown', openId);
@@ -4493,13 +4508,13 @@ ipcMain.handle('browser:sound-close', (event) => {
   const win = soundPanelOwner(event);
   if (!win) return;
   setSoundPanel(win, false);
-  win.focus();
+  if (!IS_MAC) win.focus();
 });
 ipcMain.handle('browser:sound-open-settings', (event) => {
   const win = soundPanelOwner(event);
   if (!win) return;
   setSoundPanel(win, false);
-  win.focus();
+  if (!IS_MAC) win.focus();
   win.webContents.send('browser:sound-settings');
 });
 ipcMain.handle('browser:minimize', (event) => {
@@ -4586,6 +4601,8 @@ function openPrimaryWindow() {
   fullscreenChromeVisible = false;
   browserWindow = new BrowserWindow({
     acceptFirstMouse: IS_MAC,
+    // Green button zooms in place. Dino handles full screen explicitly.
+    fullscreenable: !IS_MAC,
     simpleFullscreen: IS_MAC,
     width: 1280,
     height: 820,
@@ -4658,12 +4675,14 @@ function openPrimaryWindow() {
   browserWindow.on('maximize', sendState);
   browserWindow.on('unmaximize', sendState);
   browserWindow.on('enter-full-screen', () => {
+    traceWindow('native-enter');
     fullscreenChromeVisible = IS_MAC;
     updateViewBounds();
     sendState();
     if (!IS_MAC) sendError('Press F11 to exit full screen · Ctrl+L or move pointer to top to show bar.');
   });
   browserWindow.on('leave-full-screen', () => {
+    traceWindow('native-leave');
     fullscreenChromeVisible = false;
     updateViewBounds();
     sendState();
@@ -4829,6 +4848,12 @@ if (hasSingleInstanceLock) {
       if (!storeReady || creatingPrimaryWindow) queueLaunch(url);
       else createWindow(url);
       return;
+    }
+    // An untargeted relaunch should not jump from an active private window
+    // to the regular window on a different desktop.
+    if (IS_MAC && !url) {
+      const focused = BrowserWindow.getFocusedWindow();
+      if (focused && getPrivateController(focused.getParentWindow() || focused)) return;
     }
     if (browserWindow.isMinimized()) browserWindow.restore();
     browserWindow.focus();

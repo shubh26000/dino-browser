@@ -113,6 +113,8 @@ function createPrivateWindowController(deps) {
 
   const win = new BrowserWindow({
     acceptFirstMouse: IS_MAC,
+    // Green button zooms in place. Dino handles full screen explicitly.
+    fullscreenable: !IS_MAC,
     simpleFullscreen: IS_MAC,
     width: 1280,
     height: 820,
@@ -224,7 +226,7 @@ function createPrivateWindowController(deps) {
     gestureController.noteTabSwitch();
     const prev = tabs.get(activeTabId);
     if (prev?.view && prev.id !== id) {
-      win.contentView.removeChildView(prev.view);
+      stability.detachView(win, prev.view);
     }
     activeTabId = id;
     if (tab.kind === 'web' && tab.view && !tab.error) {
@@ -234,7 +236,7 @@ function createPrivateWindowController(deps) {
     if (tab.kind === 'web' && tab.view && !tab.error) {
       tab.view.webContents.focus();
     } else {
-      win.focus();
+      if (!IS_MAC) win.focus();
       win.webContents.focus();
     }
     sendState();
@@ -249,8 +251,8 @@ function createPrivateWindowController(deps) {
     },
     showInternalEntry(tab) {
       if (tab.view && activeTabId === tab.id && !win.isDestroyed()) {
-        win.contentView.removeChildView(tab.view);
-        win.focus();
+        stability.detachView(win, tab.view);
+        if (!IS_MAC) win.focus();
         win.webContents.focus();
       }
     },
@@ -346,7 +348,7 @@ function createPrivateWindowController(deps) {
     const wasActive = activeTabId === id;
     const next = wasActive && neighbourOnClose(tabs, id);
     if (wasActive && tab.view && !win.isDestroyed()) {
-      win.contentView.removeChildView(tab.view);
+      stability.detachView(win, tab.view);
     }
     const viewToClose = tab.view;
     tab.view = null;
@@ -380,6 +382,7 @@ function createPrivateWindowController(deps) {
         nodeIntegration: false,
         sandbox: true,
         webSecurity: true,
+        disableHtmlFullscreenWindowResize: IS_MAC,
         session: browsingSession(),
         autoplayPolicy: store.state.settings.blockAutoplay === false
           ? 'no-user-gesture-required'
@@ -450,8 +453,18 @@ function createPrivateWindowController(deps) {
       }
       sendState();
     });
-    contents.on('enter-html-full-screen', () => { tab.htmlFullscreen = true; gestureController.cancelActive('fullscreen'); updateViewBounds(); });
-    contents.on('leave-html-full-screen', () => { tab.htmlFullscreen = false; updateViewBounds(); });
+    const playerChanged = visible => {
+      tab.htmlFullscreen = visible;
+      if (visible) gestureController.cancelActive('fullscreen');
+      updateViewBounds();
+    };
+    if (IS_MAC) {
+      stability.trackPlayer(win, view, () =>
+        activeTabId === tab.id && tab.view === view && tab.kind === 'web' && !tab.error, playerChanged);
+    } else {
+      contents.on('enter-html-full-screen', () => playerChanged(true));
+      contents.on('leave-html-full-screen', () => playerChanged(false));
+    }
     contents.on('did-stop-loading', () => {
       if (tab.view !== view || contents.isDestroyed() || tabs.get(tab.id) !== tab) return;
       if (tab.seenRedirectUrls.size > 200) tab.seenRedirectUrls.clear();
@@ -511,7 +524,7 @@ function createPrivateWindowController(deps) {
         tab.error = describeNavigationError(errorCode, errorDesc, failingUrl || contents.getURL());
         tab.title = tab.error.title;
         if (activeTabId === tab.id && !win.isDestroyed()) {
-          win.contentView.removeChildView(view);
+          stability.detachView(win, view);
           win.webContents.focus();
         }
         sendState();
@@ -586,7 +599,7 @@ function createPrivateWindowController(deps) {
     if (prep.strategy === 'recreate' && tab.view) {
       const oldView = tab.view;
       tab.view = null;
-      if (!win.isDestroyed()) win.contentView.removeChildView(oldView);
+      if (!win.isDestroyed()) stability.detachView(win, oldView);
       tabsByWebContentsId.delete(oldView.webContents.id);
       if (!oldView.webContents.isDestroyed()) oldView.webContents.close();
       attachWebViewToTab(tab, targetUrl);
@@ -653,7 +666,7 @@ function createPrivateWindowController(deps) {
       };
       tab.title = tab.error.title;
       if (activeTabId === tab.id && !win.isDestroyed()) {
-        win.contentView.removeChildView(tab.view);
+        stability.detachView(win, tab.view);
         win.webContents.focus();
       }
       sendState();

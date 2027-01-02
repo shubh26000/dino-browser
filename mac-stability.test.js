@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { EventEmitter } = require('node:events');
 const { setImmediate } = require('node:timers/promises');
-const { tabLimit, creationLimit, handlePageOpens, toggleFullscreen } = require('./mac-stability');
+const { tabLimit, creationLimit, handlePageOpens, toggleFullscreen, trackPlayer, detachView } = require('./mac-stability');
 
 test('tab and window bursts stop before allocation, recover, and coalesce notices', () => {
   let time = 0;
@@ -66,4 +66,62 @@ test('native fullscreen transitions are serialized and cleaned up', async () => 
   win.emit('closed');
   assert.deepEqual(calls, [true, false]);
   assert.equal(win.listenerCount('leave-full-screen'), 0);
+});
+
+function playbackFixture(simple = false) {
+  const calls = [];
+  const win = {
+    isFullScreen: () => false, isSimpleFullScreen: () => simple,
+    isDestroyed: () => false, isMinimized: () => false, isFocused: () => true,
+    setSimpleFullScreen(flag) { simple = flag; calls.push(flag); },
+    contentView: { removeChildView() {} },
+  };
+  function makeView() {
+    const contents = new EventEmitter();
+    const view = { webContents: contents, active: true, changes: [], cancelled: 0 };
+    contents.isDestroyed = () => false;
+    contents.executeJavaScriptInIsolatedWorld = () => { view.cancelled++; return Promise.resolve(); };
+    trackPlayer(win, view, () => view.active, value => view.changes.push(value));
+    return view;
+  }
+  return { win, makeView, calls };
+}
+
+test('Mac player expands only the foreground window and preserves browser fullscreen', () => {
+  for (const simple of [false, true]) {
+    const { win, makeView, calls } = playbackFixture(simple);
+    const view = makeView();
+    view.active = false;
+    view.webContents.emit('enter-html-full-screen');
+    view.active = true;
+    win.isFocused = () => false;
+    view.webContents.emit('enter-html-full-screen');
+    assert.equal(view.cancelled, 2);
+    assert.deepEqual(calls, []);
+    win.isFocused = () => true;
+    view.webContents.emit('enter-html-full-screen');
+    view.webContents.emit('enter-html-full-screen');
+    view.webContents.emit('leave-html-full-screen');
+    assert.deepEqual(calls, simple ? [] : [true, false]);
+    assert.deepEqual(view.changes, [true, false]);
+  }
+});
+
+test('detaching, crashing or closing a player restores only its own window once', () => {
+  const { win, makeView, calls } = playbackFixture();
+  const a = makeView(), b = makeView();
+  a.webContents.emit('enter-html-full-screen');
+  detachView(win, a);
+  assert.equal(a.cancelled, 1);
+  b.webContents.emit('enter-html-full-screen');
+  a.webContents.emit('leave-html-full-screen');
+  a.webContents.emit('destroyed');
+  assert.equal(win.isSimpleFullScreen(), true);
+  b.webContents.emit('render-process-gone');
+  b.webContents.emit('destroyed');
+  assert.deepEqual(calls, [true, false, true, false]);
+  const c = makeView();
+  c.webContents.emit('enter-html-full-screen');
+  c.webContents.emit('destroyed');
+  assert.equal(win.isSimpleFullScreen(), false);
 });

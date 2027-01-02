@@ -29,6 +29,11 @@ async function testMac() {
     await app.evaluate(({ app }) => app.focus({ steal: true }));
     await win.evaluate(w => w.focus());
     await awaitTabs(1);
+    assert.equal(await win.evaluate(w => w.isFullScreenable()), false);
+    await win.evaluate(w => {
+      globalThis.nativeEntries = 0;
+      w.on('enter-full-screen', () => { globalThis.nativeEntries++; });
+    });
     const original = app.process().pid;
     let relaunches = 0;
     await app.evaluate(({ app }) => {
@@ -121,6 +126,22 @@ async function testMac() {
     await awaitTabs(6);
     console.log('PASS unsolicited page requests blocked, one child per click');
 
+    const beforeVideo = await win.evaluate(w => w.getBounds());
+    await page('document.body.appendChild(document.createElement("video")); void 0');
+    async function player(enter, keepBrowserFull = false) {
+      await page(enter ? 'document.querySelector("video").requestFullscreen()' : 'document.exitFullscreen()');
+      const expected = enter || keepBrowserFull;
+      for (let i = 0; i < 40 && await win.evaluate(w => w.isSimpleFullScreen()) !== expected; i++) await delay(100);
+      await delay(450);
+      assert.equal(await page('Boolean(document.fullscreenElement)'), enter);
+      assert.equal(await win.evaluate(w => w.isSimpleFullScreen()), expected);
+      assert.equal(await win.evaluate(w => w.isFullScreen()), false);
+      assert.equal(await win.evaluate(w => w.contentView.children.some(v => v.getBounds().y === 0)), enter);
+      if (!expected) assert.deepEqual(await win.evaluate(w => w.getBounds()), beforeVideo);
+    }
+    await player(true);
+    await player(false);
+    console.log('PASS HTML video expands in place and restores the original window');
     await page('document.querySelector("audio").play()');
     await ui.waitForSelector('#sound-capsule.sound-visible');
     const opened = waitForSoundPanel(app);
@@ -138,22 +159,34 @@ async function testMac() {
     assert.equal(await page('document.querySelector("audio").muted'), false);
     console.log('PASS generated 440 Hz tone routed through EQ and restored to original audio');
     await dock.getByRole('button', { name: 'Close', exact: true }).click();
-    await win.evaluate(w => {
-      w.on('enter-full-screen', () => console.log('Native enter-full-screen'));
-      w.on('leave-full-screen', () => console.log('Native leave-full-screen'));
-    });
+    await delay(300);
+    assert.equal(await windows(), 1);
+    assert.deepEqual(await win.evaluate(w => w.getBounds()), beforeVideo);
+    assert.equal(await win.evaluate(w => w.isFocused()), true, 'Equalizer returns focus to the same owner');
     for (const expected of [true, false]) {
       await menu('[aria-label="Toggle fullscreen"]');
       for (let i = 0; i < 50 && await win.evaluate(w => w.isFullScreen() || w.isSimpleFullScreen()) !== expected; i++) await delay(150);
       console.log('Fullscreen requested', expected, await win.evaluate(w => ({
         active: w.isFullScreen() || w.isSimpleFullScreen(), bounds: w.getBounds(), children: w.getChildWindows().map(c => [c.isVisible(), c.isFullScreen()]),
       })));
-      assert.equal(await win.evaluate(w => w.isFullScreen() || w.isSimpleFullScreen()), expected);
+      assert.equal(await win.evaluate(w => w.isSimpleFullScreen()), expected);
+      assert.equal(await win.evaluate(w => w.isFullScreen()), false);
       await delay(900);
+      if (expected) {
+        await player(true);
+        await player(false, true);
+      }
       assert.equal(await ui.locator('#new-tab').isVisible(), true);
       assert.ok(await win.evaluate(w => w.contentView.children.some(view => view.getBounds().y >= 80)));
     }
-    console.log('PASS native fullscreen enter and exit with accessible chrome');
+    console.log('PASS in-place fullscreen enter and exit with accessible chrome');
+    const next = fixture.origin + '/next';
+    await ui.evaluate(u => window.browser.navigate(u), next);
+    await pageReady(app, next);
+    assert.equal(await win.evaluate(() => globalThis.nativeEntries), 0);
+    assert.equal(await windows(), 1);
+    assert.deepEqual(await win.evaluate(w => w.getBounds()), beforeVideo);
+    console.log('PASS Settings, video, EQ and onward navigation without native fullscreen or extra windows');
     await ui.evaluate(async () => {
       for (let i = 0; i < 18; i++) await window.browser.newTab();
     });

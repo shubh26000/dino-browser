@@ -34,6 +34,7 @@ async function check() {
       page.setDefaultTimeout(8000);
       const native = await app.browserWindow(page);
       await native.evaluate(win => win.focus());
+      if (process.platform === 'darwin') assert.equal(await native.evaluate(win => win.isFullScreenable()), false);
       const first = await active(page);
       for (let i = 1; i <= 4; i++) {
         await page.locator('#new-tab').click();

@@ -89,15 +89,15 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = arm64
           cd "$RUNNER_TEMP"
-          for v in 2.0.16 2.0.17; do
+          for v in 2.0.17 2.0.18; do
             gh release download "macos-v$v-preview" --repo "$GITHUB_REPOSITORY" -p '*.zip'
           done
           shasum -a 256 -c <<'SUMS'
-          96790ae50d774e7669f2b807e167fa111407623a8a23bc404d1c362c06a58857  Dino-Browser-2.0.16-macOS-arm64-preview.zip
           be51c991d50798675baa47216ffb565c9e5196717b14bf9b5125ae7fd595dcca  Dino-Browser-2.0.17-macOS-arm64-preview.zip
+          a3cbc35d438bb965bc8cd238363680a1378a0a625c7658c799b9b3b867343a7a  Dino-Browser-2.0.18-macOS-arm64-preview.zip
           SUMS
-          ditto -xk Dino-Browser-2.0.16-macOS-arm64-preview.zip old
-          ditto -xk Dino-Browser-2.0.17-macOS-arm64-preview.zip reference
+          ditto -xk Dino-Browser-2.0.17-macOS-arm64-preview.zip old
+          ditto -xk Dino-Browser-2.0.18-macOS-arm64-preview.zip reference
           for dir in old reference; do
             codesign --verify --deep --strict "$dir/Dino Browser.app"
           done

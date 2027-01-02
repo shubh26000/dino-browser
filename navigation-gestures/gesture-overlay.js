@@ -62,6 +62,7 @@ function createGestureOverlayManager(deps = {}) {
       // A hidden non-closable child can veto native application quit on macOS.
       closable: process.platform === 'darwin',
       focusable: false,
+      fullscreenable: false,
       hasShadow: false,
       skipTaskbar: true,
       hiddenInMissionControl: process.platform === 'darwin',
