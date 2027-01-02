@@ -7,6 +7,10 @@ permissions:
   actions: read
 jobs:
   desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [candidate, baseline]
     runs-on: macos-15
     timeout-minutes: 8
     steps:
@@ -15,22 +19,28 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - if: matrix.build == 'candidate'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: mac-arm64-fb37dfeb06d2663ab55c54ee499933941f7934d5
           github-token: ${{ github.token }}
           run-id: 53273379023
+      - name: Prepare desktop observer
+        run: |
+          test "$(uname -m)" = arm64
+          npm ci --ignore-scripts
+          swiftc -swift-version 5 test/e2e/mac-spaces.swift -o "$RUNNER_TEMP/check-spaces"
       - name: Check Mission Control during media, equalizer and tab tests
+        if: matrix.build == 'candidate'
         run: |
           set -euo pipefail
           shasum -a 256 -c SHA256SUMS
           ditto -xk Dino-Browser-*-macOS-arm64-preview.zip "$RUNNER_TEMP/dino"
           codesign --verify --deep --strict "$RUNNER_TEMP/dino/Dino Browser.app"
-          npm ci --ignore-scripts
           export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
-          swiftc -swift-version 5 test/e2e/mac-spaces.swift -o "$RUNNER_TEMP/check-spaces"
           "$RUNNER_TEMP/check-spaces" test/e2e/mac-player-comparison.js
       - name: Measure the public 2.0.18 baseline
+        if: matrix.build == 'baseline'
         env:
           GH_TOKEN: ${{ github.token }}
           DINO_BASELINE: "1"
