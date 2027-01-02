@@ -2,12 +2,18 @@
 
 Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and Android System WebView. Looking for the desktop browser? See [Windows](../README.md#windows) or the [macOS preview for Apple Silicon](../README.md#macos).
 
-## Dino Glass 0.6.23 · build 30
+## Dino Glass 0.6.24 · build 31
 
 > [!WARNING]
-> **Android 0.6.23 preview** · This APK uses the original development certificate. A user reported that Play Protect found an earlier preview safe on their phone. That result applies only to the APK they scanned. Android may request another scan or block installation. Keep Play Protect enabled and stop if it warns you. [Upgrade test and release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.23)
+> **Android 0.6.24 preview** · This APK uses the original development certificate. A user reported that Play Protect found an earlier preview safe on their phone. That result applies only to the APK they scanned. Android may request another scan or block installation. Keep Play Protect enabled and stop if it warns you. [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.24)
 
-### Smoother tabs on high-refresh displays
+### Settings and Liquid Glass
+
+Hold **Menu** to open Settings. The shortcut bar puts **Updates**, **Search engine** and **Customize** within one tap in the GitHub preview. **Modified** shows how many preferences you changed. Search stays at the top as you scroll.
+
+Open **Appearance** to try the new glass preview. Drag left for clearer glass or right for more frost. Release to save. The slider now changes the tint across its full range while protecting text contrast. **Reduce glass** keeps surfaces solid. [Settings guide](SETTINGS.md)
+
+### 0.6.23 · Smoother tabs on high-refresh displays
 
 Dino prepares the current tab’s thumbnail after Home settles. The wallpaper fades in on one layer, and the tab tray opens without a second full-screen fade. Animated toolbar colors no longer cause the entire browser window to recompose on each frame.
 
@@ -113,11 +119,11 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 
 ## Download the public Android preview
 
-[**Download 0.6.23 · build 30**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.23/Dino-Browser-Android-0.6.23-build30-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.23) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.23/Dino-Browser-Android-0.6.23-build30-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.22)
+[**Download 0.6.24 · build 31**](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.24/Dino-Browser-Android-0.6.24-build31-preview.apk) · [Release notes](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.24) · [SHA-256](https://github.com/shubh26000/dino-browser/releases/download/android-v0.6.24/Dino-Browser-Android-0.6.24-build31-preview.apk.sha256) · [Previous release](https://github.com/shubh26000/dino-browser/releases/tag/android-v0.6.23)
 
-On 0.6.22, open **Settings → Updates → Check for updates**. Build 30 uses the same package and preview certificate as 0.6.22 with debugging disabled. Android 8.0 or newer is required.
+On 0.6.23, open **Settings → Updates → Check for updates**. Build 31 uses the same package and preview certificate as 0.6.23 with debugging disabled. Android 8.0 or newer is required.
 
-**Updating from 0.6.22** · Choose **Restart to update**, accept Android’s update confirmation and reopen Dino. Check for 0.6.23 (30) in app information. If Android blocks the install, keep device protections enabled. [Manual QA](MANUAL_QA.md)
+**Updating from 0.6.23** · Choose **Restart to update**, accept Android’s update confirmation and reopen Dino. Check for 0.6.24 (31) in app information. If Android blocks the install, keep device protections enabled. [Manual QA](MANUAL_QA.md)
 
 ## Build and run
 
@@ -185,7 +191,7 @@ The local build passed Kotlin style checks, Android lint for both flavors, unit 
 
 Public Android previews starting with 0.6.3 use the installed updater’s Android tag format. Each release includes an APK, its checksum and `latest.json`. The 0.6.3 release on the original Android-only repository brings older installs onto the unified GitHub feed.
 
-For 0.6.23 build 30, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
+For 0.6.24 build 31, run `./gradlew :app:assembleGithubPreview` from `android/`. This variant disables debugging, uses the release network policy and retains the preview package suffix and development signing configuration. Only a build signed with the original preview key can upgrade existing previews. Never distribute a CI runner’s locally signed test APK as an update.
 
 Public previews are published separately from the production workflow. Attach the original-key preview APK, its SHA-256 file and matching `latest.json` to a public `android-v<version>` release. The Android updater skips drafts and GitHub prereleases. Keep the desktop release selected as Latest.
 

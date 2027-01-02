@@ -159,6 +159,13 @@ internal fun contrastingTint(rgb: Long, requested: Float, opaque: Boolean, prefe
     return GuardedTint(corrected, high, foreground)
 }
 
+// Start at the contrast floor. Clamping each step separately made low and medium settings identical.
+internal fun glassOpacity(minimum: Float, variant: GlassVariant, intensity: Int): Float {
+    val fraction = intensity.coerceIn(0, 100) / 100f
+    val frost = if (variant == GlassVariant.Clear) fraction * .84f else .12f + fraction * .84f
+    return minimum + (1f - minimum) * frost
+}
+
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
@@ -182,32 +189,30 @@ fun GlassSurface(
         else -> Color(palette.surface)
     }
     val base = sample?.let { lerp(original, it.tone, .20f) } ?: original
-    val opacity = when (requested) {
-        GlassVariant.Clear -> .18f + quality.intensity * .0067f
-        GlassVariant.Regular -> .36f + quality.intensity * .0049f
-    }
-    val material = remember(base, original, opacity, engine, sample, quality) {
+    val opaque = quality.tier == GlassTier.Solid || quality.privateMode || (engine == null && sample == null && requested == GlassVariant.Regular)
+    val material = remember(base, original, opaque, sample != null) {
         val baseRgb = base.toArgb().toLong() and 0xffffffffL
         val textTone = original.toArgb().toLong() and 0xffffffffL
         contrastingTint(
             baseRgb,
-            opacity,
-            (engine == null && sample == null && requested == GlassVariant.Regular) || quality.tier == GlassTier.Solid,
+            0f,
+            opaque,
             preferLightText = sample?.let { contrastRatio(textTone, 0xffffffffL) >= contrastRatio(textTone, 0xff000000L) }
         )
     }
+    val opacity = glassOpacity(material.opacity, requested, quality.intensity)
     val text = Color(material.foreground)
     val scheme = MaterialTheme.colorScheme
     val rim = remember(text, rimStrength) {
         Brush.linearGradient(listOf(Color.White.copy(alpha = .44f * rimStrength), text.copy(alpha = .12f * rimStrength), text.copy(alpha = .26f * rimStrength)))
     }
-    val optics = engine?.effect(Modifier, shape, requested, quality.intensity) ?: Modifier
+    val optics = engine?.takeUnless { opaque }?.effect(Modifier, shape, requested, quality.intensity) ?: Modifier
     val frosted = sample?.let {
         val painter = remember(it.image) { BitmapPainter(it.image) }
         Modifier.testTag("sampled-glass").paint(painter, sizeToIntrinsics = false, contentScale = ContentScale.Crop)
     } ?: Modifier
     val tintOpacity by animateFloatAsState(
-        material.opacity,
+        opacity,
         tween(if (quality.motion && sample != null) 150 else 0),
         label = "glass tint"
     )

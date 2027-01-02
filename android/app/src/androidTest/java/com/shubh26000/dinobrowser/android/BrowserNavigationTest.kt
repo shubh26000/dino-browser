@@ -34,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
@@ -358,7 +359,7 @@ class BrowserNavigationTest {
             compose.onNode(hasScrollAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Settings"))
             compose.onNodeWithText("Settings").assertIsDisplayed().performClick()
             compose.onNodeWithText("Search settings").assertIsDisplayed()
-            compose.onNodeWithText("Customize start page").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Customize start page").assertIsDisplayed()
             compose.onNodeWithText("Modified").performClick()
             compose.onNodeWithContentDescription("Back to settings").performClick()
             if (BuildConfig.FLAVOR == "github") {
@@ -753,6 +754,23 @@ class BrowserNavigationTest {
         } finally {
             runBlocking { library.changePreferences { it.copy(wallpaper = original.wallpaper, shufflePhotos = original.shufflePhotos, restoreTabs = original.restoreTabs) } }
         }
+    }
+
+    @Test
+    fun settingsSearchAndAppearanceShowTheSameGlassControl() {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Browser menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        open("dino://settings")
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
+        compose.onNodeWithTag("glass-intensity-slider").assertIsDisplayed()
+        compose.onNodeWithText("Search settings").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("glass intensity")
+        compose.onNodeWithTag("glass-intensity-slider").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Clear search").performClick()
+        compose.onNodeWithTag("glass-intensity-slider").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back to settings").performClick()
+        compose.onNodeWithTag("glass-intensity-slider").assertIsDisplayed()
     }
 
     @Test

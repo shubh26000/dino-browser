@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,17 +18,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +56,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -67,10 +70,10 @@ import com.shubh26000.dinobrowser.data.Preferences
 import com.shubh26000.dinobrowser.glass.GlassButton
 import com.shubh26000.dinobrowser.glass.GlassDialog
 import com.shubh26000.dinobrowser.glass.GlassSlider
-import com.shubh26000.dinobrowser.glass.GlassSurface
 import com.shubh26000.dinobrowser.glass.GlassToggle
 import com.shubh26000.dinobrowser.glass.GlassTokens
 import com.shubh26000.dinobrowser.glass.LocalGlassQuality
+import com.shubh26000.dinobrowser.glass.rememberGlassEngine
 import com.shubh26000.dinobrowser.ui.DinoGlyph
 import com.shubh26000.dinobrowser.ui.DinoIconButton
 import com.shubh26000.dinobrowser.ui.DinoMetrics
@@ -106,7 +109,8 @@ internal fun SettingsScreen(
     val searchFocus = remember { FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    var query by rememberSaveable { mutableStateOf("") }
+    val searchField = rememberTextFieldState()
+    val query = searchField.text.toString()
     var recent by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var modified by rememberSaveable { mutableStateOf(false) }
     var showSettingsTools by rememberSaveable { mutableStateOf(false) }
@@ -125,7 +129,15 @@ internal fun SettingsScreen(
         SettingsRegistry.entries.any { it.group == section && SettingsRegistry.visible(it, showUpdates, privateMode, debug) }
     }
     val rows = all.filter { (!searching || query.isNotBlank()) && (section == null || searching || it.group == section) && (!modified || it.modified(preferences)) }
-        .let { if (searching || section == null) it else it.sortedBy(Setting::page) }
+        .let { entries ->
+            if (searching || section == null) {
+                entries
+            } else {
+                entries.sortedWith(
+                    compareBy<Setting> { it.page != "Theme and glass" && it.page != "Updates" && it.page != "Shields" }.thenBy { it.page }
+                )
+            }
+        }
     val quality = LocalGlassQuality.current
 
     LaunchedEffect(target) {
@@ -136,10 +148,13 @@ internal fun SettingsScreen(
         }
         section = linked.group
         searching = false
-        query = ""
+        searchField.clearText()
         modified = false
         highlight = linked.path
         onTarget(null)
+    }
+    LaunchedEffect(query) {
+        if (searching) detailState.requestScrollToItem(0)
     }
     LaunchedEffect(requestedSearch, searching) {
         if (requestedSearch && searching) {
@@ -161,7 +176,7 @@ internal fun SettingsScreen(
         sectionActions = false
         keyboard?.hide()
         focusManager.clearFocus()
-        query = ""
+        searchField.clearText()
         if (!searching && !modified) {
             section = null
             highlight = null
@@ -179,7 +194,7 @@ internal fun SettingsScreen(
         section = next
         highlight = null
         searching = false
-        query = ""
+        searchField.clearText()
         modified = false
     }
     fun keepSearch() {
@@ -187,7 +202,9 @@ internal fun SettingsScreen(
         if (term.isNotEmpty()) recent = ArrayList((listOf(term) + recent).distinct().take(5))
     }
 
-    BrowserGlassScene(modifier.fillMaxSize(), highContrast = preferences.theme == BrowserTheme.HighContrast) {
+    val highContrast = preferences.theme == BrowserTheme.HighContrast
+    val engine = if (highContrast || quality.privateMode) null else rememberGlassEngine()
+    BrowserGlassScene(modifier.fillMaxSize(), highContrast, engine, settings = true) {
         Column(
             Modifier.fillMaxSize().onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Slash && !searching) {
@@ -199,80 +216,91 @@ internal fun SettingsScreen(
                 }
             }
         ) {
-            SettingsGlassPanel(
-                Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 6.dp).testTag("settings-glass-header"),
-                shape = RoundedCornerShape(23.dp)
-            ) {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth().padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (!sectionList) DinoIconButton(Glyph.Back, "Back to settings", onClick = ::backToOverview)
-                        Text(
-                            when {
-                                searching -> "Settings"
-                                modified -> stringResource(R.string.panel_modified)
-                                section != null -> lookup(sections.getValue(checkNotNull(section)))
-                                else -> "Settings"
-                            },
-                            Modifier.weight(1f).padding(start = if (sectionList) 18.dp else 0.dp),
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        if (section != null && !searching) {
-                            Box {
-                                DinoIconButton(Glyph.Menu, "Section options") { sectionActions = true }
-                                DropdownMenu(sectionActions, { sectionActions = false }) {
-                                    PreferBrowserRefreshRate()
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.panel_modified)) },
-                                        onClick = {
-                                            sectionActions = false
-                                            modified = !modified
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.panel_reset_section)) },
-                                        onClick = {
-                                            sectionActions = false
-                                            val entries = all.filter { it.group == section }
-                                            reset = { change { p -> entries.fold(p) { acc, row -> row.reset(acc) } } }
-                                        }
-                                    )
-                                }
+            Column(Modifier.fillMaxWidth().padding(horizontal = GlassTokens.margin, vertical = 6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!sectionList) DinoIconButton(Glyph.Back, "Back to settings", onClick = ::backToOverview)
+                    Text(
+                        when {
+                            searching -> "Settings"
+                            modified -> stringResource(R.string.panel_modified)
+                            section != null -> lookup(sections.getValue(checkNotNull(section)))
+                            else -> "Settings"
+                        },
+                        Modifier.weight(1f).padding(start = if (sectionList) 6.dp else 0.dp).semantics { heading() },
+                        style = if (sectionList && configuration.fontScale <= 1.3f) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (sectionList) {
+                        GlassButton({
+                            detailState.requestScrollToItem(0)
+                            modified = true
+                        }) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(stringResource(R.string.panel_modified), style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    all.count { it.modified(preferences) }.toString(),
+                                    Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = .12f), GlassTokens.capsule).padding(horizontal = 8.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
                             }
                         }
-                        DinoIconButton(Glyph.Close, "Return to browser", onClick = close)
                     }
-                    val inputInset = Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, bottom = 9.dp)
+                    if (section != null && !searching) {
+                        Box {
+                            DinoIconButton(Glyph.Menu, "Section options") { sectionActions = true }
+                            DropdownMenu(sectionActions, { sectionActions = false }) {
+                                PreferBrowserRefreshRate()
+                                val anchors = rows.map(Setting::page).filter(String::isNotEmpty).distinct()
+                                if (anchors.size > 1) {
+                                    anchors.forEach { anchor ->
+                                        DropdownMenuItem(text = { Text(anchor) }, onClick = {
+                                            sectionActions = false
+                                            state.requestScrollToItem(rows.indexOfFirst { it.page == anchor } + 1)
+                                        })
+                                    }
+                                    HorizontalDivider()
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.panel_modified)) },
+                                    onClick = {
+                                        sectionActions = false
+                                        modified = !modified
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.panel_reset_section)) },
+                                    onClick = {
+                                        sectionActions = false
+                                        val entries = all.filter { it.group == section }
+                                        reset = { change { p -> entries.fold(p) { acc, row -> row.reset(acc) } } }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    DinoIconButton(Glyph.Close, "Return to browser", onClick = close)
+                }
+                SettingsGlassPanel(Modifier.fillMaxWidth().testTag("settings-glass-header"), GlassTokens.capsule, engine) {
+                    val label = stringResource(R.string.panel_search_settings)
+                    val colors = MaterialTheme.colorScheme
                     if (searching) {
-                        OutlinedTextField(
-                            query,
-                            { query = it },
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.panel_search_settings)) },
-                            leadingIcon = { DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.primary) },
-                            trailingIcon = {
-                                if (query.isNotEmpty()) DinoIconButton(Glyph.Close, "Clear search") { query = "" }
-                            },
-                            shape = GlassTokens.capsule,
-                            modifier = inputInset.focusRequester(searchFocus)
-                        )
+                        CollectionSearch(searchField, label, "Clear search", Modifier.focusRequester(searchFocus), onGlass = true)
                     } else {
-                        GlassButton(
-                            {
-                                requestedSearch = true
-                                searching = true
-                            },
-                            inputInset.background(MaterialTheme.colorScheme.onSurface.copy(alpha = .075f), GlassTokens.capsule)
-                        ) {
+                        GlassButton({
+                            requestedSearch = true
+                            searching = true
+                            detailState.requestScrollToItem(0)
+                        }, Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                             Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                DinoGlyph(Glyph.Search, MaterialTheme.colorScheme.primary)
-                                Text(stringResource(R.string.panel_search_settings), style = MaterialTheme.typography.bodyLarge)
+                                DinoGlyph(Glyph.Search, colors.primary)
+                                Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface.copy(alpha = .8f))
                             }
                         }
                     }
@@ -282,7 +310,7 @@ internal fun SettingsScreen(
                 Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (wide && !searching && !modified) {
+                if (wide && !sectionList && !searching && !modified) {
                     SettingsGlassPanel(
                         Modifier.widthIn(max = 240.dp).weight(.34f).padding(start = GlassTokens.margin, bottom = GlassTokens.margin),
                         shape = RoundedCornerShape(22.dp)
@@ -310,13 +338,12 @@ internal fun SettingsScreen(
                             item(key = "settings-shortcuts") {
                                 SettingsShortcuts(
                                     preferences,
-                                    showUpdates,
+                                    showUpdates && !privateMode,
+                                    !privateMode,
                                     updateAvailable,
                                     onEngine = { choice = SettingsRegistry.find("general/engine") },
                                     onStart = { command(SettingCommand.Start) },
-                                    onUpdates = { command(SettingCommand.Updates) },
-                                    modifiedCount = all.count { it.modified(preferences) },
-                                    onModified = { modified = true }
+                                    onUpdates = { command(SettingCommand.Updates) }
                                 )
                             }
                             SettingsRegistry.clusters.forEach { (cluster, ids) ->
@@ -330,21 +357,13 @@ internal fun SettingsScreen(
                                         ) {
                                             Column {
                                                 available.forEachIndexed { index, id ->
-                                                    if (index > 0) HorizontalDivider(Modifier.padding(start = 54.dp, end = 12.dp))
-                                                    val entries = all.filter { it.group == id }
-                                                    ListItem(
-                                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                                        modifier = Modifier.combinedClickable(onClick = { select(id) }, onLongClick = {
-                                                            reset = { change { p -> entries.fold(p) { previous, entry -> entry.reset(previous) } } }
-                                                        }),
-                                                        leadingContent = { SettingsGroupIcon(id) },
-                                                        supportingContent = if (id in setOf("shields", "appearance", "tabs", "sound")) {
-                                                            { Text(settingsSummary(id, preferences, entries, lookup), maxLines = 1) }
-                                                        } else {
-                                                            null
-                                                        },
-                                                        trailingContent = { Text("›") }
-                                                    ) { Text(lookup(sections.getValue(id))) }
+                                                    if (index > 0) {
+                                                        HorizontalDivider(Modifier.padding(start = 62.dp, end = 14.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = .1f))
+                                                    }
+                                                    SettingsGroupRow(id, lookup(sections.getValue(id)), preferences, open = { select(id) }) {
+                                                        val entries = all.filter { it.group == id }
+                                                        reset = { change { p -> entries.fold(p) { previous, entry -> entry.reset(previous) } } }
+                                                    }
                                                 }
                                             }
                                         }
@@ -366,30 +385,20 @@ internal fun SettingsScreen(
                                     if (section == "appearance") {
                                         quality.reason?.let { Text("Glass is reduced because $it.", Modifier.padding(horizontal = DinoMetrics.gutter)) }
                                     }
-                                    val anchors = rows.map(Setting::page).filter(String::isNotEmpty).distinct()
-                                    if (anchors.size > 1) {
-                                        GlassSurface(Modifier.padding(horizontal = GlassTokens.margin, vertical = 6.dp)) {
-                                            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                                                anchors.forEach { anchor ->
-                                                    TextButton(onClick = {
-                                                        state.requestScrollToItem(rows.indexOfFirst { it.page == anchor } + 1)
-                                                    }) { Text(anchor) }
-                                                }
-                                            }
-                                        }
-                                    }
                                 } else if (query.isBlank()) {
                                     if (recent.isNotEmpty()) SettingsHeading(stringResource(R.string.panel_recent_searches))
                                     (recent + listOf("theme", "Shields", "Sound")).distinct().forEach { term ->
-                                        TextButton(onClick = { query = term }) { Text(term) }
+                                        TextButton(onClick = { searchField.setTextAndPlaceCursorAtEnd(term) }) { Text(term) }
                                     }
                                 }
                             }
                             if (rows.isEmpty() && (!searching || query.isNotBlank())) item { SettingsHeading(if (modified && !searching) "All settings are at their defaults" else stringResource(R.string.panel_no_results)) }
-                            items(rows, key = Setting::path) { entry ->
-                                val index = rows.indexOf(entry)
+                            itemsIndexed(rows, key = { _, row -> row.path }) { index, entry ->
                                 if (!searching && entry.page.isNotEmpty() && (index == 0 || rows[index - 1].page != entry.page)) {
                                     SettingsHeading(entry.page)
+                                }
+                                if (index > 0 && (searching || rows[index - 1].page == entry.page)) {
+                                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = .09f))
                                 }
                                 val enabled = entry.enabled(preferences)
                                 val activate = {
@@ -424,7 +433,7 @@ internal fun SettingsScreen(
                                     ),
                                     supportingContent = {
                                         if (searching) Text(SettingsRegistry.breadcrumb(entry, lookup), style = MaterialTheme.typography.labelSmall)
-                                        Text(emphasize(lookup(entry.summary), query, MaterialTheme.colorScheme.primary))
+                                        Text(emphasize(lookup(entry.summary), query, MaterialTheme.colorScheme.primary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .76f))
                                         if (!enabled) Text(stringResource(R.string.panel_dependency))
                                     },
                                     trailingContent = {
@@ -445,7 +454,7 @@ internal fun SettingsScreen(
                                             )
                                             is SettingControl.Choice -> Text(c.options.first { it.selected(preferences) }.label)
                                             SettingControl.Information -> Unit
-                                            is SettingControl.Command -> Text("›")
+                                            is SettingControl.Command -> Icon(painterResource(R.drawable.settings_next), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
                                             is SettingControl.Range -> if (entry.id != "glass-intensity") {
                                                 val unit = when (entry.storageKey) {
                                                     "gestureDistance" -> " dp"
@@ -459,7 +468,7 @@ internal fun SettingsScreen(
                                 ) {
                                     val title = lookup(entry.accessibilityLabel)
                                     Column {
-                                        Text(emphasize(title, query, MaterialTheme.colorScheme.primary))
+                                        Text(emphasize(title, query, MaterialTheme.colorScheme.primary), style = MaterialTheme.typography.titleMedium)
                                         if (entry.modified(preferences)) Text("Modified", style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
@@ -520,6 +529,7 @@ internal fun SettingsScreen(
                 LazyColumn(Modifier.heightIn(max = 400.dp)) {
                     items(options) { option ->
                         ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.combinedClickable(onClick = {
                                 change(option.apply)
                                 choice = null
@@ -543,9 +553,10 @@ internal fun SettingsScreen(
 internal fun SettingsHeading(title: String) {
     Text(
         title,
-        style = MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
-            .padding(horizontal = DinoMetrics.gutter, vertical = DinoMetrics.compact).semantics { heading() }
+            .padding(start = 22.dp, top = 14.dp, bottom = 4.dp).semantics { heading() }
     )
 }
 

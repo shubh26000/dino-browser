@@ -1,6 +1,5 @@
 package com.shubh26000.dinobrowser.browser
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -29,6 +28,8 @@ import com.shubh26000.dinobrowser.glass.GlassSurface
 import com.shubh26000.dinobrowser.glass.GlassTier
 import com.shubh26000.dinobrowser.glass.GlassVariant
 import com.shubh26000.dinobrowser.glass.LocalGlassQuality
+import com.shubh26000.dinobrowser.glass.rememberGlassEngine
+import com.shubh26000.dinobrowser.ui.LocalDinoPalette
 import kotlin.math.roundToInt
 
 @Composable
@@ -45,18 +46,22 @@ internal fun GlassIntensityControl(
     val label = stringResource(R.string.glass_intensity)
     Column(modifier.fillMaxWidth()) {
         if (showTitle) Text(label, style = MaterialTheme.typography.titleSmall)
-        val colors = MaterialTheme.colorScheme
-        Box(
-            Modifier.fillMaxWidth().padding(top = 6.dp)
-                .background(Brush.horizontalGradient(listOf(colors.primaryContainer, colors.primary, colors.tertiaryContainer)), shape)
-                .padding(6.dp)
-        ) {
-            // Preview tint independently of the live rendering tier so a drag never restyles the whole window.
-            CompositionLocalProvider(
-                LocalGlassQuality provides quality.copy(intensity = intensity, tier = GlassTier.Cached, privateMode = false)
-            ) {
-                GlassSurface(Modifier.fillMaxWidth(), shape, variant = GlassVariant.Clear, tint = Color(0xff17232c)) {
-                    Text("Glass preview · $intensity%", Modifier.align(Alignment.Center).padding(9.dp))
+        val engine = if (quality.privateMode) null else rememberGlassEngine()
+        val accent = MaterialTheme.colorScheme.primary
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape)) {
+            val source = Modifier.matchParentSize()
+            if (quality.tier != GlassTier.Solid && !quality.privateMode) {
+                Box((engine?.source(source) ?: source).glassSwatch(accent))
+            }
+            CompositionLocalProvider(LocalGlassQuality provides quality.copy(intensity = intensity)) {
+                GlassSurface(
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
+                    variant = GlassVariant.Clear,
+                    engine = engine,
+                    tint = Color(LocalDinoPalette.current.surface),
+                    shadowElevation = 0.dp
+                ) {
+                    Text("Glass preview · $intensity%", Modifier.align(Alignment.Center).padding(12.dp), style = MaterialTheme.typography.titleSmall)
                 }
             }
         }
@@ -64,9 +69,11 @@ internal fun GlassIntensityControl(
             val selected = value.roundToInt()
             if (selected != preferences.glassIntensity) change { it.copy(glassIntensity = selected) }
         })
-        if (quality.tier == GlassTier.Solid) {
+        if (quality.tier == GlassTier.Solid || quality.privateMode) {
             Text(
-                if (preferences.reduceGlass) {
+                if (quality.privateMode) {
+                    "Glass is hidden while browsing privately."
+                } else if (preferences.reduceGlass) {
                     "Turn off Reduce glass to apply this to browser controls."
                 } else {
                     "Browser controls are currently using solid surfaces."

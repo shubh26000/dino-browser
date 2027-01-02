@@ -31,4 +31,17 @@ class GlassContrastTest {
             }
         }
     }
+
+    @Test
+    fun intensityChangesAcrossTheWholeRangeWithoutWeakeningTheContrastFloor() {
+        for (base in listOf(0xff182522L, 0xfffcfefbL, 0xff211f36L)) {
+            val floor = contrastingTint(base, 0f, false).opacity
+            for (variant in GlassVariant.entries) {
+                val values = (0..100).map { glassOpacity(floor, variant, it) }
+                assertTrue(values.first() >= floor && values.last() <= 1f)
+                assertTrue(values.zipWithNext().all { (a, b) -> b > a })
+                assertTrue(glassOpacity(1f, variant, 0) == 1f)
+            }
+        }
+    }
 }

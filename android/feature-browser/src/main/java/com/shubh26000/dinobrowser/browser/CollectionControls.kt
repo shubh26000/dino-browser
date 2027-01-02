@@ -74,10 +74,16 @@ internal fun CollectionHeader(title: String, count: Int, done: () -> Unit, actio
 }
 
 @Composable
-internal fun CollectionSearch(state: TextFieldState, label: String, clearLabel: String, modifier: Modifier = Modifier) {
+internal fun CollectionSearch(state: TextFieldState, label: String, clearLabel: String, modifier: Modifier = Modifier, onGlass: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val solid = LocalGlassQuality.current.tier == GlassTier.Solid
+    val surface = if (onGlass) {
+        Modifier
+    } else {
+        Modifier.background(colors.surface.copy(alpha = if (solid) 1f else .72f), GlassTokens.capsule)
+            .border(1.dp, colors.outline.copy(alpha = if (solid) .7f else .28f), GlassTokens.capsule)
+    }
     BasicTextField(
         state = state,
         lineLimits = TextFieldLineLimits.SingleLine,
@@ -89,8 +95,7 @@ internal fun CollectionSearch(state: TextFieldState, label: String, clearLabel: 
         decorator = { input ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                    .background(colors.surface.copy(alpha = if (solid) 1f else .72f), GlassTokens.capsule)
-                    .border(1.dp, colors.outline.copy(alpha = if (solid) .7f else .28f), GlassTokens.capsule)
+                    .then(surface)
                     .padding(start = 16.dp, end = if (state.text.isEmpty()) 16.dp else 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)

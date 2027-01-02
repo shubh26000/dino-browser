@@ -1,6 +1,8 @@
 # Dino Android Settings
 
-Hold **Menu** to open Settings. The top tiles open Updates (GitHub edition), Search engine, Customize start page and Modified. Use Modified to see which settings differ from their defaults.
+Hold **Menu** to open Settings. The shortcut bar opens Updates (GitHub edition), Search engine and Customize. Choose **Modified** beside the title to review settings you changed. Private browsing hides the Updates and Customize shortcuts.
+
+Open **Appearance** to adjust the glass preview. Drag toward the right for a denser frost. The new value applies when you release the slider. Reduce glass, high contrast and power or performance limits can keep controls solid. Use the section menu to jump between groups or reset a section.
 
 Each row below corresponds to the standalone Android app’s `SettingsRegistry`. Settings, command search, and `dino://settings/<section>/<id>` use the same entries. Device preferences and host overrides are stored in the encrypted browser library. The schema preserves values from the 0.2.0 preview.
 
