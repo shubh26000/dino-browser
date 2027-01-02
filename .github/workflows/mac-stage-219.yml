@@ -1,0 +1,89 @@
+name: Stage verified Mac 2.0.19 preview
+on:
+  push:
+    branches: [test/mac-219-stage]
+permissions:
+  actions: read
+  attestations: read
+  contents: write
+jobs:
+  stage:
+    needs: check-migration
+    if: github.repository == 'shubh26000/dino-browser'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Wait for all stress tests and release attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: shubh26000/dino-browser
+        run: |
+          set -euo pipefail
+          for attempt in {1..36}; do
+            result=$(gh run view 53276741749 --json status,conclusion --jq 'if .status=="completed" then .conclusion else "pending" end')
+            if [[ "$result" == success ]]; then break; fi
+            [[ "$result" == pending ]] || exit 1
+            sleep 20
+          done
+          [[ "$result" == success ]]
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53276741749
+          name: mac-arm64-72b3583c46a94fcc12cfe812b8dbe67f1a009fa5
+      - name: Verify provenance of all three files and upload to a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: shubh26000/dino-browser
+        run: |
+          set -euo pipefail
+          sha=72b3583c46a94fcc12cfe812b8dbe67f1a009fa5
+          tag=macos-v2.0.19-preview
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$sha"
+          test "$(gh run view 53276741749 --json conclusion --jq .conclusion)" = success
+          files=(Dino-Browser-2.0.19-macOS-arm64-preview.{dmg,zip})
+          sha256sum -- "${files[@]}" | cmp - SHA256SUMS
+          for f in "${files[@]}" SHA256SUMS; do
+            gh attestation verify "$f" -R "$GH_REPO" --source-ref "refs/tags/$tag" --source-digest "$sha" --signer-workflow "$GH_REPO/.github/workflows/macos-preview.yml"
+          done
+          cat SHA256SUMS
+          gh release create "$tag" --draft --prerelease --verify-tag --title "Dino Browser 2.0.19 for macOS (Apple Silicon Preview)" --notes "Apple Silicon preview, ad hoc signed and not notarized." "${files[@]}" SHA256SUMS
+  check-migration:
+    permissions:
+      actions: read
+      contents: read
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53276741749
+          name: mac-arm64-72b3583c46a94fcc12cfe812b8dbe67f1a009fa5
+          path: ${{ runner.temp }}
+      - name: Prepare verified previews and a disposable, pre-authorized test credential
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP"
+          shasum -a 256 -c SHA256SUMS
+          gh release download macos-v2.0.18-preview --repo "$GITHUB_REPOSITORY" -p '*.zip'
+          echo 'a3cbc35d438bb965bc8cd238363680a1378a0a625c7658c799b9b3b867343a7a  Dino-Browser-2.0.18-macOS-arm64-preview.zip' | shasum -a 256 -c -
+          ditto -xk Dino-Browser-2.0.18-macOS-arm64-preview.zip old
+          ditto -xk Dino-Browser-2.0.19-macOS-arm64-preview.zip reference
+          for dir in old reference; do
+            codesign --verify --deep --strict "$dir/Dino Browser.app"
+          done
+          test "$HOST_TYPE" = github-hosted
+      - name: Replace 2.0.18 from the candidate DMG and reopen the encrypted profile
+        run: bash test/e2e/mac-upgrade-fixture.sh
