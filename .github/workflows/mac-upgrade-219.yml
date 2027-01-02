@@ -1,0 +1,41 @@
+name: Mac 2.0.18 to 2.0.19 published upgrade
+on:
+  push:
+    branches: [test/mac-219-upgrade]
+permissions:
+  contents: read
+jobs:
+  published-upgrade:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Prepare verified previews and a disposable, pre-authorized test credential
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP"
+          for v in 2.0.18 2.0.19; do
+            gh release download "macos-v$v-preview" --repo "$GITHUB_REPOSITORY" -p '*.zip'
+          done
+          shasum -a 256 -c <<'SUMS'
+          a3cbc35d438bb965bc8cd238363680a1378a0a625c7658c799b9b3b867343a7a  Dino-Browser-2.0.18-macOS-arm64-preview.zip
+          2c882db283201c1ce2861acd34f8db71790e58647aa8eb63e04ba0d1a6f2938a  Dino-Browser-2.0.19-macOS-arm64-preview.zip
+          SUMS
+          ditto -xk Dino-Browser-2.0.18-macOS-arm64-preview.zip old
+          ditto -xk Dino-Browser-2.0.19-macOS-arm64-preview.zip reference
+          for dir in old reference; do
+            codesign --verify --deep --strict "$dir/Dino Browser.app"
+          done
+          test "$HOST_TYPE" = github-hosted
+      - name: Verify actual in-app download and encrypted migration after Keychain authorization
+        run: bash test/e2e/mac-upgrade-fixture.sh
