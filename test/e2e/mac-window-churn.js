@@ -37,7 +37,7 @@ async function review() {
       });
       return app.getVersion();
     });
-    assert.equal(version, '2.0.18');
+    assert.equal(version, '2.0.19');
     const snap = async label => {
       for (let i = 0; i < 3; i++) {
         await app.evaluate(() => globalThis.probe.gc());

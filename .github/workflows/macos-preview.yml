@@ -36,13 +36,16 @@ jobs:
       - name: Build, verify, launch and restore the current Apple Silicon app
         run: npm run package:mac:preview
 
+      - name: Watch macOS desktop switches during packaged tests
+        run: swiftc -swift-version 5 test/e2e/mac-spaces.swift -o "$RUNNER_TEMP/check-spaces"
+
       - name: Test Mac tab safety, input, fullscreen and audio routing
         timeout-minutes: 4
-        run: DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser" node test/e2e/mac-stability.js
+        run: DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser" "$RUNNER_TEMP/check-spaces" test/e2e/mac-stability.js
 
       - name: Verify Mac window counts when opening Settings and creating and closing tabs
         timeout-minutes: 2
-        run: DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser" node test/e2e/mac-tab-windows.js
+        run: DINO_TEST_EXE="$PWD/dist/mac-preview/mac-arm64/Dino Browser.app/Contents/MacOS/Dino Browser" "$RUNNER_TEMP/check-spaces" test/e2e/mac-tab-windows.js
 
       - name: Exercise search, settings and encrypted transfers on Apple Silicon
         timeout-minutes: 3
@@ -138,7 +141,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always() && contains(fromJSON('["home","tabs","windows","empty","limit"]'), matrix.load)
         with:
-          name: mac-218-${{ matrix.load }}
+          name: mac-219-${{ matrix.load }}
           path: mac-stress-*.json
 
   # Check the exact archive from this run, with no checkout or build scripts.

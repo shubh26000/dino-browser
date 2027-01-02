@@ -55,7 +55,11 @@ Click a screenshot to view it at full size. [Windows wallpaper credits](assets/w
 
 ## Install
 
-**Apple Silicon Macs** · [Download the macOS preview](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.11-preview) for macOS 13 or later. From 2.0.6 or later, Dino checks for updates and downloads the verified disk image by default. Open Settings → About → Open installer to finish an update. These ad hoc builds lack notarization and Gatekeeper may block them. Keep security protections enabled.
+**Apple Silicon Macs** · [Download the macOS preview](https://github.com/shubh26000/dino-browser/releases/tag/macos-v2.0.19-preview) for macOS 13 or later. From 2.0.6 or later, Dino checks for updates and downloads the verified disk image by default. Open Settings → About → Open installer to finish an update. These ad hoc builds lack notarization and Gatekeeper may block them. Keep security protections enabled.
+
+**New in 2.0.19** · Video full screen stays on the current desktop. The green window button zooms in place. Use **Control + Command + F** for browser full screen. The equalizer and toolbar panels check that the window is still active before opening.
+
+**Upgrading from 2.0.18** · Open **Settings → About → Check for updates**, choose **Open installer**, quit Dino and replace the app in Applications. macOS may request Keychain access again.
 
 Choose Clear, Balanced or Solid in Settings → Appearance → Liquid Glass.
 

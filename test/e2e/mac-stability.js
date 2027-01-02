@@ -127,9 +127,25 @@ async function testMac() {
     console.log('PASS unsolicited page requests blocked, one child per click');
 
     const beforeVideo = await win.evaluate(w => w.getBounds());
-    await page('document.body.appendChild(document.createElement("video")); void 0');
+    await page(`(async () => {
+      const canvas = document.createElement('canvas');
+      const video = document.body.appendChild(document.createElement('video'));
+      video.muted = true;
+      video.srcObject = canvas.captureStream(24);
+      const ctx = canvas.getContext('2d');
+      setInterval(() => {
+        ctx.fillStyle = 'hsl(' + (Date.now() / 50 % 360) + ', 60%, 40%)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }, 50);
+      await video.play();
+    })()`);
     async function player(enter, keepBrowserFull = false) {
-      await page(enter ? 'document.querySelector("video").requestFullscreen()' : 'document.exitFullscreen()');
+      const action = enter ? 'document.querySelector("video").requestFullscreen()' : 'document.exitFullscreen()';
+      await page(`window.transitionResult = 'pending';
+        ${action}.then(() => { window.transitionResult = 'resolved'; },
+          error => { window.transitionResult = error.name; }); void 0`);
+      for (let i = 0; i < 50 && await page('window.transitionResult') === 'pending'; i++) await delay(150);
+      assert.equal(await page('window.transitionResult'), 'resolved', action);
       const expected = enter || keepBrowserFull;
       for (let i = 0; i < 40 && await win.evaluate(w => w.isSimpleFullScreen()) !== expected; i++) await delay(100);
       await delay(450);
@@ -139,8 +155,10 @@ async function testMac() {
       assert.equal(await win.evaluate(w => w.contentView.children.some(v => v.getBounds().y === 0)), enter);
       if (!expected) assert.deepEqual(await win.evaluate(w => w.getBounds()), beforeVideo);
     }
-    await player(true);
-    await player(false);
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await player(true);
+      await player(false);
+    }
     console.log('PASS HTML video expands in place and restores the original window');
     await page('document.querySelector("audio").play()');
     await ui.waitForSelector('#sound-capsule.sound-visible');
