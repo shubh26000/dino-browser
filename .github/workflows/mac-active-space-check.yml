@@ -29,5 +29,19 @@ jobs:
           npm ci --ignore-scripts
           export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
           swiftc -swift-version 5 test/e2e/mac-spaces.swift -o "$RUNNER_TEMP/check-spaces"
-          "$RUNNER_TEMP/check-spaces" test/e2e/mac-stability.js
-          "$RUNNER_TEMP/check-spaces" test/e2e/mac-tab-windows.js
+          "$RUNNER_TEMP/check-spaces" test/e2e/mac-player-comparison.js
+      - name: Measure the public 2.0.18 baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DINO_BASELINE: "1"
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/public"
+          mkdir -p "$base"
+          gh release download macos-v2.0.18-preview -p '*.zip' --dir "$base"
+          (cd "$base" && echo "a3cbc35d438bb965bc8cd238363680a1378a0a625c7658c799b9b3b867343a7a  Dino-Browser-2.0.18-macOS-arm64-preview.zip" | shasum -a 256 -c -)
+          ditto -xk "$base/Dino-Browser-2.0.18-macOS-arm64-preview.zip" "$base"
+          codesign --verify --deep --strict "$base/Dino Browser.app"
+          export DINO_TEST_EXE="$base/Dino Browser.app/Contents/MacOS/Dino Browser"
+          unset GH_TOKEN
+          "$RUNNER_TEMP/check-spaces" test/e2e/mac-player-comparison.js

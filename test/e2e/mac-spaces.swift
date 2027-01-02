@@ -24,4 +24,4 @@ while test.isRunning {
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
 print("macOS active Space changes:", switches)
 if test.terminationStatus != 0 { exit(test.terminationStatus) }
-if switches != 0 { exit(1) }
+if switches != 0 && ProcessInfo.processInfo.environment["DINO_BASELINE"] == nil { exit(1) }
