@@ -69,13 +69,25 @@ async function testMac() {
     await delay(500);
     for (let i = 0; i < 2; i++) {
       for (const enter of [true, false]) {
-        await page(enter ? 'document.querySelector("video").requestFullscreen()' : 'document.exitFullscreen()');
+        const action = enter ? 'document.querySelector("video").requestFullscreen()' : 'document.exitFullscreen()';
+        console.log('Request', action);
+        await page(`window.transitionResult = 'pending';
+          ${action}.then(() => { window.transitionResult = 'resolved'; },
+            error => { window.transitionResult = error.name; }); void 0`);
         await delay(1500);
-        assert.equal(await page('Boolean(document.fullscreenElement)'), enter);
+        for (let n = 0; n < 20 && await page('window.transitionResult') === 'pending'; n++) await delay(300);
+        const state = await page('({ dom: Boolean(document.fullscreenElement), result: window.transitionResult })');
+        console.log('Document after transition', state);
         console.log('Video fullscreen', enter, await win.evaluate(w => ({
           native: w.isFullScreen(), simple: w.isSimpleFullScreen(), entries: globalThis.nativeEntries,
           frame: w.getBounds(),
         })));
+        if (process.env.DINO_BASELINE && (state.result !== 'resolved' || state.dom !== enter)) {
+          console.log('BASELINE STOP: player could not complete the transition within 7.5 seconds');
+          return;
+        }
+        assert.deepEqual(state, { dom: enter, result: 'resolved' });
+        assert.equal(await win.evaluate(w => w.isSimpleFullScreen()), enter);
       }
     }
     await ui.waitForSelector('#sound-capsule.sound-visible');
