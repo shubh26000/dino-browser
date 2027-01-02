@@ -1,0 +1,33 @@
+name: Mac desktop stability
+on:
+  push:
+    branches: [test/mac-active-space-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  desktop:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mac-arm64-fb37dfeb06d2663ab55c54ee499933941f7934d5
+          github-token: ${{ github.token }}
+          run-id: 53273379023
+      - name: Check Mission Control during media, equalizer and tab tests
+        run: |
+          set -euo pipefail
+          shasum -a 256 -c SHA256SUMS
+          ditto -xk Dino-Browser-*-macOS-arm64-preview.zip "$RUNNER_TEMP/dino"
+          codesign --verify --deep --strict "$RUNNER_TEMP/dino/Dino Browser.app"
+          npm ci --ignore-scripts
+          export DINO_TEST_EXE="$RUNNER_TEMP/dino/Dino Browser.app/Contents/MacOS/Dino Browser"
+          swiftc -swift-version 5 test/e2e/mac-spaces.swift -o "$RUNNER_TEMP/check-spaces"
+          "$RUNNER_TEMP/check-spaces" test/e2e/mac-stability.js
+          "$RUNNER_TEMP/check-spaces" test/e2e/mac-tab-windows.js
