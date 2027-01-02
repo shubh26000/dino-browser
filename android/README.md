@@ -11,7 +11,7 @@ Dino for Android is built with Kotlin, Jetpack Compose, Material 3, Hilt, and An
 
 Hold **Menu** to open Settings. The shortcut bar puts **Updates**, **Search engine** and **Customize** within one tap in the GitHub preview. **Modified** shows how many preferences you changed. Search stays at the top as you scroll.
 
-Open **Appearance** to try the new glass preview. Drag left for clearer glass or right for more frost. Release to save. The slider now changes the tint across its full range while protecting text contrast. **Reduce glass** keeps surfaces solid. [Settings guide](SETTINGS.md)
+Open **Appearance** to try the new glass preview. Drag left for clearer glass or right for more frost. Release to save. The slider now changes the tint across its full range while protecting text contrast. **Reduce glass** keeps surfaces solid. [Settings guide](SETTINGS.md) · [Preview the glass controls](docs/screenshots/dino-glass-appearance.png)
 
 ### 0.6.23 · Smoother tabs on high-refresh displays
 
@@ -124,6 +124,8 @@ The collapsed dock samples the page after scrolling settles. The expanded dock f
 On 0.6.23, open **Settings → Updates → Check for updates**. Build 31 uses the same package and preview certificate as 0.6.23 with debugging disabled. Android 8.0 or newer is required.
 
 **Updating from 0.6.23** · Choose **Restart to update**, accept Android’s update confirmation and reopen Dino. Check for 0.6.24 (31) in app information. If Android blocks the install, keep device protections enabled. [Manual QA](MANUAL_QA.md)
+
+[Verified on Android 15](https://github.com/shubh26000/dino-browser/actions/runs/53309482449) · Dino 0.6.23 downloaded build 31 from the public feed. Android installed it in place and the installed APK matched the published SHA-256. The bookmark and open tab survived relaunch. The test emulator has no Play Protect.
 
 ## Build and run
 
